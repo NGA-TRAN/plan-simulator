@@ -10,6 +10,7 @@ import { SortLesson } from "./sort/SortLesson.tsx";
 import { MergeLesson } from "./merge/MergeLesson.tsx";
 import { CoalesceLesson } from "./coalescePartitions/CoalesceLesson.tsx";
 import { GlobalLimitLesson, LocalLimitLesson } from "./limit/LimitLesson.tsx";
+import { WindowAggLesson } from "./windowAgg/WindowAggLesson.tsx";
 
 export const lessonViews = {
   "datasource-exec": SourceLesson,
@@ -24,4 +25,5 @@ export const lessonViews = {
   "coalesce-partitions-exec": CoalesceLesson,
   "local-limit-exec": LocalLimitLesson,
   "global-limit-exec": GlobalLimitLesson,
+  "window-agg-exec": WindowAggLesson,
 } satisfies Record<LessonId, unknown>;
