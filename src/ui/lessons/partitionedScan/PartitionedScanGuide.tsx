@@ -1,6 +1,6 @@
 export const PartitionedScanGuide = () => (
   <>
-    <h2>Color tells you where. Shade tells you order.</h2>
+    <h2>Partition colors and key order</h2>
     <p>
       Read upward from input files to output batches. Sorted and Unsorted
       describe key order within each partition, not across partitions. Each
@@ -24,8 +24,8 @@ export const PartitionedScanGuide = () => (
       Each key belongs to exactly one partition in both examples. Range uses
       contiguous key intervals. Hash groups by a bucket rule, so different
       partitions can have interleaving numeric ranges while their key sets
-      remain disjoint. Our small hash example uses key modulo the partition
-      count, not DataFusion&apos;s exact hash algorithm.
+      remain disjoint. This hash example uses key modulo the partition count
+      instead of DataFusion&apos;s hash algorithm.
     </p>
     <p>
       Choose 1–100 files per partition and 1–8 input batches per file. Valid
@@ -58,8 +58,9 @@ export const PartitionedScanGuide = () => (
       25-row tail. Retained row counts round down per file. A one-batch file has
       50 rows, so 1% rounds down to zero; 20% keeps 10 rows. At 0%, no batches
       leave. Survivors keep their original order, partition and file shade.
-      Inspect a file to see its input and retained keys. This is a uniform
-      teaching filter, not a specific SQL predicate or native packing rule.
+      Inspect a file to see its input and retained keys. This applies a uniform
+      teaching filter rather than a specific SQL predicate or native packing
+      rule.
     </p>
     <p>
       Both examples read the same amount of data at the same illustrative speed.

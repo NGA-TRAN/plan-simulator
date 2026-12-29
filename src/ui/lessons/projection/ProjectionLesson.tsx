@@ -57,11 +57,11 @@ export const ProjectionLesson = ({ picker }: { picker: ReactNode }) => {
       key={example.preset}
       picker={picker}
       operator="ProjectionExec"
-      title="New columns. Same rows."
+      title="Column projection"
       subtitle={
         isDateBin
-          ? "Keep key and value; map each timestamp to its time-bin start."
-          : "Follow a and b through a projection: keep a, compute a + b and a × b."
+          ? "Keep key and value, and map each timestamp to its time-bin start."
+          : "Keep column a and compute a + b and a × b for each row."
       }
       playbackEnd={presentationEnd(
         run.time,

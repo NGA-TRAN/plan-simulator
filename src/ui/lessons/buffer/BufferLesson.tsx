@@ -19,8 +19,8 @@ export const BufferLesson = ({ picker }: { picker: ReactNode }) => {
     <OperatorFrame
       picker={picker}
       operator="BufferExec"
-      title="Let the producer work ahead."
-      subtitle="Watch a byte-limited queue fill, pause its producer, and drain when the consumer is ready."
+      title="Partition buffering"
+      subtitle="See how a byte-limited queue fills, pauses its producer, and drains to the consumer."
       playbackEnd={presentationEnd(run.time, ...Object.values(MOTION.buffer))}
       run={run}
       onDefault={() => setConfig({ ...DEFAULT_BUFFER })}

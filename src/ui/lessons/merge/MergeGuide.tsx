@@ -3,9 +3,9 @@ export const MergeGuide = () => (
     <h2>Local order becomes global order</h2>
     <p>
       Read from bottom to top. With Skip 0, start where SortExec ends. The
-      batches below the merge preview sorted returns, not rows already read. The
+      batches below the merge preview sorted returns before they are read. The
       input batch setting counts the original source batches before Sort. From
-      shows the input partition and original batch, not extra SQL columns.
+      labels the input partition and original batch for inspection only.
     </p>
     <h3>Why look at just the heads?</h3>
     <p>
@@ -31,9 +31,9 @@ export const MergeGuide = () => (
     <h3>Ties, NULLs and fetch</h3>
     <p>
       ASC puts NULL last and DESC puts it first here. DataFusion uses
-      round-robin tie handling by default, not a fixed cycle through all inputs.
-      The displayed tie order is from this run. ORDER BY k does not guarantee an
-      order among equal keys.
+      round-robin tie handling by default rather than a fixed cycle through all
+      inputs. The displayed tie order is from this run. ORDER BY k does not
+      guarantee an order among equal keys.
     </p>
     <p>
       A finite Fetch runs the query with LIMIT. The sort changes to TopK, so the

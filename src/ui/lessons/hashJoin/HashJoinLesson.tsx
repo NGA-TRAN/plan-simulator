@@ -121,7 +121,7 @@ export const HashJoinLesson = ({
     <OperatorFrame
       picker={picker}
       operator="HashJoinExec"
-      title="Build a table. Stream the other side."
+      title="Hash join"
       subtitle="DataFusion computes the joined rows. The animation models indexing, probe timing and filtering."
       run={run}
       navigation={navigation}

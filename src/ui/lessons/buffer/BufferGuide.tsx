@@ -1,6 +1,6 @@
 export const BufferGuide = () => (
   <>
-    <h2>Work can start before downstream polls</h2>
+    <h2>Eager upstream buffering</h2>
     <p>
       BufferExec eagerly consumes upstream when its stream is created. Each
       partition has its own queue. It returns the original batches in order,
@@ -20,7 +20,7 @@ export const BufferGuide = () => (
       no queue throttling, subject to its memory pool. This differs from an
       optimizer configuration of 0 that prevents buffer insertion.
     </p>
-    <h3>Read the loop inside the box</h3>
+    <h3>Inside the buffer</h3>
     <p>
       Follow the producer upward through permit acquisition into the FIFO queue.
       Its front is at the top. Taking that batch releases its permits; the green

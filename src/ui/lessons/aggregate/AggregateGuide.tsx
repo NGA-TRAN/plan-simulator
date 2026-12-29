@@ -51,14 +51,14 @@ export const AggregateGuide = () => (
     </p>
     <p>
       The teaching hash mapping is A/D/G → P0, B/E/H → P1, C/F/I → P2. These
-      bucket numbers are illustrative, not DataFusion’s exact hashes.
-      Repartition preserves state fields and may assemble states into new
-      batches; it does not aggregate them. Ordinary hash mixes arrival order, so
-      Final waits until input ends. Preserve order keeps a separate queue for
-      each input/output pair and merges the smallest head key. It must wait when
-      a live input has no next key available. The little input queues show these
-      waits; the sorted batch below them fills before it leaves. Final can then
-      finish groups at key changes.
+      bucket numbers are illustrative and differ from DataFusion’s hash
+      function. Repartition preserves state fields and may assemble states into
+      new batches; it does not aggregate them. Ordinary hash mixes arrival
+      order, so Final waits until input ends. Preserve order keeps a separate
+      queue for each input/output pair and merges the smallest head key. It must
+      wait when a live input has no next key available. The little input queues
+      show these waits; the sorted batch below them fills before it leaves.
+      Final can then finish groups at key changes.
     </p>
     <p>
       Sorted means ascending A–I within each input, with that ordering declared
@@ -107,10 +107,10 @@ export const AggregateGuide = () => (
     <h3>One active group is a teaching view</h3>
     <p>
       Unordered input builds a hash table. Sorted and Clustered show the one
-      unfinished group per partition after completed groups have left. This is
-      logical state, not an exact memory diagram: DataFusion processes batches,
-      can temporarily hold several completed groups, and may still use hashing.
-      Its newer no-hash path is limited to supported fully clustered
+      unfinished group per partition after completed groups have left. This
+      shows logical state rather than exact memory layout. DataFusion processes
+      batches, can temporarily hold several completed groups, and may still use
+      hashing. Its newer no-hash path is limited to supported fully clustered
       multi-column keys.
     </p>
     <p>
@@ -133,13 +133,14 @@ export const AggregateGuide = () => (
       Partial works independently in each partition; a key may occur in several
       inputs, so they share the same key colors. Sorted or clustered Partial
       releases completed local groups; unordered Partial can flush under
-      pressure and later emit the same key again. Those are states to merge, not
-      final answers. The exercise is enabled by default in the connected plan
-      and can be switched off. Each batch builds or updates the hash table
+      pressure and later emit the same key again. These are intermediate states
+      for Final to merge. The exercise is enabled by default in the connected
+      plan and can be switched off. Each batch builds or updates the hash table
       before pressure emits its states and clears its groups. The table is
       reused for the next batch. We hold populated groups briefly so you can see
       them before emission. The two-group trigger and 0.8-unit hold are teaching
-      assumptions, not native memory settings or measured execution time.
+      assumptions rather than native memory settings or measured execution
+      times.
     </p>
     <p>
       DataFusion can also skip ineffective partial grouping and convert incoming
@@ -156,9 +157,9 @@ export const AggregateGuide = () => (
     </p>
     <p>
       Non-null finite values, eager consumption, synthetic time and batch
-      spacing. These views compare group completion, not query performance.
-      Small output batches are valid; not every completed group must become its
-      own batch.
+      spacing. These views compare when groups complete rather than query
+      performance. Small output batches are valid; not every completed group
+      must become its own batch.
     </p>
     <a
       href="https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/mod.rs"

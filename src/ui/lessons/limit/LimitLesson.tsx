@@ -194,13 +194,7 @@ const LimitLesson = ({
       picker={picker}
       operator={run.operator}
       run={run}
-      title={
-        local
-          ? config.partitions === 3 && config.fetch === 2
-            ? "Why can a limit of 2 return 6 rows?"
-            : "How many rows can each partition return?"
-          : "How do OFFSET and LIMIT cross batch boundaries?"
-      }
+      title={local ? "Local partition limit" : "Global stream limit"}
       subtitle={
         local
           ? "Each partition counts rows independently. Watch when each one stops reading."
@@ -269,7 +263,7 @@ const LimitLesson = ({
             SQL LIMIT alone could be pushed into a different operator or
             optimized away. Batch reads, returns and ends are recorded. Row
             decisions and counter changes explain those polls. Lane spacing is
-            illustrative, not worker timing.
+            illustrative rather than worker timing.
           </p>
         </>
       }

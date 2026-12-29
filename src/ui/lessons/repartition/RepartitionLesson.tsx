@@ -80,8 +80,8 @@ export const RepartitionLesson = ({ picker }: { picker: ReactNode }) => {
   return (
     <OperatorFrame
       picker={picker}
-      title="Same rows. Different destinations."
-      subtitle="Follow whole batches with round-robin, or bring matching keys together with hash."
+      title="Batch repartitioning"
+      subtitle="Compare round-robin routing of whole batches with hash routing by key."
       operator="RepartitionExec"
       run={run}
       playbackEnd={end}
