@@ -1,0 +1,3135 @@
+{
+  "cases": [
+    {
+      "direction": "asc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 1,
+              "v": "e2"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 5,
+              "v": "f2"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 1,
+              "v": "e2"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 2,
+              "v": "h2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 5,
+              "v": "f2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 9,
+              "v": "g2"
+            },
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "asc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 1,
+              "v": "e2"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 2,
+              "v": "h2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 3,
+              "v": "k2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 4,
+              "v": "i2"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 5,
+              "v": "f2"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 6,
+              "v": "l2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 8,
+              "v": "j2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 9,
+              "v": "g2"
+            },
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 ASC NULLS LAST], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 1
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 2
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 5,
+              "v": "f2"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 1,
+              "v": "e2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 3
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 0,
+      "outputs": [],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 1,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 2,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 3,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 4,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 8,
+              "v": "j"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 5,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 9,
+              "v": "g2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            },
+            {
+              "k": 6,
+              "v": "l"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            },
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 5,
+              "v": "f2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 2,
+              "v": "h2"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 1,
+              "v": "e2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    },
+    {
+      "direction": "desc",
+      "inputBatches": 6,
+      "outputs": [
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": null,
+              "v": "c"
+            },
+            {
+              "k": null,
+              "v": "c2"
+            },
+            {
+              "k": 9,
+              "v": "g"
+            },
+            {
+              "k": 9,
+              "v": "g2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 8,
+              "v": "j"
+            },
+            {
+              "k": 8,
+              "v": "j2"
+            },
+            {
+              "k": 7,
+              "v": "a"
+            },
+            {
+              "k": 7,
+              "v": "a2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 6,
+              "v": "l"
+            },
+            {
+              "k": 6,
+              "v": "l2"
+            },
+            {
+              "k": 5,
+              "v": "d"
+            },
+            {
+              "k": 5,
+              "v": "f"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 5,
+              "v": "d2"
+            },
+            {
+              "k": 5,
+              "v": "f2"
+            },
+            {
+              "k": 4,
+              "v": "i"
+            },
+            {
+              "k": 4,
+              "v": "i2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 3,
+              "v": "b"
+            },
+            {
+              "k": 3,
+              "v": "k"
+            },
+            {
+              "k": 3,
+              "v": "b2"
+            },
+            {
+              "k": 3,
+              "v": "k2"
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 6,
+          "inputEnded": true,
+          "rows": [
+            {
+              "k": 2,
+              "v": "h"
+            },
+            {
+              "k": 2,
+              "v": "h2"
+            },
+            {
+              "k": 1,
+              "v": "e"
+            },
+            {
+              "k": 1,
+              "v": "e2"
+            }
+          ]
+        }
+      ],
+      "plan": "SortExec: expr=[k@0 DESC], preserve_partitioning=[false]",
+      "rowsPerBatch": 4
+    }
+  ],
+  "commit": "500744d5c25499055e3b2ca46b022bc425989203",
+  "engine": "DataFusion 55.2.0",
+  "scope": "Native SortExec full sort of one partition: nullable Int32 key ASC NULLS LAST / DESC NULLS FIRST, batch_size equal to input rows per batch, unbounded memory pool, no fetch. Records input batches consumed and EOF at each output. Tie order is observed, not a contract."
+}

@@ -1,0 +1,62 @@
+{
+  "date": "2026-11-19",
+  "scope": "Public source review for SortExec (full sort, TopK fetch, preserve_partitioning, in-memory and spill paths) at DataFusion 55.2.0 with locked arrow-ord 59.2.0. Observations from datafusion-cli 55.2.0 are recorded in docs/operators/SORT_EXEC.md; no native reference fixture exists yet.",
+  "files": [
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "Cargo.lock",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/Cargo.lock",
+      "bytes": 178247,
+      "sha256": "75a99c882425da83fdfacc78d23bfac7ae5d18adea760ff514779cf1d0595ff1"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/sorts/sort.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/sorts/sort.rs",
+      "bytes": 136556,
+      "sha256": "e731d6fa1e5d68a36154ba0fd497042af19d010f922c6277c3c5492be70a7cfc"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/topk/mod.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/topk/mod.rs",
+      "bytes": 114070,
+      "sha256": "43d5b840b43862575b43f1a826773a377fe67c76c6ead96c9445b0dcbf2cc163"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/sorts/stream.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/sorts/stream.rs",
+      "bytes": 19902,
+      "sha256": "590018b090da4e236b70b485bc56f64f0ed1157aa472ef33d13baac7920ea036"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/common/src/config.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/common/src/config.rs",
+      "bytes": 186653,
+      "sha256": "4344d19942ce7e4f1054d631eca4cfd6648cd8b2e03fc3e59076fbebac15158f"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/execution/src/runtime_env.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/execution/src/runtime_env.rs",
+      "bytes": 23515,
+      "sha256": "f0c6eb576bf5451ff63f4e0a26f1063165a3434b6aec72e41af13c2d6a36b533"
+    },
+    {
+      "project": "apache/arrow-rs",
+      "revision": "782e5a685501a9db6cc8e9a3b7cbff894940c47a",
+      "path": "arrow-ord/src/sort.rs",
+      "url": "https://github.com/apache/arrow-rs/blob/782e5a685501a9db6cc8e9a3b7cbff894940c47a/arrow-ord/src/sort.rs",
+      "bytes": 181759,
+      "sha256": "b60edee04fa10dff2c9cb85f334cf88fb6d6b4c61d4f877acae4e1628299a720"
+    }
+  ]
+}

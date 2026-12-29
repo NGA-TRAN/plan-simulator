@@ -1,0 +1,11 @@
+[
+  {"partitions":2,"fetch":null,"batches":[[1,2,3],[4,5],[6,7],[8,9,10]]},
+  {"partitions":2,"fetch":4,"batches":[[1,2,3],[4]]},
+  {"partitions":2,"fetch":5,"batches":[[1,2,3],[4,5]]},
+  {"partitions":3,"fetch":null,"batches":[[1,2,3],[4,5],[6,7],[8,9,10],[11]]},
+  {"partitions":3,"fetch":4,"batches":[[1,2,3],[4]]},
+  {"partitions":3,"fetch":5,"batches":[[1,2,3],[4,5]]},
+  {"partitions":4,"fetch":null,"batches":[[1,2,3],[4,5],[6,7],[8,9,10],[11]]},
+  {"partitions":4,"fetch":4,"batches":[[1,2,3],[4]]},
+  {"partitions":4,"fetch":5,"batches":[[1,2,3],[4,5]]}
+]

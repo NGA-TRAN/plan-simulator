@@ -1,0 +1,65 @@
+{
+  "assembly": [
+    {
+      "output": [
+        "ABCDEF",
+        "G"
+      ],
+      "pieces": [
+        "AB",
+        "CD",
+        "EFG"
+      ]
+    },
+    {
+      "output": [
+        "ABCDEFGH"
+      ],
+      "pieces": [
+        "ABCDEFGH"
+      ]
+    },
+    {
+      "output": [
+        "ABCDEF",
+        "G"
+      ],
+      "pieces": [
+        "ABC",
+        "DEFG"
+      ]
+    },
+    {
+      "output": [
+        "ABCD",
+        "EFGH"
+      ],
+      "pieces": [
+        "AB",
+        "CD",
+        "EFGH"
+      ]
+    }
+  ],
+  "commit": "500744d5c25499055e3b2ca46b022bc425989203",
+  "engine": "DataFusion 55.2.0",
+  "roundRobin": [
+    [
+      0,
+      1,
+      2,
+      0,
+      1,
+      2
+    ],
+    [
+      1,
+      2,
+      0,
+      1,
+      2,
+      0
+    ]
+  ],
+  "scope": "Native BatchPartitioner round-robin and LimitedBatchCoalescer; no concurrent execution or native hash fixture"
+}

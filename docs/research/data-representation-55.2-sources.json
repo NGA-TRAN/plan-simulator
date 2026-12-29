@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-19",
+  "supported_engine": "DataFusion 55.2.0 / Arrow 59.2.0",
+  "scope": "Public source audit of TableProvider planning, source input variants and RecordBatch stream boundaries for Scan, Repartition, Aggregate, Projection, Buffer and HashJoin. No native execution or packing/timing measurements.",
+  "files": [
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/catalog/src/table.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/catalog/src/table.rs",
+      "bytes": 1014,
+      "sha256": "40e48607943dcf3ba3a8c9f451ac8e56004628a1936b989672cbd76b96fd33b8"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/datasource/src/file_scan_config/mod.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_scan_config/mod.rs",
+      "bytes": 154304,
+      "sha256": "c01c32e2b7649ab22b0814a12b8dc0bdf51ed490fd671e1a27dc68fee1220503"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/datasource/src/file_stream/mod.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_stream/mod.rs",
+      "bytes": 61806,
+      "sha256": "1c5a9551c0de5aa3f1b83b20e26e2c479a55f3c130a3140a6933773eb439d270"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/datasource/src/memory.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/memory.rs",
+      "bytes": 60353,
+      "sha256": "947a199a8863649f86f6e22948071043c414f0bd02c8dd4e936ad1bd652ddde6"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/datasource/src/source.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/source.rs",
+      "bytes": 28587,
+      "sha256": "c33cad814cefe9ad5dec242ba1d5dadc6044b3865bc704207ebb6eb249fa43d0"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/execution/src/stream.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/execution/src/stream.rs",
+      "bytes": 2689,
+      "sha256": "03bed81976b04f1f24cae94bb7b370312a526cf604491f6df8b68f95220d2abf"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/aggregates/mod.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/mod.rs",
+      "bytes": 300159,
+      "sha256": "f185a2534b227ba461b60d6368ca3546e091bd30dd9147d69250cd84c2925633"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/buffer.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/buffer.rs",
+      "bytes": 28450,
+      "sha256": "d6ae782f96612329febd9b064f3df3d4effb900adadd93f14b41d258f286bcb5"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/execution_plan.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/execution_plan.rs",
+      "bytes": 119518,
+      "sha256": "fccb634c7bee4456fd5cd6dd3f7614bfe91eeb6963d509fda94675ea41bd9e12"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/hash_join/exec.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/exec.rs",
+      "bytes": 265779,
+      "sha256": "27b1f0d3b29fc3b90d44cc1f730939baf94368ef07c7de6761a24990b900e35c"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/projection.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/projection.rs",
+      "bytes": 94544,
+      "sha256": "3981b3811ac5a8ad4e352c8ae6c2640602a9a9fa3e1617ca36479bc651c128b4"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/repartition/mod.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/repartition/mod.rs",
+      "bytes": 178218,
+      "sha256": "dd40d7cb4970465bc8848a940d1b99af66a8649ef2459c70b4358280131c745c"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/session/src/table.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/session/src/table.rs",
+      "bytes": 26419,
+      "sha256": "e91c01def978d3288be24aae93dadfb50be36ce3323b19a8e820e8fe54ba9789"
+    }
+  ]
+}

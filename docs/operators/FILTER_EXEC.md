@@ -1,0 +1,79 @@
+# FilterExec · Which rows pass the filter?
+
+Standalone `filter-exec` lesson. This is a separate operator above a memory
+source, not Scan's illustrative “Filter while reading” option.
+
+## Evidence and scope
+
+Apache DataFusion **56.0.0** at
+[`7e7ae72`](https://github.com/apache/datafusion/tree/7e7ae72a820e2bf87da1205b96639fba334ed2f7),
+with [locked WASM dependencies](../../datafusion-wasm/Cargo.lock).
+See [`FilterExec` and `FilterExecStream`](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/filter.rs)
+(`try_new`, `compute_properties`, `maintains_input_order`, `execute`,
+`poll_next`) and the [batch coalescer](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/coalesce/mod.rs).
+R/S/E/U: scoped to the source, executable fixture, adapter and presenter below.
+C: no new full-plan support. The lesson does not parse arbitrary SQL or infer
+row identity from plan text, timings or metrics.
+
+## Fixture and controls
+
+[The lesson](../../src/core/filter.ts) runs `SELECT id, amount FROM sales WHERE
+amount >= 20` by default. `id` is a unique, non-null Int32 and `amount` is a
+nullable Int32. Four ordered batches contain rows 1–12:
+
+- P0: `[10, 20, NULL]`, `[15, NULL, 5]`
+- P1: `[50, 20, 45]`, `[NULL, 25, 10]`
+
+**Partitions** selects this layout (2) or all four batches in one stream (1).
+It also sets the session target partition count. The batch size target is 3.
+These are scenario choices, not engine defaults. The SQL comparison is `>=`,
+`>`, `=`, `<` with a preset integer threshold, or `IS NULL` with no threshold.
+Apply runs the new query and starts paused. Playback speed and seeking only
+change the display.
+
+## Execution and interpretation
+
+One bounded input, no required sort or exchange. Each partition preserves its
+schema and relative row order independently. Only TRUE passes: `NULL >= 20`
+is UNKNOWN, whereas `NULL IS NULL` is TRUE. There is no global row order.
+Each output stream pulls its input. A poll can consume multiple batches before
+returning one. Matches can be combined across input batches within a partition;
+EOF flushes any remainder. A rejected batch contributes no rows and does not
+end the stream.
+
+The default recording returns `[2]` on P0 and `[7, 8, 9]`, `[11]` on P1
+(row IDs). One partition instead returns `[2, 7, 8]`, `[9, 11]`. These are
+fixture observations, not a universal packing rule. `amount >= 60` yields no
+output batches; `IS NULL` keeps rows 3, 5 and 10.
+
+Per-partition source and filter batches and ends come from completed WASM
+polls. The adapter verifies row values, order and IDs against its predicate
+explanation. A changed plan, engine error or inconsistent recording is an
+error, not a fallback simulation. The mask, matched count and matches awaiting
+return are deductions, not recorded internals or memory metrics. The animation
+aligns partition starts and inserts time for reading and explaining each batch.
+It does not measure latency, worker placement or actual concurrency. Pause
+does not cancel SQL. No fetch, projection inside FilterExec, pushdown, custom
+expressions, spilling, cancellation or native metrics are modeled.
+
+## Reading the diagram
+
+Follow the [shared batch flow](../PRESENTATION.md#operator-layout-and-batch-flow):
+one FilterExec box, one predicate, and one decision table per partition. Each
+column reads bottom to top. The pending input tables move up until consumed;
+the work area retains the latest batch and its decisions. A count of matches
+awaiting return is **not** another output batch. Only recorded returns emerge
+above the operator. New batches push older ones up; **Inspect data** retains
+their full history. On narrow displays, scroll the lanes sideways together.
+
+## Validation
+
+Run `npm run build:datafusion` then `node --test tests/core/filter.test.ts`
+to execute the pinned fixture and check both layouts, duplicates, NULLs,
+empty output, coalescing and invalid recordings. Compare order within each
+partition, never wall time or interleaving. Recheck the plan and boundaries
+when upgrading the engine. [Browser tests](../../tests/browser/filter.spec.ts)
+cover stepping, rewind, keyboard batch inspection, embedded state, settings
+and mobile layout. [Visual checks](../../tests/browser/filter.visual.spec.ts)
+cover both themes. Reduced motion disables batch travel; the inspector lists
+input values, evaluated predicates and returned batches at the playhead.

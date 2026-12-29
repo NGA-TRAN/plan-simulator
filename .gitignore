@@ -1,0 +1,45 @@
+# Installed dependencies and generated builds
+node_modules/
+dist/
+.vite/
+.cache/
+*.tsbuildinfo
+
+# Generated test output; reviewed baselines in tests/browser/baselines are tracked
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+.nyc_output/
+
+# Local environment, credentials and assistant runtime state
+.env
+.env.*
+!.env.example
+!.env.*.example
+.aws/
+.codex/
+.agents/
+.sites-runtime/
+
+# Supplied private plans, encoded share links and local implementation research
+/.local/
+
+# Local request scratchpads; maintained requirements belong in docs/
+/requests.md
+/requests.txt
+
+# Editor, operating system and temporary files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+*.tmp
+*.log
+
+# DataFusion wasm build output (npm run build:datafusion)
+/public/datafusion/

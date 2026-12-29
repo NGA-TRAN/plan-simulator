@@ -1,0 +1,565 @@
+/** Grouped finite teaching profile. See AGGREGATE_EXEC.md for the 55.2.0
+ * numerical reference and newer source audit of declared group contiguity.
+ * Stage, ordering and partition placement are separate contracts.
+ * Times and pressure triggers are illustrative, not native execution traces.
+ */
+export type AggregateConfig = {
+  mode: "single" | "partial" | "final";
+  fn: "AVG" | "SUM";
+  partitions: number;
+  rowsPerBatch: number;
+  pressure: boolean;
+};
+export type AggregateOrder = "unordered" | "sorted" | "clustered";
+type Identity = { id: string; key: string; lineage: string[] };
+export type AggregateRow = Identity &
+  (
+    | { kind: "raw"; value: number }
+    | { kind: "state"; fn: "AVG"; sum: number; count: number }
+    | { kind: "state"; fn: "SUM"; sum: number }
+    | { kind: "value"; fn: "AVG" | "SUM"; value: number }
+  );
+export type AggregateGroup = {
+  key: string;
+  sum: number;
+  count: number;
+  lineage: string[];
+};
+export type AggregateBatch = {
+  id: string;
+  partition: number;
+  at: number;
+  rows: AggregateRow[];
+};
+/** Explicit upstream batch arrivals and EOF, used by connected lessons. */
+export type AggregateInputStream = {
+  batches: AggregateBatch[][];
+  endAt: number[];
+};
+export type AggregateEvent = {
+  sequence: number;
+  at: number;
+  partition: number;
+  kind:
+    | "input"
+    | "groups"
+    | "pressure"
+    | "output"
+    | "input-end"
+    | "end"
+    | "cancelled"
+    | "error";
+  batchId?: string;
+  rows?: AggregateRow[];
+  groups?: AggregateGroup[];
+  reason?: "boundary" | "pressure" | "eof";
+  message?: string;
+};
+export type AggregateRun = {
+  config: AggregateConfig;
+  order: AggregateOrder;
+  inputs: AggregateBatch[][];
+  events: AggregateEvent[];
+  duration: number;
+};
+export const DEFAULT_AGGREGATE: AggregateConfig = {
+  mode: "single",
+  fn: "SUM",
+  partitions: 1,
+  rowsPerBatch: 4,
+  pressure: false,
+};
+export const AGGREGATE_INTERVAL = 2;
+// Teaching time to expose populated groups before pressure emits their states.
+// Native aggregation/flush can happen within one poll; this is not native latency.
+export const AGGREGATE_PRESSURE_HOLD = 0.8;
+export function aggregateModeName(config: AggregateConfig) {
+  if (config.mode === "partial") return "Partial";
+  return (
+    (config.mode === "single" ? "Single" : "Final") +
+    (config.partitions > 1 ? "Partitioned" : "")
+  );
+}
+function validate(config: AggregateConfig) {
+  if (!["single", "partial", "final"].includes(config.mode))
+    throw new Error("Unsupported aggregate mode");
+  if (!["AVG", "SUM"].includes(config.fn))
+    throw new Error("Unsupported aggregate function");
+  if (
+    !Number.isInteger(config.partitions) ||
+    config.partitions < 1 ||
+    config.partitions > 3
+  )
+    throw new Error("Partitions must be a whole number from 1 to 3");
+  if (
+    !Number.isInteger(config.rowsPerBatch) ||
+    config.rowsPerBatch < 1 ||
+    config.rowsPerBatch > 4
+  )
+    throw new Error("Rows per batch must be a whole number from 1 to 4");
+  if (
+    typeof config.pressure !== "boolean" ||
+    (config.pressure && config.mode !== "partial")
+  )
+    throw new Error("Pressure exercise is available only in Partial mode");
+}
+const rawFixture = [
+  ["A", 10],
+  ["B", 20],
+  ["A", 30],
+  ["C", 5],
+  ["A", 50],
+  ["B", 15],
+  ["C", 7],
+  ["A", 10],
+  ["B", 25],
+] as const;
+export function aggregateFixture(config: AggregateConfig): AggregateRow[][] {
+  validate(config);
+  const raw: AggregateRow[] = rawFixture.map(([key, value], i) => ({
+    kind: "raw",
+    key,
+    value,
+    id: `R${i + 1}`,
+    lineage: [`R${i + 1}`],
+  }));
+  const partitions: AggregateRow[][] = Array.from(
+    { length: config.partitions },
+    () => [],
+  );
+  let rows = raw;
+  if (config.mode === "final") {
+    // Known partial states for the original two partitions (first four / last five).
+    // They are scenario inputs, not another simulated operator in this lesson.
+    rows = [raw.slice(0, 4), raw.slice(4)].flatMap((part, p) => {
+      return ["A", "B", "C"].map((key) => {
+        const members = part.filter((r) => r.key === key);
+        const sum = members.reduce(
+          (n, r) => n + (r.kind === "raw" ? r.value : 0),
+          0,
+        );
+        const base = {
+          kind: "state" as const,
+          key,
+          id: `S${p}-${key}`,
+          sum,
+          lineage: members.flatMap((r) => r.lineage),
+        };
+        return config.fn === "AVG"
+          ? { ...base, fn: "AVG" as const, count: members.length }
+          : { ...base, fn: "SUM" as const };
+      });
+    });
+  }
+  rows.forEach((row, i) => {
+    const p =
+      config.mode === "partial"
+        ? i % config.partitions
+        : (row.key.charCodeAt(0) - 65) % config.partitions;
+    partitions[p].push(row);
+  });
+  return partitions;
+}
+
+/** Larger lesson inputs keep three groups visible in every stream.
+ * Single/Final own disjoint A–C / D–F / G–I key ranges. Partial inputs share
+ * A–C and must be merged later. The original fixture remains the native oracle.
+ */
+export function aggregateLessonFixture(
+  config: AggregateConfig,
+): AggregateRow[][] {
+  validate(config);
+  const base = aggregateFixture({ ...config, partitions: 1 })[0];
+  // Seven four-row batches extend the previous five-batch lesson by two.
+  // Keep the small native reference fixture above unchanged.
+  const lessonRows =
+    config.mode === "final"
+      ? base
+      : Array.from({ length: 28 }, (_, i) => ({
+          ...base[i % base.length],
+          id: `R${i + 1}`,
+          lineage: [`R${i + 1}`],
+        }));
+  return Array.from({ length: config.partitions }, (_, p) =>
+    lessonRows.map((row) => ({
+      ...row,
+      key:
+        config.mode === "partial"
+          ? row.key
+          : String.fromCharCode(row.key.charCodeAt(0) + p * 3),
+      id: p === 0 ? row.id : `P${p}-${row.id}`,
+      lineage: row.lineage.map((id) => (p === 0 ? id : `P${p}-${id}`)),
+    })),
+  );
+}
+
+export class AggregateMachine {
+  readonly config: AggregateConfig;
+  readonly order: AggregateOrder;
+  readonly inputs: AggregateBatch[][];
+  readonly events: AggregateEvent[] = [];
+  status: "idle" | "running" | "complete" | "cancelled" | "failed" = "idle";
+  private tables: Map<string, AggregateGroup>[];
+  private scheduled: {
+    at: number;
+    partition: number;
+    batch?: AggregateBatch;
+    pressure?: boolean;
+  }[];
+  private cursor = 0;
+  private now = 0;
+  private remaining: number;
+  private outputIds: number[];
+  constructor(
+    config: AggregateConfig,
+    order: AggregateOrder,
+    input: AggregateRow[][] | AggregateInputStream,
+  ) {
+    validate(config);
+    const stream = Array.isArray(input) ? undefined : input;
+    const partitions = Array.isArray(input)
+      ? input
+      : input.batches.map((batches) => batches.flatMap((batch) => batch.rows));
+    if (!["sorted", "unordered", "clustered"].includes(order))
+      throw new Error("Unsupported input order");
+    if (partitions.length !== config.partitions)
+      throw new Error("Input partition count mismatch");
+    this.config = { ...config };
+    this.order = order;
+    const owners = new Map<string, number>();
+    const ids = new Set<string>();
+    partitions.forEach((rows, p) => {
+      let previous = "";
+      const closed = new Set<string>();
+      for (const row of rows) {
+        if (!row.id || ids.has(row.id))
+          throw new Error("Duplicate or missing input row ID");
+        ids.add(row.id);
+        if (!/^[A-I]$/.test(row.key))
+          throw new Error("Unsupported grouping key");
+        if (order === "sorted" && row.key < previous)
+          throw new Error("Input violates sorted key order");
+        if (order === "clustered" && row.key !== previous) {
+          if (closed.has(row.key))
+            throw new Error("Input violates contiguous clustered groups");
+          if (previous) closed.add(previous);
+        }
+        previous = row.key;
+        if (
+          config.mode !== "partial" &&
+          owners.has(row.key) &&
+          owners.get(row.key) !== p
+        )
+          throw new Error(
+            "Complete group keys must be colocated in one partition",
+          );
+        owners.set(row.key, p);
+        if (config.mode === "final") {
+          if (row.kind !== "state" || row.fn !== config.fn)
+            throw new Error("Final requires matching partial state schema");
+          if (
+            !Number.isFinite(row.sum) ||
+            (row.fn === "AVG" &&
+              (!Number.isSafeInteger(row.count) || row.count < 1))
+          )
+            throw new Error(
+              "Partial state requires finite sum and positive integral count",
+            );
+        } else if (row.kind !== "raw" || !Number.isFinite(row.value)) {
+          throw new Error("Single/Partial require finite non-null raw values");
+        }
+        if (!Array.isArray(row.lineage) || !row.lineage.length)
+          throw new Error("Missing row lineage");
+      }
+    });
+    this.inputs = stream
+      ? structuredClone(stream.batches)
+      : partitions.map((rows, partition) => {
+          const batches: AggregateBatch[] = [];
+          for (let i = 0; i < rows.length; i += config.rowsPerBatch) {
+            const index = batches.length + 1;
+            batches.push({
+              id: `I${partition}·B${index}`,
+              partition,
+              at: index * AGGREGATE_INTERVAL,
+              rows: structuredClone(rows.slice(i, i + config.rowsPerBatch)),
+            });
+          }
+          return batches;
+        });
+    this.tables = partitions.map(() => new Map());
+    this.remaining = partitions.length;
+    this.outputIds = partitions.map(() => 0);
+    if (stream) {
+      if (stream.endAt.length !== partitions.length)
+        throw new Error("Input end schedule count mismatch");
+      const batchIds = new Set<string>();
+      this.inputs.forEach((batches, partition) => {
+        let previous = 0;
+        for (const batch of batches) {
+          if (
+            batch.partition !== partition ||
+            !Number.isFinite(batch.at) ||
+            batch.at < previous ||
+            !batch.id ||
+            batchIds.has(batch.id)
+          )
+            throw new Error("Invalid aggregate input batch schedule");
+          batchIds.add(batch.id);
+          previous = batch.at;
+        }
+        if (
+          !Number.isFinite(stream.endAt[partition]) ||
+          stream.endAt[partition] < previous
+        )
+          throw new Error("Input end must follow all scheduled batches");
+      });
+    }
+    this.scheduled = this.inputs
+      .flatMap((batches, partition) => [
+        ...batches.map((batch) => ({ at: batch.at, partition, batch })),
+        {
+          at:
+            stream?.endAt[partition] ??
+            (batches.at(-1)?.at ?? 0) + AGGREGATE_INTERVAL,
+          partition,
+        },
+      ])
+      .sort((a, b) => a.at - b.at || a.partition - b.partition);
+  }
+  private emit(event: Omit<AggregateEvent, "sequence" | "at">) {
+    this.events.push(
+      structuredClone({
+        ...event,
+        at: this.now,
+        sequence: this.events.length + 1,
+      }),
+    );
+  }
+  private recordGroups(partition: number) {
+    this.emit({
+      kind: "groups",
+      partition,
+      groups: [...this.tables[partition].values()],
+    });
+  }
+  private flush(
+    partition: number,
+    keys: string[],
+    reason: AggregateEvent["reason"],
+  ) {
+    if (!keys.length) return;
+    const rows = keys.map((key) => {
+      const group = this.tables[partition].get(key)!;
+      this.tables[partition].delete(key);
+      const identity = {
+        id: `O${partition}·R${++this.outputIds[partition]}`,
+        key,
+        lineage: group.lineage,
+      };
+      if (this.config.mode !== "partial")
+        return {
+          ...identity,
+          kind: "value" as const,
+          fn: this.config.fn,
+          value: this.config.fn === "SUM" ? group.sum : group.sum / group.count,
+        };
+      return this.config.fn === "AVG"
+        ? {
+            ...identity,
+            kind: "state" as const,
+            fn: "AVG" as const,
+            count: group.count,
+            sum: group.sum,
+          }
+        : {
+            ...identity,
+            kind: "state" as const,
+            fn: "SUM" as const,
+            sum: group.sum,
+          };
+    });
+    for (let i = 0; i < rows.length; i += this.config.rowsPerBatch)
+      this.emit({
+        kind: "output",
+        partition,
+        batchId: `O${partition}·E${this.events.length + 1}`,
+        rows: rows.slice(i, i + this.config.rowsPerBatch),
+        reason,
+      });
+    this.recordGroups(partition);
+  }
+  start() {
+    if (this.status === "idle") this.status = "running";
+  }
+  private schedulePressureFlush(partition: number) {
+    this.emit({ kind: "pressure", partition });
+    const next = this.scheduled
+      .slice(this.cursor)
+      .find((e) => e.partition === partition)!;
+    // Finish before the next arrival/EOF, including explicitly scheduled streams.
+    const at =
+      this.now + Math.min(AGGREGATE_PRESSURE_HOLD, (next.at - this.now) / 2);
+    let index = this.cursor;
+    while (
+      index < this.scheduled.length &&
+      (this.scheduled[index].at < at ||
+        (this.scheduled[index].at === at &&
+          this.scheduled[index].partition < partition))
+    )
+      index++;
+    this.scheduled.splice(index, 0, { at, partition, pressure: true });
+  }
+  advanceTo(time: number) {
+    if (this.status !== "running") return;
+    while (
+      this.cursor < this.scheduled.length &&
+      this.scheduled[this.cursor].at <= time
+    ) {
+      const { at, partition, batch, pressure } = this.scheduled[this.cursor++];
+      this.now = at;
+      if (pressure) {
+        this.flush(partition, [...this.tables[partition].keys()], "pressure");
+        continue;
+      }
+      if (!batch) {
+        this.emit({ kind: "input-end", partition });
+        this.flush(partition, [...this.tables[partition].keys()], "eof");
+        this.emit({ kind: "end", partition });
+        if (--this.remaining === 0) this.status = "complete";
+        continue;
+      }
+      this.emit({
+        kind: "input",
+        partition,
+        batchId: batch.id,
+        rows: batch.rows,
+      });
+      const table = this.tables[partition];
+      for (const row of batch.rows) {
+        const group = table.get(row.key) ?? {
+          key: row.key,
+          sum: 0,
+          count: 0,
+          lineage: [],
+        };
+        group.sum +=
+          row.kind === "raw" ? row.value : row.kind === "state" ? row.sum : 0;
+        group.count +=
+          row.kind === "state" && row.fn === "AVG"
+            ? row.count
+            : row.lineage.length;
+        group.lineage.push(...row.lineage);
+        if (!Number.isFinite(group.sum) || !Number.isSafeInteger(group.count)) {
+          this.fail("Accumulator overflow in finite teaching profile");
+          return;
+        }
+        table.set(row.key, group);
+      }
+      this.recordGroups(partition);
+      if (this.order !== "unordered" && batch.rows.length) {
+        const current = batch.rows.at(-1)!.key;
+        this.flush(
+          partition,
+          [...table.keys()].filter((key) => key !== current),
+          "boundary",
+        );
+      }
+      if (this.config.pressure && this.order === "unordered" && table.size >= 2)
+        this.schedulePressureFlush(partition);
+    }
+  }
+  private stop(kind: "cancelled" | "error", message?: string) {
+    if (this.status !== "idle" && this.status !== "running") return;
+    this.status = kind === "error" ? "failed" : "cancelled";
+    this.scheduled = [];
+    this.tables.forEach((table, partition) => {
+      table.clear();
+      this.recordGroups(partition);
+      this.emit({ kind, partition, message });
+    });
+  }
+  cancel() {
+    this.stop("cancelled");
+  }
+  fail(message: string) {
+    this.stop("error", message);
+  }
+}
+
+export function createAggregateComparison(
+  config: AggregateConfig,
+  fixture = aggregateFixture(config),
+) {
+  const runs: AggregateRun[] = (
+    ["unordered", "sorted", "clustered"] as const
+  ).map((order) => {
+    const inputs = fixture.map((rows) =>
+      order === "unordered"
+        ? rows
+        : rows.slice().sort((a, b) => {
+            if (order === "sorted") return a.key.localeCompare(b.key);
+            // C/A/B (and F/D/E, I/G/H): contiguous, deliberately not ascending.
+            const rank = (key: string) => (key.charCodeAt(0) - 65 + 1) % 3;
+            return rank(a.key) - rank(b.key) || a.key.localeCompare(b.key);
+          }),
+    );
+    const machine = new AggregateMachine(config, order, inputs);
+    machine.start();
+    machine.advanceTo(Infinity);
+    if (machine.status !== "complete")
+      throw new Error("Aggregate scenario failed");
+    return {
+      config: { ...config },
+      order,
+      inputs: machine.inputs,
+      events: machine.events,
+      duration: machine.events.at(-1)?.at ?? 0,
+    };
+  });
+  return {
+    config: { ...config },
+    runs,
+    duration: Math.max(...runs.map((r) => r.duration)),
+    totalRows: fixture.flat().length,
+  };
+}
+
+export function aggregateSnapshot(run: AggregateRun, time: number) {
+  const groups: AggregateGroup[][] = Array.from(
+    { length: run.config.partitions },
+    () => [],
+  );
+  const outputs: AggregateRow[][] = groups.map(() => []);
+  const ended = groups.map(() => false);
+  const pendingPressure = groups.map(() => false);
+  let consumed = 0;
+  let peakGroups = 0;
+  for (const e of run.events) {
+    if (e.at > time) break;
+    if (e.kind === "input") consumed += e.rows!.length;
+    if (e.kind === "groups") groups[e.partition] = e.groups!;
+    if (e.kind === "pressure") pendingPressure[e.partition] = true;
+    if (
+      (e.kind === "output" && e.reason === "pressure") ||
+      e.kind === "end" ||
+      e.kind === "cancelled" ||
+      e.kind === "error"
+    )
+      pendingPressure[e.partition] = false;
+    if (e.kind === "output") outputs[e.partition].push(...e.rows!);
+    if (e.kind === "end") ended[e.partition] = true;
+    peakGroups = Math.max(
+      peakGroups,
+      groups.reduce((n, g) => n + g.length, 0),
+    );
+  }
+  return {
+    groups,
+    outputs,
+    consumed,
+    peakGroups,
+    pendingPressure,
+    done: ended.every(Boolean),
+  };
+}

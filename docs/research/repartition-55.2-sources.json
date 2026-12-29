@@ -1,0 +1,70 @@
+{
+  "project": "apache/datafusion",
+  "version": "55.2.0",
+  "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+  "review_date": "2026-11-09",
+  "validation": "Read exact git objects at the recorded DataFusion revision and Arrow 59.2.0 coalescing source matching Cargo.lock. Implemented the teaching simulator. Executed a focused native BatchPartitioner round-robin and LimitedBatchCoalescer reference; fixture: fixtures/repartition/datafusion-55.2.json. End-to-end queries, native hash destinations and concurrent schedules were not validated.",
+  "resolved_dependencies": {
+    "arrow": "59.2.0",
+    "arrow-select": "59.2.0"
+  },
+  "files": [
+    {
+      "project": "apache/datafusion",
+      "path": "Cargo.toml",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/Cargo.toml",
+      "bytes": 12260,
+      "sha256": "81015de9933be2659ac88df1ec7caba75499b064f6fa4ef025e2c38c84ad9959"
+    },
+    {
+      "project": "apache/datafusion",
+      "path": "Cargo.lock",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/Cargo.lock",
+      "bytes": 178247,
+      "sha256": "75a99c882425da83fdfacc78d23bfac7ae5d18adea760ff514779cf1d0595ff1"
+    },
+    {
+      "project": "apache/datafusion",
+      "path": "datafusion/physical-plan/src/repartition/mod.rs",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/repartition/mod.rs",
+      "bytes": 178218,
+      "sha256": "dd40d7cb4970465bc8848a940d1b99af66a8649ef2459c70b4358280131c745c"
+    },
+    {
+      "project": "apache/datafusion",
+      "path": "datafusion/physical-plan/src/repartition/distributor_channels.rs",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/repartition/distributor_channels.rs",
+      "bytes": 27420,
+      "sha256": "965e402c2ffda2594b1ad63fc6caa204e76aa9ba27d7402d45ed1fed75caaf78"
+    },
+    {
+      "project": "apache/datafusion",
+      "path": "datafusion/physical-plan/src/coalesce/mod.rs",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/coalesce/mod.rs",
+      "bytes": 13211,
+      "sha256": "7e586576d8c50ede85432bfe5ca3e448de0bf9f34c00f20a7f1a37d404d340bd"
+    },
+    {
+      "project": "apache/datafusion",
+      "path": "datafusion/common/src/config.rs",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/common/src/config.rs",
+      "bytes": 186653,
+      "sha256": "4344d19942ce7e4f1054d631eca4cfd6648cd8b2e03fc3e59076fbebac15158f"
+    },
+    {
+      "project": "apache/arrow-rs",
+      "path": "arrow-select/src/coalesce.rs",
+      "version": "59.2.0",
+      "source_ref": "59.2.0",
+      "url": "https://raw.githubusercontent.com/apache/arrow-rs/59.2.0/arrow-select/src/coalesce.rs",
+      "bytes": 110987,
+      "sha256": "2c6ba019ca3a6755338d4c1c3f498d3fd99bc0e8569a4c09a6e25c2a72d685e7"
+    }
+  ]
+}

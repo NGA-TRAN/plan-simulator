@@ -1,0 +1,188 @@
+# Shared presentation rules
+
+Start here when adding or reviewing a lesson.
+Appearance and animation belong in `src/presentation/`. Operator contracts,
+scheduler times, values, partition ownership, permits and completion stay in core.
+
+## Operator layout and batch flow
+
+Use this checklist with the [operator contract](operators/TEMPLATE.md). The
+reference for a partition-preserving stream is [Projection](operators/PROJECTION_EXEC.md#presenter-and-validation).
+[Filter](operators/FILTER_EXEC.md) uses the same layout but can change batch
+boundaries. Document any operator-specific differences.
+
+1. **One physical operator, one box, one heading.** A partition is a lane,
+   not another operator. Put the name and common settings on the outer box.
+   Inside, arrange P0, P1, … side by side, each with a labeled work area for
+   its own state. Show genuinely shared state once. Separate comparison runs
+   or distinct nodes in a connected plan may each have their own box.
+2. **Read bottom to top.** Align each upstream input, its work area and
+   emitted output on the same vertical axis when the partition is preserved.
+   Keep parallel lanes in one row. On narrow screens scroll the whole diagram
+   horizontally, keeping the shared title visible. Don't wrap partitions into
+   separate cards or scroll input and output independently.
+3. **Below: pending inputs.** Put the next batch nearest the lower edge.
+   Move the queue upward as the playhead approaches the next consumption
+   event. Clip at the edge, remove consumed batches, and count any additional
+   upstream batches out of view. An input preview is not work already done.
+4. **Inside: explain the work.** Show only the current or explicitly labeled
+   latest activity, buffers and decisions the contract supports. Distinguish
+   waiting, a batch with no matches, and end of stream. Do not show a passed
+   row as returned just because it qualified.
+5. **Above: actual output.** Start a batch at the upper edge only on its
+   return event. Move it up its own lane, newer batches below older ones.
+   Clip history to the viewport; keep returned rows and totals available for
+   inspection. Never assume one output per input. Keep the output lane visible
+   even when no batch is returned. Use the same batch glyph, partition color,
+   column order and row labels on both sides unless the operator changes them.
+6. **Honor topology.** A scan can start with files. A repartition can have
+   different input and output counts; show the exchange. A join has distinct
+   input roles and dependencies. A blocking sort must not emit while reading.
+   Neither lane positions nor synchronized animation imply worker placement.
+
+Use [OperatorFrame](../src/ui/common/OperatorFrame.tsx) for playback, help and
+inspection. [OperatorFlow](../src/ui/common/OperatorFlow.tsx) covers compact
+tokens; for batch tables, reuse [batchFlow](../src/presentation/batchFlow.ts)
+and [DataBatch](../src/ui/common/DataBatch.tsx). Keep positions a function of
+the playhead. Reduced motion shows the same events without spatial travel.
+
+**Review before adding references:** test one and multiple partitions where
+supported. Count operator bodies and work areas. Check before/after consumption,
+no early output, empty output, final flush, rewind, pause, keyboard inspection,
+both themes, reduced motion and narrow embedded layouts. Check the rendered
+frames as well as the row and batch assertions.
+
+## Color roles
+
+[`theme.css`](../src/presentation/theme.css) owns raw paint values.
+[`colors.ts`](../src/presentation/colors.ts) exposes roles for SVG/TypeScript;
+HTML uses the same CSS variables. Do not add local colors or duplicate palettes
+in presenters. A focused test enforces that boundary.
+
+| Area / meaning | Role |
+| --- | --- |
+| Page and lesson card | `--page`, `--surface` |
+| Every operator body | `--operator-surface`, `--operator-border` |
+| Tables, queues, vectors and processing nodes | `--activity-surface` |
+| Input/output tracks, with optional data-identity tints | `--lane` |
+| Every RecordBatch envelope | `--batch-surface`, `--batch-border` |
+| Folded file outline | `--file-border` |
+| Stable data identities from input through output | `DATA_COLORS`, `KEY_COLORS`, `PARTITION_COLORS` |
+| Primary/secondary text, including small captions | `--ink`, `--muted` |
+| Dependencies and active paths | `--edge` or data identity |
+| Focus and selection | `--accent*` |
+| Waiting and pressure | `--warning*` |
+| Transfers and released permits | `--success*` |
+| Computed expressions | `--computed*` |
+| Failures and incomplete stops | `--danger*` |
+
+Normal operator/work surfaces are opaque. State tints are deliberate exceptions
+for selection, waiting, transfers and pressure. A data shade or fading token is
+not a container background. SVG rectangles identify neutral roles with
+`data-surface="operator"` or `"activity"`; state-tinted areas use their state.
+
+The page follows the system light/dark preference automatically. CSS
+[`color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme)
+also adapts native controls; `light-dark()` selects the palette alternative.
+Hosts can set `data-theme="light"` or `data-theme="dark"` on a container/root,
+or override semantic variables there. Remove the override to follow the system.
+Painting an unrelated ancestor background cannot reliably communicate theme
+intent; use this explicit contract. Theme changes do not restart a run.
+
+Filled categorical tiles keep their identity across themes and use `COLORS.onData`
+for labels. Colored text uses `dataInk(color)` for adaptive identity ink.
+Shaded file/group data use `shadedDataAppearance` to choose black/white label ink
+from sRGB luminance rather than rank. Keep IDs, keys, outlines and descriptions;
+color must supplement their meaning.
+
+Palette tests check text at **4.5:1** against shared surfaces and meaningful
+operator outlines at **3:1**, following
+[WCAG text contrast](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum)
+and [non-text contrast](https://www.w3.org/WAI/WCAG21/Understanding/non-text-contrast).
+These checks are not a complete accessibility audit of every scene/state.
+
+## Data shapes
+
+[`DataGlyphs.tsx`](../src/ui/common/DataGlyphs.tsx) supplies `FileGlyph` and
+`RecordBatchFrame`; [`dataGlyphs.ts`](../src/presentation/dataGlyphs.ts) owns their
+shared geometry and file identity mapping. Every inspectable file or batch
+goes through `DataBatch` in [`DataBatch.tsx`](../src/ui/common/DataBatch.tsx), which
+owns the frame, tooltip and inspect button. `RowBatch` draws a batch as its
+rows. Compact labels, column tables and file glyphs are content inside it.
+Files have a folded corner; RecordBatches have a flat neutral envelope, an optional identity band and a small table mark
+where space permits. Keep labels outside tiny pieces rather than hiding counts.
+
+Cells carry existing key/partition shades. A solid envelope groups one modeled
+batch, including round-robin routing; individual hash-routing rows have no batch
+envelope. Dashed envelopes identify
+unfinished assembly or merge fragments. Data colors do not measure memory, time
+or native allocation. File inputs in Scan use `fileDataColor` where
+there is no more specific partition/key palette.
+
+The [pinned DataFusion audit](research/DATA_REPRESENTATION.md) distinguishes source
+input variants, provider planning, RecordBatch streams and illustrative packing.
+The current Scan examples remain file scans. HashJoin uses one-row input
+teaching batches and per-event
+output batches within each partition; its row-level model does not specify native
+batch packing. This shared appearance does not add new operator semantics.
+
+## Animation timing
+
+[`motion.ts`](../src/presentation/motion.ts) owns profiles in display units.
+At **1×**, every lesson advances **one unit per second**. The speed menu scales
+the whole playhead. Scan's former 1.25 multiplier has been removed. Pause, seek,
+event stepping and reduced motion retain their existing roles.
+
+| Profile | Separate stages and current defaults |
+| --- | --- |
+| Generic flow | Input approach 1; output flight 1.8 |
+| Scan | Read highlight 0.85; output flight 1–2, adapted to batch density |
+| Repartition | Input approach 0.9; routing 0.7; input stagger 0.18; output 1.6; sent receipt 0.9 |
+| Aggregate | Input hold 0.2, capped by arrivals; update/merge highlight up to 1.2; output 1.8 |
+| Filter | Continuous input travel between reads; output emergence 1.8 per returned batch, not per match |
+| Projection | Poll illustration up to 1.2; output emergence 0.8; normalized entry/expression/result/fade phases |
+| HashJoin | Input approach up to 0.8; index highlight 0.5; lookup flow half the probe interval; match highlight up to 1.8; output flight up to 0.8 |
+| Buffer | Enqueue 0.9; dequeue/FIFO shift 0.6; returned receipt 0.9; output flight 1.8 |
+| Sort | Generic flow for batches; reorder 0.8, each row moving for 0.4 of it in sorted order |
+| Sort Preserving Merge | Approach up to 1 before a recorded input; winning head moves to the shared builder over 0.4; output flight 1.8 on return |
+| Coalesce Partitions | Generic flow: approach up to 1 before a recorded read, then move the batch toward the single output over 1. Only returned rows emerge over 1.8, retaining the source color. |
+| Local and Global Limit | Approach up to 1 before a read. Label skipped, selected and excluded rows in the lane. Only a recorded return starts the 1.8-unit output flight. Unrequested batches stay below the operator. |
+
+Different stages deserve different timings when they teach different things:
+routing should remain visible, output needs readable spacing, and a queue shift
+should be shorter than a full flight. Avoid a speed knob for every line.
+
+Some motion follows trace dependencies: Scan files move with read progress,
+Buffer input follows fetch readiness and stops under backpressure, and Projection
+input interpolates between polls. Highlights stop at the next relevant event.
+Producer/consumer intervals, pressure holds and connected-plan arrival dependencies
+remain model/scenario settings. Animation timing is not native processing time.
+
+Spatial geometry stays in views. Derive output spacing and playback tails from
+the drawing duration, so final batches finish moving. Use consumed events for
+state labels and receipts. Retain reduced-motion and paused inspection paths.
+
+## Future lessons and refinements
+
+Reuse surfaces on every partition and the existing data/state roles. New roles
+need both theme alternatives and contrast checks. Add a motion stage only with a
+concrete consumer; preserve dependencies, output tails and row conservation.
+Review both themes, mobile, optional panels, and active/waiting/failure states.
+Run behavior and visual suites sequentially, inspect intentional image changes,
+then run visual checks without update flags.
+
+HashJoin adopts these roles, glyphs and timing profiles.
+Its probe partitions use tall parallel lanes with data flowing upward. Dashed blue
+paths show build-index dependencies; amber paths show probe data. Each probe lane
+keeps its own output arrow, running total and inspector even on a miss. Joined
+rows remain available by partition outside the diagram. Dynamic-filter links
+end at the input key check. Rejected source rows stay crossed out there and
+never move up a probe arrow.
+
+The HashJoin **DataFusion replay** view uses a recording clock. An empty input requires a recorded input EOF. A completed
+output alone does not prove that the input was drained.
+Recorded inputs show the most recent
+batch, not a guessed queue. Lookup highlights explain equality candidates;
+the output arrow starts at the recorded batch event that increments the
+counter, never before it. A dashed what-if filter illustrates possible
+misses without pruning the displayed recording.

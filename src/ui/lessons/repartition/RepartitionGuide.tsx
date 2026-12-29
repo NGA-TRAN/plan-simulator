@@ -1,0 +1,75 @@
+import { OUTPUT_BATCH_TARGET } from "../../../core/repartition.ts";
+import type { RepartitionComparison } from "../../../core/repartition.ts";
+
+export const RepartitionGuide = ({
+  comparison,
+}: {
+  comparison: RepartitionComparison;
+}) => {
+  const allRows = comparison.inputs.flat().flatMap((b) => b.rows);
+  return (
+    <div className="repartition-guide">
+      <h2>Follow the rows</h2>
+      <p>
+        Each colored cell is one row, stacked vertically within its solid batch
+        envelope. Dashed envelopes show unfinished assembly; hash-routing cells
+        inside the operator are individual rows. Round-robin keeps the whole
+        batch outlined. A, B and C are key values; batch labels identify their
+        input stream. Click a batch to inspect its original row IDs.
+      </p>
+      <h3>Round-robin</h3>
+      <p>
+        Every input has its own cycle. With 2 inputs and 3 outputs, I0 routes to
+        O0 → O1 → O2; I1 starts at O1 → O2 → O0. Whole input batches travel
+        together. Equal batch counts only imply equal row totals when the
+        batches are equally sized.
+      </p>
+      <h3>Hash by key</h3>
+      <p>
+        Matching keys always share an output. Our teaching mapping is A→O0,
+        B→O1, C→O2 for the three fixed outputs in this lesson. These are
+        illustrative buckets, not DataFusion’s native hash values. Matching rows
+        for one hot key all share its output.
+      </p>
+      <h3>Why batches change</h3>
+      <p>
+        Small pieces assemble inside RepartitionExec, across all input streams.
+        The output target is {OUTPUT_BATCH_TARGET} rows. Pieces larger than half
+        the target may pass through unchanged; final partial batches flush when
+        all inputs finish. Every row is kept, even if batch counts change.
+      </p>
+      <h3>This example</h3>
+      <p>
+        Each output’s assembly area shows its held rows against the target and
+        why it is waiting. Sent labels describe the latest returned batch: a
+        whole batch or piece, assembled rows, or an EOF tail after every input
+        ends. The small input labels show actual destinations; Last marks an
+        earlier batch. These cues follow the existing visual routing delay and
+        add no simulation time. The six-row target is not a required output
+        size.
+      </p>
+      <p>
+        {comparison.totalRows} rows:{" "}
+        {["A", "B", "C"]
+          .map((key) => `${allRows.filter((r) => r.key === key).length} ${key}`)
+          .join(", ")}
+        . Small custom examples approximate the requested key proportions.
+        Inputs arrive every two illustrative time units. Both modes use
+        identical input; this is a distribution comparison, not a speed
+        benchmark.
+      </p>
+      <p>
+        Finite unordered inputs, eager consumers, ample memory. Input ties
+        follow input ID. DataFusion’s concurrent interleaving can differ.
+        Filtering, spilling and order preservation are outside this lesson.
+      </p>
+      <a
+        href="https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/repartition/mod.rs"
+        target="_blank"
+        rel="noreferrer"
+      >
+        DataFusion 55.2 source ↗
+      </a>
+    </div>
+  );
+};

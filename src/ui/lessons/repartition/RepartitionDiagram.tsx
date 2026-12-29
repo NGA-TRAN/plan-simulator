@@ -1,0 +1,576 @@
+import { RowBatch } from "../../common/DataBatch.tsx";
+import { MOTION } from "../../../presentation/motion.ts";
+import { COLORS } from "../../../presentation/colors.ts";
+import { useId } from "react";
+import type {
+  RepartitionComparison,
+  RepartitionRun,
+  Row,
+} from "../../../core/repartition.ts";
+import {
+  OUTPUT_BATCH_TARGET,
+  repartitionSnapshot,
+} from "../../../core/repartition.ts";
+import { repartitionActivity } from "./repartitionActivity.ts";
+import {
+  KEY_COLORS,
+  laneX,
+  OUTPUT_FLIGHT,
+  OUTPUT_TRAVEL,
+  BATCH_GAP,
+  batchHeight,
+  batchRowStep,
+  ROUTE_TIME,
+  INPUT_ROUTE_STAGGER,
+  routingDisplayDelay,
+  visiblePartitions,
+  repartitionRouteRows,
+} from "./repartitionPresentation.ts";
+import type { BatchFlight } from "./repartitionPresentation.ts";
+
+const OPERATOR_TOP = 190;
+const OPERATOR_BOTTOM = 420;
+const ASSEMBLY_TOP = OPERATOR_TOP + 82;
+const INPUT_TOP = OPERATOR_BOTTOM + 25;
+const INPUT_BOTTOM = 727;
+const OUTPUT_HEIGHT = 90;
+const ROW_WIDTH = 24;
+
+const BatchStack = ({
+  rows,
+  x,
+  y,
+  rowStep = batchRowStep(rows.length),
+  opacity = 1,
+  label,
+  kind = "record-batch",
+  onSelect,
+}: {
+  rows: Row[];
+  x: number;
+  y: number;
+  rowStep?: number;
+  opacity?: number;
+  label?: string;
+  kind?: "record-batch" | "batch-fragment" | "row";
+  onSelect: (rows: Row[]) => void;
+}) => {
+  const height = rowStep * rows.length;
+  const kindName =
+    kind === "batch-fragment"
+      ? "Batch fragment"
+      : kind === "row"
+        ? "Row"
+        : "RecordBatch";
+  return (
+    <RowBatch
+      rows={rows.map((r) => ({
+        id: r.id,
+        text: r.key,
+        color: KEY_COLORS[r.key],
+        textColor: COLORS.onData,
+      }))}
+      x={x}
+      y={y}
+      width={ROW_WIDTH}
+      rowStep={rowStep}
+      kind={kind}
+      opacity={opacity}
+      label={`${label ?? kindName}: ${rows.length} rows; inspect row IDs`}
+      title={rows.map((r) => `${r.id} (${r.key})`).join(", ")}
+      className="repartition-batch"
+      onInspect={() => onSelect(rows)}
+    >
+      <rect
+        x="-2"
+        y={label ? -15 : -2}
+        width={ROW_WIDTH + 4}
+        height={height + (label ? 17 : 4)}
+        fill="transparent"
+        pointerEvents="all"
+      />
+      {label && (
+        <text x={ROW_WIDTH / 2} y={-5} textAnchor="middle" className="batch-id">
+          {label}
+        </text>
+      )}
+    </RowBatch>
+  );
+};
+
+export const RepartitionDiagram = ({
+  comparison,
+  run,
+  time,
+  flights,
+  onInspect,
+  onSelectRows,
+}: {
+  comparison: RepartitionComparison;
+  run: RepartitionRun;
+  time: number;
+  flights: BatchFlight[];
+  onInspect: (output: number) => void;
+  onSelectRows: (rows: Row[]) => void;
+}) => {
+  const clip = useId().replace(/:/g, "");
+  const { inputs, outputs } = comparison.input;
+  const snapshot = repartitionSnapshot(run, time);
+  const activity = repartitionActivity(run, time, inputs);
+  const assembly = repartitionSnapshot(
+    run,
+    Math.max(-1, time - routingDisplayDelay(inputs)),
+  );
+  const selectedFlight = (output: number) =>
+    flights.filter(
+      (f) => f.event.output === output && f.start <= time && time <= f.end,
+    );
+  const routes = run.events.filter((e) => {
+    if (
+      e.kind !== "route" ||
+      !visiblePartitions(inputs).includes(e.input!) ||
+      !visiblePartitions(outputs).includes(e.output!)
+    )
+      return false;
+    const start = e.at + e.input! * INPUT_ROUTE_STAGGER;
+    return start <= time && time < start + ROUTE_TIME;
+  });
+  return (
+    <svg
+      className="repartition-diagram"
+      viewBox="0 0 580 760"
+      role="group"
+      aria-label={`${run.mode} batch flow`}
+    >
+      <defs>
+        <clipPath id={clip}>
+          <rect
+            x="12"
+            y={OPERATOR_TOP - OUTPUT_HEIGHT}
+            width="556"
+            height={OUTPUT_HEIGHT}
+          />
+        </clipPath>
+        <clipPath id={`${clip}-input`}>
+          <rect
+            x="12"
+            y={OPERATOR_BOTTOM}
+            width="556"
+            height={INPUT_BOTTOM - OPERATOR_BOTTOM}
+          />
+        </clipPath>
+      </defs>
+      <text x="26" y="25" className="diagram-label">
+        OUTPUT BATCHES
+      </text>
+      <text x="554" y="25" textAnchor="end" className="diagram-label">
+        {outputs} {outputs === 1 ? "partition" : "partitions"}
+      </text>
+      {visiblePartitions(outputs).map((output, slot) => {
+        const x = output === null ? 290 : laneX(output, outputs);
+        if (output === null)
+          return (
+            <g
+              key={`out-${slot}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Inspect ${outputs - 4} hidden output streams`}
+              onClick={() => onInspect(2)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onInspect(2);
+                }
+              }}
+              className="partition-lane"
+            >
+              <text x={x} y="110" textAnchor="middle" className="stream-dots">
+                ···
+              </text>
+              <text x={x} y="130" textAnchor="middle" className="omitted-label">
+                {outputs - 4} more streams
+              </text>
+            </g>
+          );
+        const state = snapshot.outputs[output];
+        const counts = "ABC"
+          .split("")
+          .filter((key) => state.rows.some((r) => r.key === key))
+          .map(
+            (key) => `${state.rows.filter((r) => r.key === key).length}${key}`,
+          )
+          .join(" · ");
+        return (
+          <g key={output}>
+            <g
+              role="button"
+              tabIndex={0}
+              aria-label={`Inspect output ${output}`}
+              className="partition-lane"
+              onClick={() => onInspect(output)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onInspect(output);
+                }
+              }}
+            >
+              <rect
+                x={x - 42}
+                y="37"
+                width="84"
+                height={OPERATOR_TOP - 45}
+                rx="12"
+                fill={COLORS.lane}
+                className="lane-backdrop"
+              />
+              <text
+                x={x}
+                y="51"
+                textAnchor="middle"
+                className="partition-label"
+              >
+                O{output}
+              </text>
+              <text
+                x={x}
+                y="74"
+                textAnchor="middle"
+                className="repartition-row-count"
+                data-testid={`output-${output}-rows`}
+              >
+                {state.rows.length} rows
+              </text>
+              <text
+                x={x}
+                y="89"
+                textAnchor="middle"
+                className="repartition-key-count"
+              >
+                {counts || "—"}
+              </text>
+            </g>
+            <g clipPath={`url(#${clip})`}>
+              {selectedFlight(output).map((f) => {
+                const progress = (time - f.start) / OUTPUT_FLIGHT;
+                return (
+                  <g key={f.event.batchId} data-output-batch={f.event.batchId}>
+                    <BatchStack
+                      rows={f.event.rows!}
+                      x={x}
+                      y={OPERATOR_TOP - progress * OUTPUT_TRAVEL}
+                      opacity={
+                        progress > MOTION.repartition.fadeStart
+                          ? (1 - progress) / (1 - MOTION.repartition.fadeStart)
+                          : 1
+                      }
+                      onSelect={onSelectRows}
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          </g>
+        );
+      })}
+      <rect
+        x="25"
+        y={OPERATOR_TOP}
+        width="530"
+        height={OPERATOR_BOTTOM - OPERATOR_TOP}
+        rx="13"
+        data-surface="operator"
+        fill={COLORS.operatorSurface}
+        stroke={COLORS.operatorBorder}
+        data-testid="repartition-operator"
+      />
+      {visiblePartitions(outputs).map((output) => {
+        if (output === null) return null;
+        const held = assembly.outputs[output].buffered;
+        const sent = activity.outputs[output];
+        const routing = routes.some((event) => event.output === output);
+        const explanation = sent
+          ? `Sent ${sent.event.rows!.length} · ${sent.kind === "tail" ? "EOF tail" : sent.kind === "whole" ? (run.mode === "round-robin" ? "whole batch" : "whole piece") : "assembled"}`
+          : assembly.outputs[output].done
+            ? assembly.outputs[output].rows.length
+              ? "All inputs ended"
+              : "Ended · no rows"
+            : held.length
+              ? activity.endedInputs
+                ? `Wait · ${activity.endedInputs}/${inputs} inputs ended`
+                : "Waiting for rows"
+              : activity.received[output]
+                ? "Await more rows"
+                : "Await first rows";
+        return (
+          <g
+            key={`assembly-${output}`}
+            data-assembly-output={output}
+            data-assembly-send={sent?.kind ?? "none"}
+            data-assembly-routing={routing}
+          >
+            <title>
+              Output {output}: {held.length} rows held toward target{" "}
+              {OUTPUT_BATCH_TARGET}.
+              {sent
+                ? ` Last returned batch: ${sent.event.rows!.length} rows; ${sent.kind}.`
+                : ""}{" "}
+              {activity.endedInputs} of {inputs} inputs ended. An EOF tail waits
+              for all senders.
+            </title>
+            <rect
+              x={laneX(output, outputs) - 56}
+              y={ASSEMBLY_TOP - 24}
+              width="112"
+              height="124"
+              rx="6"
+              data-surface="activity"
+              fill={COLORS.activitySurface}
+            />
+            <text
+              x={laneX(output, outputs)}
+              y={ASSEMBLY_TOP - 9}
+              textAnchor="middle"
+              className="repartition-cue-heading"
+            >
+              O{output}
+              {routing
+                ? `${run.mode === "hash" && activity.keys[output].length ? ` · ${activity.keys[output].join("/")}` : ""} · routing`
+                : run.mode === "hash"
+                  ? ` · ${activity.keys[output].length ? `key ${activity.keys[output].join("/")}` : "by key"}`
+                  : " · assembly"}
+            </text>
+            {held.length > 0 ? (
+              <BatchStack
+                rows={held}
+                kind="batch-fragment"
+                x={laneX(output, outputs)}
+                y={ASSEMBLY_TOP}
+                onSelect={onSelectRows}
+              />
+            ) : routing ? null : (
+              <text
+                x={laneX(output, outputs)}
+                y={ASSEMBLY_TOP + 35}
+                textAnchor="middle"
+                className="repartition-assembly-label"
+              >
+                {assembly.outputs[output].done
+                  ? "Drained"
+                  : `Target ${OUTPUT_BATCH_TARGET}`}
+              </text>
+            )}
+            <g visibility={routing ? "hidden" : "visible"}>
+              <text
+                x={laneX(output, outputs)}
+                y={ASSEMBLY_TOP + 77}
+                textAnchor="middle"
+                className="repartition-cue-heading"
+                data-assembly-held="true"
+              >
+                {held.length}/{OUTPUT_BATCH_TARGET} held
+              </text>
+              <text
+                x={laneX(output, outputs)}
+                y={ASSEMBLY_TOP + 92}
+                textAnchor="middle"
+                className="repartition-cue-detail"
+                data-assembly-reason="true"
+              >
+                {explanation}
+              </text>
+            </g>
+          </g>
+        );
+      })}
+      {routes.map((event) => {
+        const progress =
+          (time - event.at - event.input! * INPUT_ROUTE_STAGGER) / ROUTE_TIME;
+        const batch = comparison.inputs[event.input!].find(
+          (b) => b.id === event.batchId,
+        )!;
+        const sourceStep = batchRowStep(batch.rows.length);
+        const targetStep = batchRowStep(event.rows!.length);
+        const routed = repartitionRouteRows(
+          event.rows!,
+          batch.rows,
+          progress,
+          {
+            x: laneX(event.input!, inputs),
+            bottom: OPERATOR_BOTTOM,
+            step: sourceStep,
+          },
+          {
+            x: laneX(event.output!, outputs),
+            top: ASSEMBLY_TOP,
+            step: targetStep,
+          },
+        );
+        const opacity = Math.min(1, (1 - progress) * 5);
+        return (
+          <g key={event.sequence} data-route-output={event.output}>
+            {run.mode === "round-robin" && routed.length > 0 ? (
+              <BatchStack
+                rows={event.rows!}
+                x={routed[0].x}
+                y={routed[0].y}
+                rowStep={routed[0].step}
+                opacity={opacity}
+                onSelect={onSelectRows}
+              />
+            ) : (
+              routed.map(({ row, x, y, step }) => (
+                <BatchStack
+                  key={row.id}
+                  rows={[row]}
+                  kind="row"
+                  x={x}
+                  rowStep={step}
+                  y={y}
+                  opacity={opacity}
+                  onSelect={onSelectRows}
+                />
+              ))
+            )}
+          </g>
+        );
+      })}
+      <text
+        x="290"
+        y={OPERATOR_TOP + 24}
+        textAnchor="middle"
+        className="operator-title"
+      >
+        RepartitionExec
+      </text>
+      <text
+        x="290"
+        y={OPERATOR_TOP + 43}
+        textAnchor="middle"
+        className="repartition-mode-badge"
+      >
+        {run.mode === "hash" ? "HASH · key" : "ROUND-ROBIN · batch"}
+      </text>
+      {visiblePartitions(inputs).map((input, slot) => {
+        const x = input === null ? 290 : laneX(input, inputs);
+        if (input === null)
+          return (
+            <g
+              key={`in-${slot}`}
+              role="button"
+              tabIndex={0}
+              className="partition-lane"
+              aria-label={`Inspect ${inputs - 4} hidden input streams`}
+              onClick={() => onInspect(0)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onInspect(0);
+                }
+              }}
+            >
+              <rect
+                x={x - 40}
+                y="565"
+                width="80"
+                height="55"
+                fill="transparent"
+                pointerEvents="all"
+              />
+              <text x={x} y="591" textAnchor="middle" className="stream-dots">
+                ···
+              </text>
+              <text x={x} y="608" textAnchor="middle" className="omitted-label">
+                {inputs - 4} more streams
+              </text>
+            </g>
+          );
+        const queue = comparison.inputs[input].filter((b) => b.readyAt > time);
+        const lastRoutes = activity.inputs[input];
+        const last = lastRoutes[0];
+        const routing =
+          last && time < last.at + input * INPUT_ROUTE_STAGGER + ROUTE_TIME;
+        const next = queue[0];
+        const height = batchHeight(comparison.input.rowsPerBatch);
+        const stride = height + BATCH_GAP;
+        const progress = next
+          ? Math.max(
+              0,
+              Math.min(
+                1,
+                (time - (next.readyAt - MOTION.repartition.input)) /
+                  MOTION.repartition.input,
+              ),
+            )
+          : 0;
+        return (
+          <g key={input} data-input-partition={input}>
+            {queue
+              .slice(0, Math.ceil((INPUT_BOTTOM - INPUT_TOP) / stride) + 1)
+              .map((batch, index) => (
+                <g
+                  key={batch.id}
+                  data-input-batch={batch.id}
+                  clipPath={`url(#${clip}-input)`}
+                >
+                  <BatchStack
+                    rows={batch.rows}
+                    x={x}
+                    y={
+                      INPUT_TOP +
+                      index * stride -
+                      progress *
+                        (index === 0
+                          ? INPUT_TOP - OPERATOR_BOTTOM + height
+                          : stride)
+                    }
+                    label={index === 0 && progress < 0.2 ? batch.id : undefined}
+                    opacity={
+                      index === 0 ? 1 : Math.max(0.4, 0.7 - index * 0.15)
+                    }
+                    onSelect={onSelectRows}
+                  />
+                </g>
+              ))}
+            <g
+              pointerEvents="none"
+              data-route-cue={input}
+              data-route-active={!!routing}
+            >
+              <text
+                x={x + 22}
+                y={OPERATOR_BOTTOM + 27}
+                className="repartition-cue-heading"
+              >
+                {last
+                  ? `${routing ? "" : "Last "}${last.batchId}`
+                  : `I${input} · waiting`}
+              </text>
+              <text
+                x={x + 22}
+                y={OPERATOR_BOTTOM + 41}
+                className="repartition-cue-detail"
+                data-route-destination="true"
+              >
+                {last
+                  ? run.mode === "round-robin"
+                    ? `→ O${last.output} · batch`
+                    : `→ ${lastRoutes.length} outputs`
+                  : ""}
+              </text>
+            </g>
+            <text x={x} y="741" textAnchor="middle" className="partition-label">
+              I{input} · {queue.length} queued
+            </text>
+          </g>
+        );
+      })}
+      <text x="26" y="757" className="diagram-label">
+        INPUT BATCHES
+      </text>
+      <text x="554" y="757" textAnchor="end" className="diagram-label">
+        {inputs} {inputs === 1 ? "partition" : "partitions"}
+      </text>
+    </svg>
+  );
+};

@@ -1,0 +1,21 @@
+{
+  "scope": "Source metadata, fixed file-group ownership and ordering assumptions for the partitioned scan teaching scenario. No claim of native scan/hash/range conformance.",
+  "files": [
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/datasource/src/file_scan_config/mod.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_scan_config/mod.rs",
+      "bytes": 154304,
+      "sha256": "c01c32e2b7649ab22b0814a12b8dc0bdf51ed490fd671e1a27dc68fee1220503"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-expr/src/partitioning.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-expr/src/partitioning.rs",
+      "bytes": 59610,
+      "sha256": "7d5de8fb8e26fbb53fc8023dc880ed4ad16dbb441ca4bfd728e58c29730be164"
+    }
+  ]
+}

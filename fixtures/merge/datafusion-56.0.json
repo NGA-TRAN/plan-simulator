@@ -1,0 +1,20 @@
+[
+  {"partitions":2,"direction":"asc","fetch":null,"inputBatches":3,"rowsPerBatch":4,"batches":[
+    [[1,"e"],[2,"h"],[3,"b"],[3,"k"]],
+    [[4,"i"],[5,"d"],[5,"f"],[6,"l"]],
+    [[7,"a"],[8,"j"],[9,"g"],[null,"c"]]
+  ]},
+  {"partitions":3,"direction":"desc","fetch":null,"inputBatches":3,"rowsPerBatch":4,"batches":[
+    [[null,"c"],[9,"g"],[8,"j"],[7,"a"]],
+    [[6,"l"],[5,"d"],[5,"f"],[4,"i"]],
+    [[3,"b"],[3,"k"],[2,"h"],[1,"e"]]
+  ]},
+  {"partitions":4,"direction":"asc","fetch":5,"inputBatches":3,"rowsPerBatch":4,"batches":[
+    [[1,"e"],[2,"h"],[3,"b"],[3,"k"]],
+    [[4,"i"]]
+  ]},
+  {"partitions":2,"direction":"desc","fetch":5,"inputBatches":3,"rowsPerBatch":4,"batches":[
+    [[null,"c"],[9,"g"],[8,"j"],[7,"a"]],
+    [[6,"l"]]
+  ]}
+]

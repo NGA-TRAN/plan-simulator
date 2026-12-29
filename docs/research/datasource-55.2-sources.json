@@ -1,0 +1,93 @@
+{
+  "project": "apache/datafusion",
+  "version": "55.2.0",
+  "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+  "review_date": "2026-11-08",
+  "validation": "Downloaded and read source and selected test definitions; native tests were not executed.",
+  "files": [
+    {
+      "path": "datafusion/datasource/src/source.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/source.rs",
+      "bytes": 28587,
+      "sha256": "c33cad814cefe9ad5dec242ba1d5dadc6044b3865bc704207ebb6eb249fa43d0"
+    },
+    {
+      "path": "datafusion/datasource/src/file_scan_config/mod.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_scan_config/mod.rs",
+      "bytes": 154304,
+      "sha256": "c01c32e2b7649ab22b0814a12b8dc0bdf51ed490fd671e1a27dc68fee1220503"
+    },
+    {
+      "path": "datafusion/datasource/src/file_stream/mod.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_stream/mod.rs",
+      "bytes": 61806,
+      "sha256": "1c5a9551c0de5aa3f1b83b20e26e2c479a55f3c130a3140a6933773eb439d270"
+    },
+    {
+      "path": "datafusion/datasource/src/file_groups.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_groups.rs",
+      "bytes": 51748,
+      "sha256": "d9534d7a12a8d839d2708e81993ee0ea2170c762d2f28ac5086e50950f6cfdf2"
+    },
+    {
+      "path": "datafusion/datasource-parquet/src/source.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource-parquet/src/source.rs",
+      "bytes": 87466,
+      "sha256": "688db929dd8198e5fc69e330f0a8d4de619867b7f507459fd5b135153530c961"
+    },
+    {
+      "path": "datafusion/common/src/config.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/common/src/config.rs",
+      "bytes": 186653,
+      "sha256": "4344d19942ce7e4f1054d631eca4cfd6648cd8b2e03fc3e59076fbebac15158f"
+    },
+    {
+      "path": "datafusion/physical-plan/src/execution_plan.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/execution_plan.rs",
+      "bytes": 119518,
+      "sha256": "fccb634c7bee4456fd5cd6dd3f7614bfe91eeb6963d509fda94675ea41bd9e12"
+    },
+    {
+      "path": "datafusion/core/src/datasource/listing/table.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/core/src/datasource/listing/table.rs",
+      "bytes": 64010,
+      "sha256": "9ac3b9e9926671158b321ac776fa8555bbc42c224b76c4ff8ece1b11e5526b77"
+    },
+    {
+      "path": "datafusion/datasource/src/file_stream/scan_state.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_stream/scan_state.rs",
+      "bytes": 12512,
+      "sha256": "ab74e9615d953ae53d2d92438d7de450abdfbfe656ec6548235a1aa4fecdb467"
+    },
+    {
+      "path": "datafusion/datasource/src/file_stream/builder.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_stream/builder.rs",
+      "bytes": 4988,
+      "sha256": "14fa05eaaf67df0251abbe23da1b37880388fa8ceacc956b94b6f354574e1e07"
+    },
+    {
+      "path": "datafusion/datasource/src/file_stream/work_source.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file_stream/work_source.rs",
+      "bytes": 3845,
+      "sha256": "efc71dbb4bb4164f04543e1b47da7e1a09f38e5689449135152551a51d147cf8"
+    },
+    {
+      "path": "datafusion/datasource/src/file.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/datasource/src/file.rs",
+      "bytes": 18009,
+      "sha256": "ff2d71bfb4a239db6ffcf5f3893d85fe53ccbdafbd9a469c76328cb3647a60b9"
+    },
+    {
+      "path": "datafusion/common/src/utils/mod.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/common/src/utils/mod.rs",
+      "bytes": 68250,
+      "sha256": "f4b7408ec32bc48f53fb5c30210349b8b1f1e4b1bb1b3699b67663009c90f66c"
+    },
+    {
+      "path": "datafusion/core/src/datasource/listing/mod.rs",
+      "url": "https://raw.githubusercontent.com/apache/datafusion/500744d5c25499055e3b2ca46b022bc425989203/datafusion/core/src/datasource/listing/mod.rs",
+      "bytes": 1289,
+      "sha256": "854e35a629f9a0ef13e700a41712afe5dfe05f60abe184be5e5252489e0a7d76"
+    }
+  ]
+}

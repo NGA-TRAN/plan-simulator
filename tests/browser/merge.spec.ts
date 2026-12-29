@@ -1,0 +1,246 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const url = "/?lesson=sort-preserving-merge-exec";
+const slider = (page: Page) =>
+  page.getByRole("slider", { name: "Simulation time" });
+const apply = (page: Page) =>
+  page.getByRole("button", { name: "Apply", exact: true }).click();
+
+test("picks move only the winning head and are not returned until the batch arrives", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByLabel("Basic operators")
+    .selectOption("sort-preserving-merge-exec");
+  await expect(page.getByTestId("flow-operator")).toHaveCount(1);
+  await expect(
+    page.getByRole("group", { name: "Merged output P0" }),
+  ).toHaveCount(1);
+  const lanes = page.getByTestId("merge-lane");
+  const next = page.getByRole("button", { name: "Next event" });
+  await next.click();
+  await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Waiting"]);
+  await next.click();
+  await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Head 1"]);
+  await next.click();
+  await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Head 2"]);
+  const fragment = page.getByRole("button", {
+    name: "Inspect batch in progress",
+  });
+  await expect(fragment.locator("[data-merge-row] text")).toHaveText([
+    "1",
+    "e",
+    "P1 · B2",
+  ]);
+  await slider(page).fill("4.4");
+  await expect(fragment.locator("[data-merge-row]")).toHaveCount(4);
+  await expect(page.locator("[data-flow-output]")).toHaveCount(0);
+  await expect(page.getByTestId("merge-row-count")).toHaveText("0");
+  await next.click();
+  await expect(fragment).toHaveCount(0);
+  await expect(page.getByTestId("merge-row-count")).toHaveText("4");
+  await page.locator("[data-flow-output]").press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("tbody td:first-child")).toHaveText([
+    "1",
+    "2",
+    "3",
+    "3",
+  ]);
+  await expect(dialog.locator("tbody td:nth-child(3)")).toHaveText([
+    "P1",
+    "P1",
+    "P0",
+    "P0",
+  ]);
+  await page.keyboard.press("Escape");
+  await slider(page).fill("6.6");
+  await expect(lanes).toHaveText(["P0 · Need next head", "P1 · Head 5"]);
+  await next.click();
+  await expect(lanes).toHaveText(["P0 · Head 6", "P1 · Head 5"]);
+  await expect(page.getByTestId("merge-row-count")).toHaveText("4");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.locator("[data-flow-output], [data-head]")).toHaveCount(0);
+  await page.locator("[data-flow-input]").first().press("Space");
+  await expect(dialog.locator("tbody td:first-child")).toHaveText([
+    "3",
+    "3",
+    "4",
+    "5",
+  ]);
+});
+
+test("fetch stops on a partial return; descending and source settings re-record", async ({
+  page,
+}) => {
+  await page.goto(url);
+  await page.getByLabel("Fetch", { exact: true }).selectOption("5");
+  await apply(page);
+  await slider(page).fill("7.4");
+  await expect(page.getByTestId("merge-lane")).toHaveText([
+    "P0 · Stopped",
+    "P1 · Stopped",
+  ]);
+  await expect(page.getByTestId("merge-lesson")).toContainText("TopK");
+  await page.getByRole("button", { name: "Inspect data" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Stopped · end unknown");
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Direction").selectOption("desc");
+  await page.getByLabel("Input batches").selectOption("6");
+  await page.getByLabel("Rows per batch").selectOption("2");
+  await apply(page);
+  await expect(slider(page)).toHaveValue("0");
+  await slider(page).fill((await slider(page).getAttribute("max"))!);
+  await page.getByRole("button", { name: "Merged rows" }).click();
+  await expect(
+    page.getByRole("dialog").locator("tbody td:first-child"),
+  ).toHaveText(["NULL", "9", "8", "7", "6"]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Default example" }).click();
+  await expect(page.getByLabel("Fetch", { exact: true })).toHaveValue("all");
+  await expect(page.getByLabel("Direction")).toHaveValue("asc");
+});
+
+test("fetch alone caps the merge; Skip adds the recorded sort and limit stages", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(url);
+  const skip = page.getByLabel("Skip", { exact: true });
+  const fetch = page.getByLabel("Fetch", { exact: true });
+  const bodies = page.getByTestId("flow-operator");
+  const merged = page.getByTestId("merge-row-count");
+  const result = page.getByTestId("limit-row-count");
+  await expect(skip).toHaveValue("0");
+  await fetch.selectOption("3");
+  await apply(page);
+  await expect(bodies).toHaveCount(1);
+  await expect(result).toHaveCount(0);
+  await slider(page).fill((await slider(page).getAttribute("max"))!);
+  await expect(merged).toHaveText("3");
+
+  await skip.selectOption("2");
+  await apply(page);
+  await expect(slider(page)).toHaveValue("0");
+  await expect(bodies).toHaveCount(3);
+  await expect(page.locator(".sort-shared-heading text")).toHaveText([
+    "GlobalLimitExec · Skip 2 · Fetch 3",
+    "SortExec (TopK) · Fetch 5",
+    "SortPreservingMergeExec · Fetch 5",
+  ]);
+  await slider(page).fill("2.4");
+  await expect(page.getByTestId("merge-sort-count")).toHaveText([
+    "P0 · 8 read · 0 out",
+    "P1 · 0 read · 0 out",
+  ]);
+  await expect(page.locator("[data-flow-output]")).toHaveCount(0);
+  await slider(page).fill("5.8");
+  await expect(page.getByTestId("merge-sort-count")).toHaveText([
+    "P0 · 8 read · 4 out",
+    "P1 · 4 read · 3 out",
+  ]);
+  await expect(merged).toHaveText("0");
+  await slider(page).fill("9.2");
+  await expect(merged).toHaveText("4");
+  await expect(result).toHaveText("0");
+  await expect(page.locator("[data-skipped] text:first-of-type")).toHaveText([
+    "1",
+    "2",
+  ]);
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(result).toHaveText("2");
+  await page
+    .getByRole("button", { name: "Inspect Result batch L1" })
+    .press("Enter");
+  const dialog = page.getByRole("dialog");
+  const keys = dialog.locator("tbody td:first-child");
+  await expect(keys).toHaveText(["3", "3"]);
+  await page.keyboard.press("Escape");
+  await slider(page).fill((await slider(page).getAttribute("max"))!);
+  await expect(merged).toHaveText("5");
+  await expect(result).toHaveText("3");
+  await expect(page.getByTestId("merge-decision")).toContainText(
+    "No merge end was observed",
+  );
+  await page.getByRole("button", { name: "Result rows" }).click();
+  await expect(keys).toHaveText(["3", "3", "4"]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Merged rows" }).click();
+  await expect(keys).toHaveText(["1", "2", "3", "3", "4"]);
+  await expect(dialog).toContainText("End not observed");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.locator("[data-flow-output], [data-skipped]")).toHaveCount(
+    0,
+  );
+  await expect(result).toHaveText("0");
+  await page.getByRole("button", { name: "Default example" }).click();
+  await expect(skip).toHaveValue("0");
+  await expect(bodies).toHaveCount(1);
+});
+
+test("OFFSET alone can skip every row without a TopK or a result batch", async ({
+  page,
+}) => {
+  await page.goto(url);
+  await page.getByLabel("Skip", { exact: true }).selectOption("12");
+  await apply(page);
+  await slider(page).fill((await slider(page).getAttribute("max"))!);
+  await expect(page.getByTestId("merge-lesson")).not.toContainText("TopK");
+  await expect(page.getByTestId("merge-limit-status")).toHaveText(
+    "12 skipped · 0 returned",
+  );
+  await expect(
+    page.getByRole("group", { name: "GlobalLimit output P0" }),
+  ).toContainText("No output rows");
+  await expect(page.getByTestId("merge-decision")).toContainText(
+    "The merge ended",
+  );
+});
+
+test("embedded four-way merge scrolls together and survives theme and activity changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/tests/browser/fixtures/local-workspace.html");
+  await page.getByRole("button", { name: "Open Merge lesson" }).click();
+  await page.getByLabel("Partitions", { exact: true }).selectOption("4");
+  await apply(page);
+  await slider(page).fill("1");
+  const empty = page.getByTestId("merge-lane").last();
+  await expect(empty).toHaveText("P3 · Waiting");
+  await slider(page).fill("1.4");
+  await expect(empty).toHaveText("P3 · Empty");
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  const toggle = page.getByRole("button", { name: "Toggle active" });
+  await toggle.click();
+  await expect(slider(page)).toBeHidden();
+  await toggle.click();
+  await expect(slider(page)).toHaveValue("1.4");
+  await empty.scrollIntoViewIfNeeded();
+  await expect(page.locator(".sort-shared-heading text")).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("normal motion moves one row into the builder and reduced motion snaps", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(url);
+  const row = page.locator('[data-merge-row="e"]');
+  await slider(page).fill("2.6");
+  const start = (await row.boundingBox())!.y;
+  await slider(page).fill("2.8");
+  const middle = (await row.boundingBox())!.y;
+  expect(middle).toBeLessThan(start);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(async () => (await row.boundingBox())!.y)
+    .toBeLessThan(middle);
+  await expect(slider(page)).toHaveValue("2.8");
+});

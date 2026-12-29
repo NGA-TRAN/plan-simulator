@@ -1,0 +1,1729 @@
+{
+  "cases": [
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "Single",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            },
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "Single",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            },
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 4,
+              "key": "A",
+              "sum": 100.0
+            },
+            {
+              "count": 3,
+              "key": "B",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 2,
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 4,
+              "key": "A",
+              "sum": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 3,
+              "key": "B",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 2,
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 3,
+              "key": "A",
+              "sum": 90.0
+            },
+            {
+              "count": 1,
+              "key": "C",
+              "sum": 7.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 1,
+              "key": "B",
+              "sum": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 2,
+              "key": "B",
+              "sum": 35.0
+            },
+            {
+              "count": 1,
+              "key": "C",
+              "sum": 5.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 1,
+              "key": "A",
+              "sum": 10.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 3,
+              "key": "A",
+              "sum": 90.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 1,
+              "key": "B",
+              "sum": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 1,
+              "key": "C",
+              "sum": 7.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": false,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 1,
+              "key": "A",
+              "sum": 10.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 2,
+              "key": "B",
+              "sum": 35.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 1,
+              "key": "C",
+              "sum": 5.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 1,
+              "key": "A",
+              "sum": 10.0
+            },
+            {
+              "count": 2,
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 1,
+              "key": "B",
+              "sum": 20.0
+            },
+            {
+              "count": 2,
+              "key": "A",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "count": 1,
+              "key": "A",
+              "sum": 30.0
+            },
+            {
+              "count": 2,
+              "key": "B",
+              "sum": 40.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 1,
+              "key": "A",
+              "sum": 10.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "count": 2,
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 2,
+              "key": "A",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "count": 1,
+              "key": "B",
+              "sum": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": false,
+          "partition": 2,
+          "rows": [
+            {
+              "count": 1,
+              "key": "A",
+              "sum": 30.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "count": 2,
+              "key": "B",
+              "sum": 40.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "Final",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            },
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "Final",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            },
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": true
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": false
+    },
+    {
+      "function": "AVG",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 6.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "Single",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            },
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "Single",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            },
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "single",
+      "nativeMode": "SinglePartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 100.0
+            },
+            {
+              "key": "B",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 4,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 5,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 90.0
+            },
+            {
+              "key": "C",
+              "sum": 7.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 35.0
+            },
+            {
+              "key": "C",
+              "sum": 5.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 10.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 90.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 25.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "sum": 7.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": false,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 10.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 35.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "sum": 5.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 10.0
+            },
+            {
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 20.0
+            },
+            {
+              "key": "A",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 30.0
+            },
+            {
+              "key": "B",
+              "sum": 40.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "partial",
+      "nativeMode": "Partial",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 10.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "sum": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 20.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": false,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "A",
+              "sum": 30.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "B",
+              "sum": 40.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "Final",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            },
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "Final",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 3,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            },
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": false,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 2,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "sorted": true
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": false
+    },
+    {
+      "function": "SUM",
+      "inputBatchRows": 2,
+      "mode": "final",
+      "nativeMode": "FinalPartitioned",
+      "outputs": [
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "value": 100.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "value": 60.0
+            }
+          ]
+        },
+        {
+          "inputBatchesConsumed": 1,
+          "inputEnded": true,
+          "partition": 2,
+          "rows": [
+            {
+              "key": "C",
+              "value": 12.0
+            }
+          ]
+        }
+      ],
+      "partitions": 3,
+      "sorted": true
+    }
+  ],
+  "commit": "500744d5c25499055e3b2ca46b022bc425989203",
+  "engine": "DataFusion 55.2.0",
+  "scope": "Actual grouped AggregateExec: SUM/AVG Single/Partial/Final and partitioned variants; sorted versus unordered; native state schema and input progress at output. No pressure/skip/spill trace or wall-clock claims.",
+  "weightedAverage": {
+    "output": [
+      {
+        "key": "A",
+        "value": 25.0
+      }
+    ],
+    "states": [
+      {
+        "count": 1,
+        "key": "A",
+        "sum": 10.0
+      },
+      {
+        "count": 3,
+        "key": "A",
+        "sum": 90.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,4071 @@
+{
+  "buffer": [
+    {
+      "batchBytes": 104,
+      "capacity": 312,
+      "output": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "sourceBatchesBeforeFirstPoll": 4
+    },
+    {
+      "batchBytes": 104,
+      "capacity": 1,
+      "output": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "sourceBatchesBeforeFirstPoll": 2
+    },
+    {
+      "batchBytes": 104,
+      "capacity": 0,
+      "output": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "sourceBatchesBeforeFirstPoll": 6
+    }
+  ],
+  "commit": "500744d5c25499055e3b2ca46b022bc425989203",
+  "engine": "DataFusion 55.2.0",
+  "join": [
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 1,
+      "type": "inner"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 2,
+      "type": "inner"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 3,
+      "type": "inner"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "inner"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "inner"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "inner"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "left"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "left"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "left"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "left"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "left"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "left"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 1,
+      "type": "right"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 2,
+      "type": "right"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 3,
+      "type": "right"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "right"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "right"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "right"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "full"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "full"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "full"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "full"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "full"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "full"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-"
+      ],
+      "partitions": 1,
+      "type": "left-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-"
+      ],
+      "partitions": 2,
+      "type": "left-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-"
+      ],
+      "partitions": 3,
+      "type": "left-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "left-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "left-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "left-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "left-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "left-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "left-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L4|-"
+      ],
+      "partitions": 1,
+      "type": "left-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L4|-"
+      ],
+      "partitions": 2,
+      "type": "left-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "L4|-"
+      ],
+      "partitions": 3,
+      "type": "left-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4"
+      ],
+      "partitions": 1,
+      "type": "right-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4"
+      ],
+      "partitions": 2,
+      "type": "right-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4"
+      ],
+      "partitions": 3,
+      "type": "right-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4",
+        "-|R6"
+      ],
+      "partitions": 1,
+      "type": "right-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4",
+        "-|R6"
+      ],
+      "partitions": 2,
+      "type": "right-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4",
+        "-|R6"
+      ],
+      "partitions": 3,
+      "type": "right-semi"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6"
+      ],
+      "partitions": 1,
+      "type": "right-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6"
+      ],
+      "partitions": 2,
+      "type": "right-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6"
+      ],
+      "partitions": 3,
+      "type": "right-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5"
+      ],
+      "partitions": 1,
+      "type": "right-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5"
+      ],
+      "partitions": 2,
+      "type": "right-anti"
+    },
+    {
+      "mode": "partitioned",
+      "nullsEqual": true,
+      "output": [
+        "-|R5"
+      ],
+      "partitions": 3,
+      "type": "right-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 1,
+      "type": "inner"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 2,
+      "type": "inner"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 3,
+      "type": "inner"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "inner"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "inner"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "inner"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "left"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "left"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "left"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "left"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "left"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "left"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 1,
+      "type": "right"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 2,
+      "type": "right"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4"
+      ],
+      "partitions": 3,
+      "type": "right"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "right"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "right"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "right"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "full"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "full"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "full"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 1,
+      "type": "full"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 2,
+      "type": "full"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5",
+        "L1|R1",
+        "L1|R2",
+        "L1|R3",
+        "L2|R1",
+        "L2|R2",
+        "L2|R3",
+        "L3|R4",
+        "L4|-",
+        "L5|R6"
+      ],
+      "partitions": 3,
+      "type": "full"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-"
+      ],
+      "partitions": 1,
+      "type": "left-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-"
+      ],
+      "partitions": 2,
+      "type": "left-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-"
+      ],
+      "partitions": 3,
+      "type": "left-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "left-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "left-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L1|-",
+        "L2|-",
+        "L3|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "left-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 1,
+      "type": "left-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 2,
+      "type": "left-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "L4|-",
+        "L5|-"
+      ],
+      "partitions": 3,
+      "type": "left-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L4|-"
+      ],
+      "partitions": 1,
+      "type": "left-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L4|-"
+      ],
+      "partitions": 2,
+      "type": "left-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "L4|-"
+      ],
+      "partitions": 3,
+      "type": "left-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4"
+      ],
+      "partitions": 1,
+      "type": "right-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4"
+      ],
+      "partitions": 2,
+      "type": "right-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4"
+      ],
+      "partitions": 3,
+      "type": "right-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4",
+        "-|R6"
+      ],
+      "partitions": 1,
+      "type": "right-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4",
+        "-|R6"
+      ],
+      "partitions": 2,
+      "type": "right-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R1",
+        "-|R2",
+        "-|R3",
+        "-|R4",
+        "-|R6"
+      ],
+      "partitions": 3,
+      "type": "right-semi"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6"
+      ],
+      "partitions": 1,
+      "type": "right-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6"
+      ],
+      "partitions": 2,
+      "type": "right-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": false,
+      "output": [
+        "-|R5",
+        "-|R6"
+      ],
+      "partitions": 3,
+      "type": "right-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5"
+      ],
+      "partitions": 1,
+      "type": "right-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5"
+      ],
+      "partitions": 2,
+      "type": "right-anti"
+    },
+    {
+      "mode": "collect-left",
+      "nullsEqual": true,
+      "output": [
+        "-|R5"
+      ],
+      "partitions": 3,
+      "type": "right-anti"
+    }
+  ],
+  "projection": [
+    {
+      "batchesPerPartition": 4,
+      "dropKey": false,
+      "inputBatchesAtOutput": [
+        {
+          "batches": 1,
+          "partition": 0
+        },
+        {
+          "batches": 2,
+          "partition": 0
+        },
+        {
+          "batches": 3,
+          "partition": 0
+        },
+        {
+          "batches": 4,
+          "partition": 0
+        }
+      ],
+      "origin": 0,
+      "outputArraySources": [
+        "a",
+        null,
+        null
+      ],
+      "outputs": [
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 1,
+              "a * b": 2,
+              "a + b": 3
+            },
+            {
+              "a": 2,
+              "a * b": 8,
+              "a + b": 6
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 3,
+              "a * b": 3,
+              "a + b": 4
+            },
+            {
+              "a": 4,
+              "a * b": 12,
+              "a + b": 7
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 5,
+              "a * b": 0,
+              "a + b": 5
+            },
+            {
+              "a": 6,
+              "a * b": -12,
+              "a + b": 4
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 7,
+              "a * b": 14,
+              "a + b": 9
+            },
+            {
+              "a": 8,
+              "a * b": 32,
+              "a + b": 12
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "arithmetic",
+      "width": 60
+    },
+    {
+      "batchesPerPartition": 4,
+      "dropKey": false,
+      "inputBatchesAtOutput": [
+        {
+          "batches": 1,
+          "partition": 0
+        },
+        {
+          "batches": 2,
+          "partition": 0
+        },
+        {
+          "batches": 3,
+          "partition": 0
+        },
+        {
+          "batches": 4,
+          "partition": 0
+        },
+        {
+          "batches": 1,
+          "partition": 1
+        },
+        {
+          "batches": 2,
+          "partition": 1
+        },
+        {
+          "batches": 3,
+          "partition": 1
+        },
+        {
+          "batches": 4,
+          "partition": 1
+        }
+      ],
+      "origin": 0,
+      "outputArraySources": [
+        "a",
+        null,
+        null
+      ],
+      "outputs": [
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 1,
+              "a * b": 2,
+              "a + b": 3
+            },
+            {
+              "a": 3,
+              "a * b": 3,
+              "a + b": 4
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 5,
+              "a * b": 0,
+              "a + b": 5
+            },
+            {
+              "a": 7,
+              "a * b": 14,
+              "a + b": 9
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 9,
+              "a * b": 9,
+              "a + b": 10
+            },
+            {
+              "a": 11,
+              "a * b": 0,
+              "a + b": 11
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "a": 13,
+              "a * b": 26,
+              "a + b": 15
+            },
+            {
+              "a": 15,
+              "a * b": 15,
+              "a + b": 16
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "a": 2,
+              "a * b": 8,
+              "a + b": 6
+            },
+            {
+              "a": 4,
+              "a * b": 12,
+              "a + b": 7
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "a": 6,
+              "a * b": -12,
+              "a + b": 4
+            },
+            {
+              "a": 8,
+              "a * b": 32,
+              "a + b": 12
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "a": 10,
+              "a * b": 30,
+              "a + b": 13
+            },
+            {
+              "a": 12,
+              "a * b": -24,
+              "a + b": 10
+            }
+          ]
+        },
+        {
+          "columns": [
+            "a",
+            "a + b",
+            "a * b"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "a": 14,
+              "a * b": 56,
+              "a + b": 18
+            },
+            {
+              "a": 16,
+              "a * b": 48,
+              "a + b": 19
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "arithmetic",
+      "width": 60
+    },
+    {
+      "batchesPerPartition": 4,
+      "dropKey": false,
+      "inputBatchesAtOutput": [
+        {
+          "batches": 1,
+          "partition": 0
+        },
+        {
+          "batches": 2,
+          "partition": 0
+        },
+        {
+          "batches": 3,
+          "partition": 0
+        },
+        {
+          "batches": 4,
+          "partition": 0
+        }
+      ],
+      "origin": 0,
+      "outputArraySources": [
+        "key",
+        null,
+        "value"
+      ],
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": -60,
+              "key": "A",
+              "value": 10
+            },
+            {
+              "date_bin(timestamp)": 0,
+              "key": "B",
+              "value": 20
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": 0,
+              "key": "C",
+              "value": 30
+            },
+            {
+              "date_bin(timestamp)": 60,
+              "key": "A",
+              "value": 40
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": 60,
+              "key": "B",
+              "value": 50
+            },
+            {
+              "date_bin(timestamp)": null,
+              "key": "C",
+              "value": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": 60,
+              "key": "A",
+              "value": 70
+            },
+            {
+              "date_bin(timestamp)": 120,
+              "key": "B",
+              "value": 80
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "date-bin",
+      "width": 60
+    },
+    {
+      "batchesPerPartition": 4,
+      "dropKey": false,
+      "inputBatchesAtOutput": [
+        {
+          "batches": 1,
+          "partition": 0
+        },
+        {
+          "batches": 2,
+          "partition": 0
+        },
+        {
+          "batches": 3,
+          "partition": 0
+        },
+        {
+          "batches": 4,
+          "partition": 0
+        },
+        {
+          "batches": 1,
+          "partition": 1
+        },
+        {
+          "batches": 2,
+          "partition": 1
+        },
+        {
+          "batches": 3,
+          "partition": 1
+        },
+        {
+          "batches": 4,
+          "partition": 1
+        }
+      ],
+      "origin": 0,
+      "outputArraySources": [
+        "key",
+        null,
+        "value"
+      ],
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": -60,
+              "key": "A",
+              "value": 10
+            },
+            {
+              "date_bin(timestamp)": 0,
+              "key": "C",
+              "value": 30
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": 60,
+              "key": "B",
+              "value": 50
+            },
+            {
+              "date_bin(timestamp)": 60,
+              "key": "A",
+              "value": 70
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": -60,
+              "key": "C",
+              "value": 90
+            },
+            {
+              "date_bin(timestamp)": 0,
+              "key": "B",
+              "value": 110
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "date_bin(timestamp)": 60,
+              "key": "A",
+              "value": 130
+            },
+            {
+              "date_bin(timestamp)": 60,
+              "key": "C",
+              "value": 150
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "date_bin(timestamp)": 0,
+              "key": "B",
+              "value": 20
+            },
+            {
+              "date_bin(timestamp)": 60,
+              "key": "A",
+              "value": 40
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "date_bin(timestamp)": null,
+              "key": "C",
+              "value": 60
+            },
+            {
+              "date_bin(timestamp)": 120,
+              "key": "B",
+              "value": 80
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "date_bin(timestamp)": 0,
+              "key": "A",
+              "value": 100
+            },
+            {
+              "date_bin(timestamp)": 60,
+              "key": "C",
+              "value": 120
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "date_bin(timestamp)",
+            "value"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "date_bin(timestamp)": null,
+              "key": "B",
+              "value": 140
+            },
+            {
+              "date_bin(timestamp)": 120,
+              "key": "A",
+              "value": 160
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "date-bin",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "category": "A",
+              "reading": 10
+            },
+            {
+              "category": "B",
+              "reading": 20
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "category": "C",
+              "reading": 30
+            },
+            {
+              "category": "A",
+              "reading": 40
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "category": "B",
+              "reading": 50
+            },
+            {
+              "category": "C",
+              "reading": 60
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "select",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "category": "A",
+              "reading": 10
+            },
+            {
+              "category": "C",
+              "reading": 30
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "category": "B",
+              "reading": 50
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "category": "B",
+              "reading": 20
+            },
+            {
+              "category": "A",
+              "reading": 40
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading",
+            "category"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "category": "C",
+              "reading": 60
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "select",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10
+            },
+            {
+              "reading": 20
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30
+            },
+            {
+              "reading": 40
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50
+            },
+            {
+              "reading": 60
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "select",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10
+            },
+            {
+              "reading": 30
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20
+            },
+            {
+              "reading": 40
+            }
+          ]
+        },
+        {
+          "columns": [
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "select",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -30
+            },
+            {
+              "key": "B",
+              "reading": 20,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 30
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 60
+            },
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -30
+            },
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 30
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 20,
+              "window": 0
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -30
+            },
+            {
+              "reading": 20,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30,
+              "window": 30
+            },
+            {
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 60
+            },
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -30
+            },
+            {
+              "reading": 30,
+              "window": 30
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20,
+              "window": 0
+            },
+            {
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": false,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -15
+            },
+            {
+              "key": "B",
+              "reading": 20,
+              "window": -15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 45
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 45
+            },
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": false,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -15
+            },
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 20,
+              "window": -15
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": true,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -15
+            },
+            {
+              "reading": 20,
+              "window": -15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30,
+              "window": 45
+            },
+            {
+              "reading": 40,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 45
+            },
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": true,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -15
+            },
+            {
+              "reading": 30,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20,
+              "window": -15
+            },
+            {
+              "reading": 40,
+              "window": 45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 30
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -60
+            },
+            {
+              "key": "B",
+              "reading": 20,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 0
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 60
+            },
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -60
+            },
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 20,
+              "window": 0
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -60
+            },
+            {
+              "reading": 20,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30,
+              "window": 0
+            },
+            {
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 60
+            },
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -60
+            },
+            {
+              "reading": 30,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20,
+              "window": 0
+            },
+            {
+              "reading": 40,
+              "window": 60
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -45
+            },
+            {
+              "key": "B",
+              "reading": 20,
+              "window": -45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 15
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 15
+            },
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -45
+            },
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 20,
+              "window": -45
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -45
+            },
+            {
+              "reading": 20,
+              "window": -45
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30,
+              "window": 15
+            },
+            {
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 15
+            },
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -45
+            },
+            {
+              "reading": 30,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20,
+              "window": -45
+            },
+            {
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -120
+            },
+            {
+              "key": "B",
+              "reading": 20,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 0
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 0
+            },
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -120
+            },
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 20,
+              "window": 0
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -120
+            },
+            {
+              "reading": 20,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30,
+              "window": 0
+            },
+            {
+              "reading": 40,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 0
+            },
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -120
+            },
+            {
+              "reading": 30,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20,
+              "window": 0
+            },
+            {
+              "reading": 40,
+              "window": 0
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": false,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -105
+            },
+            {
+              "key": "B",
+              "reading": 20,
+              "window": -105
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 15
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 15
+            },
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": false,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "A",
+              "reading": 10,
+              "window": -105
+            },
+            {
+              "key": "C",
+              "reading": 30,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 50,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "B",
+              "reading": 20,
+              "window": -105
+            },
+            {
+              "key": "A",
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "key",
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "key": "C",
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": true,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -105
+            },
+            {
+              "reading": 20,
+              "window": -105
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 30,
+              "window": 15
+            },
+            {
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 15
+            },
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": true,
+      "origin": 15,
+      "outputs": [
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 10,
+              "window": -105
+            },
+            {
+              "reading": 30,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 0,
+          "rows": [
+            {
+              "reading": 50,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 20,
+              "window": -105
+            },
+            {
+              "reading": 40,
+              "window": 15
+            }
+          ]
+        },
+        {
+          "columns": [
+            "window",
+            "reading"
+          ],
+          "partition": 1,
+          "rows": [
+            {
+              "reading": 60,
+              "window": null
+            }
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "time-bin",
+      "width": 120
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "empty",
+      "width": 60
+    },
+    {
+      "dropKey": false,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 1,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 1,
+          "rows": [
+            {}
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "empty",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        }
+      ],
+      "partitions": 1,
+      "preset": "empty",
+      "width": 60
+    },
+    {
+      "dropKey": true,
+      "origin": 0,
+      "outputs": [
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 0,
+          "rows": [
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 1,
+          "rows": [
+            {},
+            {}
+          ]
+        },
+        {
+          "columns": [],
+          "partition": 1,
+          "rows": [
+            {}
+          ]
+        }
+      ],
+      "partitions": 2,
+      "preset": "empty",
+      "width": 60
+    }
+  ],
+  "scope": "Native ProjectionExec, DATE_BIN, BufferExec eager reads/oversized/zero capacity, and HashJoinExec row multisets. No private code, native schedule prediction, optimizer or generic-extension conformance."
+}

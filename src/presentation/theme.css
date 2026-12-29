@@ -1,0 +1,67 @@
+/* Semantic tokens shared by HTML and SVG. System preference is the default;
+   an embedding host may set data-theme="light" or "dark" on its container.
+   Keep raw paint values here; views use roles from colors.ts or these variables. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f4f6fa, #0d1420);
+  --surface: light-dark(#ffffff, #152033);
+  --operator-surface: light-dark(#edf2f9, #1b2739);
+  --activity-surface: light-dark(#ffffff, #111d2e);
+  --batch-surface: light-dark(#f8fbff, #152238);
+  --batch-border: light-dark(#7186a4, #8fa4c0);
+  --file-border: light-dark(#52647b, #a9bad2);
+  --operator-border: light-dark(#7486a1, #7186a3);
+  --lane: light-dark(#f5f7fb, #172337);
+  --ink: light-dark(#26344b, #e3ebf7);
+  --muted: light-dark(#52647b, #a9bad2);
+  --border: light-dark(#cbd5e3, #455672);
+  --line: var(--border);
+  --edge: light-dark(#7a8ca8, #8a9cb7);
+  --accent: light-dark(#3f51b5, #b0baff);
+  --accent-surface: light-dark(#eaf0ff, #273758);
+  --accent-border: light-dark(#7a8cc3, #8d9de3);
+  --button: light-dark(#4858b8, #94a5ff);
+  --on-button: light-dark(#ffffff, #0d1420);
+  --success: light-dark(#21654f, #8bd7b9);
+  --success-surface: light-dark(#e8f5ee, #183a32);
+  --success-border: light-dark(#54886f, #679f88);
+  --warning: light-dark(#7c5013, #efca80);
+  --warning-surface: light-dark(#fff3d9, #3c301c);
+  --warning-border: light-dark(#a67c32, #a98a4a);
+  --danger: light-dark(#a53543, #ffadad);
+  --danger-surface: light-dark(#fff0f0, #44252c);
+  --danger-border: light-dark(#b86b75, #c8858e);
+  --computed: light-dark(#6b4692, #d4b5ff);
+  --computed-surface: light-dark(#f2e9fc, #33284b);
+  --computed-border: light-dark(#8f72ad, #b69bd4);
+  --shadow: light-dark(#20304724, #00000066);
+  --backdrop: light-dark(#10182866, #00000099);
+  --shine: #ffffff88;
+  --on-data: #ffffff;
+  --data-label-dark: #000000;
+  --data-label-light: #ffffff;
+  /* Data fills keep their identity across themes, with contrasting label ink.
+     Colored text uses the separate adaptive -ink role. */
+  --data-blue: #4875b0;
+  --data-amber: #946b3c;
+  --data-purple: #935abc;
+  --data-teal: #348067;
+  --data-pink: #b74e83;
+  --data-olive: #7b7532;
+  --data-cyan: #387c8a;
+  --data-red: #b95353;
+  --data-blue-ink: light-dark(#305b92, #a7c9f5);
+  --data-amber-ink: light-dark(#79501f, #e9c58a);
+  --data-purple-ink: light-dark(#724399, #d8b4f5);
+  --data-teal-ink: light-dark(#206350, #91d7bd);
+  --data-pink-ink: light-dark(#953c69, #f4b0cf);
+  --data-olive-ink: light-dark(#635e20, #d8d18b);
+  --data-cyan-ink: light-dark(#255e6b, #9bd5e1);
+  --data-red-ink: light-dark(#983b3b, #f3b0b0);
+}
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}

@@ -1,0 +1,599 @@
+import type { ReactNode } from "react";
+import type { JoinState } from "../../../core/hashJoin.ts";
+import type { HashJoinRun } from "../../../core/hashJoinRecording.ts";
+import { COLORS, dataInk } from "../../../presentation/colors.ts";
+import { MOTION, progressWithin } from "../../../presentation/motion.ts";
+import { HashJoinTraySide } from "../../common/HashJoinTrayView.tsx";
+import type { JoinChip } from "../../common/HashJoinTrayView.tsx";
+import { DataTable } from "../../common/OperatorFrame.tsx";
+import {
+  joinOutputColumns,
+  joinOutputRecords,
+  probeResult,
+} from "./hashJoinDisplay.ts";
+import { BUILD, PROBE } from "./hashJoinLayout.ts";
+import type { JoinColumn, JoinLayout } from "./hashJoinLayout.ts";
+
+type ActivityProps = {
+  id: string;
+  column: JoinColumn;
+  layout: JoinLayout;
+  compact: boolean;
+  run: HashJoinRun;
+  state: JoinState;
+  time: number;
+  inspect: (content: ReactNode) => void;
+};
+
+export const inspectAction = (action: () => void) => ({
+  role: "button" as const,
+  tabIndex: 0,
+  className: "flow-token",
+  onClick: action,
+  onKeyDown: (event: React.KeyboardEvent<SVGGElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      action();
+    }
+  },
+});
+
+type LaneProps = {
+  id: string;
+  column: JoinColumn;
+  y: number;
+  height: number;
+  compact: boolean;
+  stacked?: boolean;
+  open?: () => void;
+  status: string;
+  chips: JoinChip[];
+};
+
+type BuildProps = LaneProps & {
+  shared: boolean;
+  ready: boolean;
+  count: number;
+  capacity: number;
+  rows: {
+    id: string;
+    key: string | null;
+    value: string | number;
+    matched?: boolean;
+  }[];
+  index: { key: string | null; ids: string[] }[];
+  hashing?: string[];
+  active: Set<string>;
+  summary: string;
+  title?: string;
+};
+
+export const LessonBuildTable = ({
+  id,
+  column,
+  layout,
+  compact,
+  run,
+  state,
+  time,
+  inspect,
+}: ActivityProps) => {
+  const { p } = column;
+  const shared = run.config.mode === "collect-left";
+  const rows = state.tables[p];
+  const index = state.indexes[p];
+  const ready = state.buildReady[p];
+  const hashing = run.events.find(
+    (e) =>
+      e.kind === "hash-build" &&
+      e.partition === p &&
+      e.at <= time &&
+      time - e.at < MOTION.hashJoin.index,
+  );
+  const active = new Set(
+    state.lookups
+      .filter(
+        (lookup, partition) =>
+          lookup &&
+          (shared || partition === p) &&
+          time - lookup.at <
+            Math.min(MOTION.hashJoin.probe, run.config.probeDelay),
+      )
+      .flatMap((lookup) => lookup?.buildIds ?? []),
+  );
+  const visited = ["left", "full", "left-semi", "left-anti"].includes(
+    run.config.type,
+  );
+  const status = ready
+    ? "Index ready"
+    : state.phase[p] === "indexing"
+      ? "Indexing keys"
+      : "Collecting rows";
+  const open = () =>
+    inspect(
+      <>
+        <h2>{shared ? "Shared build table" : `Build table P${p}`}</h2>
+        <p>
+          Retained rows and their index. Equal keys point to distinct rows, not
+          physical hash buckets.
+        </p>
+        <DataTable columns={["id", "key", "value"]} rows={rows} />
+        <h3>Logical hash index</h3>
+        <DataTable
+          columns={["key", "row references"]}
+          rows={index.map((b) => ({
+            key: b.key,
+            "row references": b.ids.join(", "),
+          }))}
+        />
+        {visited && (
+          <p>
+            Matched build rows:{" "}
+            {rows
+              .filter((r) => state.matchedLeft.includes(r.id))
+              .map((r) => r.id)
+              .join(", ") || "None"}
+            . These marks determine final build-side output.
+          </p>
+        )}
+      </>,
+    );
+  return (
+    <BuildTable
+      id={id}
+      column={column}
+      y={layout.cardY}
+      height={layout.buildHeight[p]}
+      compact={compact}
+      shared={shared}
+      ready={ready}
+      open={open}
+      status={status}
+      capacity={run.left[p].length}
+      count={rows.length}
+      rows={rows.map((r) => ({
+        ...r,
+        matched: visited && state.matchedLeft.includes(r.id),
+      }))}
+      active={active}
+      hashing={hashing?.ids}
+      index={index}
+      chips={rows.map((r) => ({ text: `${r.key ?? "∅"}:${r.id}` }))}
+      summary={
+        ready
+          ? `Keys: ${index.map((b) => b.key ?? "NULL").join(", ") || "none"}`
+          : status
+      }
+    />
+  );
+};
+
+export const BuildTable = ({
+  id,
+  column,
+  y,
+  height,
+  compact,
+  stacked,
+  shared,
+  ready,
+  open,
+  status,
+  capacity,
+  count,
+  rows,
+  active,
+  hashing,
+  index,
+  chips,
+  summary,
+  title,
+}: BuildProps) => {
+  const { p, x, width } = column;
+  const left = x - width / 2;
+  const heading = title ?? (shared ? "Shared build" : `Build P${p}`);
+  const indexY = y + 58 + capacity * 16;
+  return (
+    <g
+      id={`${id}-build-${p}`}
+      data-join-table={p}
+      {...(open && inspectAction(open))}
+      aria-label={
+        open
+          ? `Inspect ${shared ? "shared build table" : `build table P${p}`}`
+          : undefined
+      }
+    >
+      <rect
+        x={left}
+        y={y}
+        width={width}
+        height={height}
+        rx="7"
+        data-surface="activity"
+        fill={COLORS.activitySurface}
+        stroke={BUILD}
+      />
+      {compact ? (
+        <HashJoinTraySide
+          side="build"
+          x={left + 8}
+          y={y + 2}
+          width={width - 16}
+          label={`${heading}: ${count}${ready ? " ✓" : ""}`}
+          ready={ready}
+          chips={chips}
+          stacked={stacked}
+        />
+      ) : (
+        <>
+          <text x={left + 10} y={y + 18} fill={dataInk(BUILD)} fontWeight="650">
+            {heading}
+          </text>
+          <text x={left + 10} y={y + 35} fontSize="11" fill={COLORS.muted}>
+            {status} · {count} {count === 1 ? "row" : "rows"}
+          </text>
+          {!rows.length && (
+            <text x={left + 10} y={y + 53} fill={COLORS.muted} fontSize="11">
+              No rows yet
+            </text>
+          )}
+          {rows.map((r, i) => {
+            const baseline = y + 53 + i * 16;
+            const adding = hashing?.includes(r.id);
+            return (
+              <g
+                key={r.id}
+                data-join-hashing={adding ? r.id : undefined}
+                data-matched-build={active.has(r.id) ? r.id : undefined}
+                fontSize="12"
+                fontWeight={active.has(r.id) ? 700 : undefined}
+              >
+                {(adding || active.has(r.id)) && (
+                  <rect
+                    x={left + 5}
+                    y={baseline - 12}
+                    width={width - 10}
+                    height="16"
+                    rx="3"
+                    fill={COLORS.accentSurface}
+                  />
+                )}
+                <text x={left + 10} y={baseline} fill={COLORS.muted}>
+                  {r.id}
+                </text>
+                <text x={left + 39} y={baseline}>
+                  {r.key ?? "NULL"}
+                </text>
+                <text x={left + 84} y={baseline}>
+                  {r.value}
+                </text>
+                {r.matched && (
+                  <text
+                    x={left + width - 21}
+                    y={baseline}
+                    fill={COLORS.success}
+                  >
+                    ✓
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          <line
+            x1={left + 9}
+            x2={left + width - 9}
+            y1={indexY - 12}
+            y2={indexY - 12}
+            stroke={COLORS.border}
+          />
+          <text x={left + 10} y={indexY + 3} fontSize="11" fill={COLORS.muted}>
+            Hash index · key → rows
+          </text>
+          {!index.length && (
+            <text
+              x={left + 10}
+              y={indexY + 20}
+              fontSize="11"
+              fill={COLORS.muted}
+            >
+              {ready ? "No matching keys" : "After left EOF"}
+            </text>
+          )}
+          {index.map((bucket, i) => (
+            <text
+              key={i}
+              x={left + 10}
+              y={indexY + 21 + i * 16}
+              fontSize="12"
+              fill={dataInk(BUILD)}
+              fontWeight={
+                bucket.ids.some(
+                  (row) => active.has(row) || hashing?.includes(row),
+                )
+                  ? 700
+                  : 500
+              }
+            >
+              {bucket.key ?? "NULL"} → {bucket.ids.join(", ")}
+            </text>
+          ))}
+        </>
+      )}
+      {compact && (
+        <text
+          x={left + 8}
+          y={y + (stacked ? 76 : 65)}
+          fontSize="11"
+          fill={dataInk(BUILD)}
+        >
+          {summary}
+        </text>
+      )}
+    </g>
+  );
+};
+
+export const LessonProbeLane = ({
+  id,
+  column,
+  layout,
+  compact,
+  run,
+  state,
+  time,
+  inspect,
+}: ActivityProps) => {
+  const { p } = column;
+  const shared = run.config.mode === "collect-left";
+  const table = shared ? 0 : p;
+  const label = shared ? "Shared" : `P${table}`;
+  const phase = state.phase[p];
+  const lookup = state.lookups[p];
+  const rows = state.outputs[p];
+  const count = state.probed[p].length;
+  const status =
+    phase === "done"
+      ? "probe EOF"
+      : phase === "waiting-filter"
+        ? "waiting for filter"
+        : phase === "probing"
+          ? "streaming probe"
+          : "waiting for build";
+  const progress = lookup
+    ? progressWithin(time, lookup.at, run.config.probeDelay / 2)
+    : 1;
+  const match =
+    lookup &&
+    `${lookup.row.key ?? "NULL"} → ${lookup.buildIds.join(", ") || "no match"}`;
+  const result = probeResult(state, p, run.config.type);
+  const detail = result.remainder.length
+    ? `After probe EOF → build rows ${result.remainder.map((row) => row.left?.id).join(", ")}`
+    : lookup
+      ? `${lookup.row.id}: ${lookup.row.key ?? "NULL"}, ${lookup.row.value} → hash(key) → ${lookup.buildIds.join(", ") || "no match"}`
+      : status;
+  const open = () =>
+    inspect(
+      <>
+        <h2>Probe P{p}</h2>
+        <p>{detail}</p>
+        <p>
+          {label} index · {count} rows probed · {rows.length} rows out
+        </p>
+        <h3>Matching build rows for the last lookup</h3>
+        <DataTable
+          columns={["id", "key", "value"]}
+          rows={state.tables[table].filter((r) =>
+            lookup?.buildIds.includes(r.id),
+          )}
+        />
+        <h3>Returned rows</h3>
+        <DataTable
+          columns={joinOutputColumns(run.config.type)}
+          rows={joinOutputRecords(rows, run.config.type)}
+        />
+      </>,
+    );
+  const input = lookup
+    ? `${lookup.row.id} · ${lookup.row.key ?? "NULL"}, ${lookup.row.value}`
+    : phase === "waiting-filter"
+      ? "Wait for filter"
+      : phase === "done"
+        ? "Probe EOF"
+        : state.buildReady[table]
+          ? "Ready to read"
+          : "Still upstream";
+  return (
+    <ProbeLane
+      id={id}
+      column={column}
+      y={layout.cardY}
+      height={layout.cardHeight}
+      compact={compact}
+      open={open}
+      detail={detail}
+      status={status}
+      count={count}
+      result={result}
+      input={input}
+      chips={rows.slice(-4).map((r) => ({ text: r.id }))}
+      summary={match ?? status}
+      label={`${label} index · hash(key)`}
+      match={
+        match ?? (state.buildReady[table] ? "Index ready" : "Await build index")
+      }
+      progress={progress}
+      showOutput={!lookup || !!lookup.outputCount || !!result.remainder.length}
+    />
+  );
+};
+
+type ProbeProps = LaneProps & {
+  detail: string;
+  count: number;
+  result: { caption: string; value: string };
+  input: string;
+  label: string;
+  match: string;
+  summary: string;
+  progress: number;
+  showOutput: boolean;
+  out?: number;
+};
+
+export const ProbeLane = ({
+  id,
+  column,
+  y,
+  height,
+  compact,
+  stacked,
+  open,
+  detail,
+  status,
+  count,
+  result,
+  chips,
+  summary,
+  input,
+  label,
+  match,
+  progress,
+  showOutput,
+  out,
+}: ProbeProps) => {
+  const { x, p, width } = column;
+  const left = x - width / 2;
+  const moving = progress < 1 && (progress < 0.5 || showOutput);
+  const stage = (
+    name: string,
+    offset: number,
+    caption: string,
+    value: string,
+  ) => (
+    <g textAnchor="middle">
+      <rect
+        data-probe-stage={name}
+        x={left + 8}
+        y={y + offset}
+        width={width - 16}
+        height="40"
+        rx="5"
+        fill={
+          name === "lookup" && progress < 1 ? COLORS.accentSurface : COLORS.lane
+        }
+        stroke={name === "lookup" ? BUILD : COLORS.border}
+      />
+      <text
+        x={x}
+        y={y + offset + 15}
+        fill={name === "lookup" ? dataInk(BUILD) : COLORS.muted}
+        fontSize="10"
+      >
+        {caption}
+      </text>
+      <text x={x} y={y + offset + 31} fontSize="12">
+        {value}
+      </text>
+    </g>
+  );
+  return (
+    <g
+      id={`${id}-probe-${p}`}
+      data-join-probe={p}
+      {...(open && inspectAction(open))}
+      aria-label={open ? `Inspect probe P${p}` : undefined}
+    >
+      <title data-join-lookup>{detail}</title>
+      <rect
+        data-join-probe-frame
+        data-surface="activity"
+        x={left}
+        y={y}
+        width={width}
+        height={height}
+        rx="7"
+        fill={COLORS.activitySurface}
+        stroke={PROBE}
+      />
+      {compact ? (
+        <>
+          <HashJoinTraySide
+            x={left + 8}
+            y={y + 2}
+            width={width - 16}
+            side="probe"
+            label={`Probe P${p}: ${count} in`}
+            chips={chips}
+            stacked={stacked}
+          />
+          <text
+            x={left + 8}
+            y={y + (stacked ? 76 : 65)}
+            fontSize="11"
+            fill={dataInk(PROBE)}
+          >
+            {summary}
+          </text>
+          {out !== undefined && (
+            <text
+              x={left + width - 8}
+              y={y + 17}
+              textAnchor="end"
+              fontSize={10}
+              fontWeight={650}
+            >
+              <tspan data-plan-output={p}>{out}</tspan> out
+            </text>
+          )}
+        </>
+      ) : (
+        <>
+          <text
+            x={x}
+            y={y + 18}
+            textAnchor="middle"
+            fill={dataInk(PROBE)}
+            fontWeight="650"
+          >
+            Probe P{p}
+          </text>
+          <text
+            x={x}
+            y={y + 34}
+            textAnchor="middle"
+            fill={COLORS.muted}
+            fontSize="11"
+          >
+            {status}
+          </text>
+          {stage("output", 42, result.caption, result.value)}
+          {stage("lookup", 101, label, match)}
+          {stage("input", 160, `Input · ${count} probed`, input)}
+          {(showOutput ? [160, 101] : [160]).map((offset) => (
+            <line
+              key={offset}
+              x1={x}
+              x2={x}
+              y1={y + offset}
+              y2={y + offset - 14}
+              stroke={
+                moving && (offset === 160 || showOutput) ? PROBE : COLORS.edge
+              }
+              markerEnd={`url(#${id}-probe)`}
+            />
+          ))}
+          {moving && (
+            <circle
+              data-probe-moving
+              cx={x}
+              cy={y + (progress < 0.5 ? 157 : 98) - ((progress * 2) % 1) * 12}
+              r="3"
+              fill={PROBE}
+            />
+          )}
+        </>
+      )}
+    </g>
+  );
+};

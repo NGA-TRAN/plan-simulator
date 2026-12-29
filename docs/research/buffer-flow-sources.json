@@ -1,0 +1,31 @@
+{
+  "date": "2026-11-18",
+  "supported_engine": "DataFusion 55.2.0 / Arrow 59.2.0",
+  "scope": "Rechecked eager producer, byte permits, poll-time release, FIFO, upstream closure, error and drop behavior. The development checkout comparison retains these runtime steps; optimizer limit propagation and protobuf changes are outside this lesson. Source audit only; native Rust reference not rerun.",
+  "files": [
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/buffer.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/buffer.rs",
+      "bytes": 28450,
+      "sha256": "d6ae782f96612329febd9b064f3df3d4effb900adadd93f14b41d258f286bcb5"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-optimizer/src/hash_join_buffering.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-optimizer/src/hash_join_buffering.rs",
+      "bytes": 4425,
+      "sha256": "5c17d0d5d116ffe1272e1d999bc9b4793767c9bd6b7f7cd9379d904cd4878b13"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "32dd1d2c5caf8563cdfd471ee5cbce77e9031376",
+      "path": "datafusion/physical-plan/src/buffer.rs",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/buffer.rs",
+      "bytes": 29254,
+      "sha256": "028ef4c2503b2b78ef32861a4733802a479b569fe1dbecec0221fc6adc4f6e30"
+    }
+  ]
+}

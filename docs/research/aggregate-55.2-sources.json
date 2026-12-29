@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-10",
+  "engine": "DataFusion 55.2.0",
+  "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+  "files": [
+    {
+      "path": "datafusion/physical-plan/src/aggregates/mod.rs",
+      "sha256": "f185a2534b227ba461b60d6368ca3546e091bd30dd9147d69250cd84c2925633",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/mod.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/ordered_partial_stream.rs",
+      "sha256": "a94174f58aa07caac48b76fbd6fa718bb72afaff1d02e41ae831671f22eda5f6",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/ordered_partial_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/ordered_final_stream.rs",
+      "sha256": "075ee5c31fd5b2d0ffd7f702751a75b8070e09f6104328cf809e80c730fcccbb",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/ordered_final_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/grouped_hash_stream.rs",
+      "sha256": "705c13c94165897565eb7f81460de8082dd1fbd2a9f8d87a18316619366e486b",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/grouped_hash_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/hash_stream.rs",
+      "sha256": "f3de61e29312169fc2a44f23e63a4a227c329654d2a8c029824a7153cc3ff3f2",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/hash_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/order/full.rs",
+      "sha256": "cdc2826ec8528fcafa845860f3ddb10d4440814c9db78e0e20e7ed2fe2f91638",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/order/full.rs"
+    },
+    {
+      "path": "datafusion/physical-optimizer/src/combine_partial_final_agg.rs",
+      "sha256": "90a15c95c8ef823ce94a8c5aebd601b060549d01475cd7b2bb84f31737dc3302",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-optimizer/src/combine_partial_final_agg.rs"
+    },
+    {
+      "path": "datafusion/functions-aggregate/src/average.rs",
+      "sha256": "db5c692c152c5610ead4c1c8f1cb71f99ad6ce010b2e07af85638931f360fda5",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/functions-aggregate/src/average.rs"
+    },
+    {
+      "path": "datafusion/functions-aggregate/src/sum.rs",
+      "sha256": "404f41aff024b3e662aa80203ab79542b6d08ea45c4a4837bd51ea802b8f1909",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/functions-aggregate/src/sum.rs"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-10",
+  "lastReviewed": "2026-11-11",
+  "engine": "Apache DataFusion development source",
+  "revision": "32dd1d2c5caf8563cdfd471ee5cbce77e9031376",
+  "scope": "Source audit for mode distribution, full group contiguity, batched emission, hash-free schema restrictions and Partial memory behavior. Extended November 11 to ordinary versus order-preserving hash repartition between sorted Partial and FinalPartitioned, including per-input head readiness and target-sized merge batches. Not a native runtime fixture. The planner at this pin derives clustering from ordering metadata. Existing 55.2 native cases remain a separate reference.",
+  "files": [
+    {
+      "path": "datafusion/physical-plan/src/aggregates/mod.rs",
+      "sha256": "33d37c60d0f5e5c2196c1ff85792f751bdf48a86a681f1de24c5e0b9ad83e90f",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/mod.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/order/mod.rs",
+      "sha256": "40870e94ad140566d73ca903d473bbb2b8530ec569108be8a3615994a09d41d3",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/order/mod.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/order/full.rs",
+      "sha256": "e7797911720c7bc806b64cf349e11e0202d8c6905cf3e5c27dab19a783c1b8f9",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/order/full.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/group_values/mod.rs",
+      "sha256": "1ec043cb1df185af5bc2c3d74800d01cf2be9168262144af24e0ca83557567e5",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/group_values/mod.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/group_values/multi_group_by/clustered.rs",
+      "sha256": "56cfeb26dbd741cc5e4c541c18becbc35667da5d029791759649bdfbb55f43d0",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/group_values/multi_group_by/clustered.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/aggregate_hash_table/common_clustered.rs",
+      "sha256": "77a09fcbd89610dd822ecef48123c22139b77ca327ca959b9735f2176f172b78",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/aggregate_hash_table/common_clustered.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/clustered_partial_stream.rs",
+      "sha256": "e60a236965bd5ce49e91717958f9b8903cde20e5b903e92b1b74304b169596ae",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/clustered_partial_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/clustered_single_stream.rs",
+      "sha256": "63bc4892c6e34f7c07062067fc7a8419c07cd4d00ebdfb77a16cc19a83e67e2b",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/clustered_single_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/clustered_final_stream.rs",
+      "sha256": "0be1bb217a78af4420fd1c3ce063c7aacf74c22b09c9f39d19935137834d5961",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/clustered_final_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/aggregates/hash_stream.rs",
+      "sha256": "02b6365863f1cde1a1f763a3052d00e4eecc5257aa8d1073654820fe11007df1",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/aggregates/hash_stream.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/repartition/mod.rs",
+      "sha256": "034c59d4731723b6a44fac0289da1a09fb124ed787010c43481f5d37cd6c251a",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/repartition/mod.rs"
+    },
+    {
+      "path": "datafusion/physical-plan/src/sorts/merge.rs",
+      "sha256": "40a2b6fd1caa7e9239220dd7338e7654d0b353b3a4fa6e0f76bfcefd27ebcf9e",
+      "url": "https://github.com/apache/datafusion/blob/32dd1d2c5caf8563cdfd471ee5cbce77e9031376/datafusion/physical-plan/src/sorts/merge.rs"
+    }
+  ]
+}

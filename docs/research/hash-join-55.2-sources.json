@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-18",
+  "scope": "HashJoinExec public source audit: build collection/indexing, shared/partitioned ownership, probe and final emission, dynamic-filter eligibility, all-build barrier, membership strategies and NULL preservation. Source evidence; not a new native execution fixture.",
+  "files": [
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/hash_join/exec.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/exec.rs",
+      "bytes": 265779,
+      "sha256": "27b1f0d3b29fc3b90d44cc1f730939baf94368ef07c7de6761a24990b900e35c"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/hash_join/stream.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/stream.rs",
+      "bytes": 41402,
+      "sha256": "df118bb8760231711eb190a2a946945f335fd942a042eb90f682437009a23e2f"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/hash_join/shared_bounds.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/shared_bounds.rs",
+      "bytes": 58065,
+      "sha256": "8a0ca093fddaa7af6d68a08749ac36ac644845ce8df2cf4811601a3b9cb61e4b"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/hash_join/partitioned_hash_eval.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/partitioned_hash_eval.rs",
+      "bytes": 28873,
+      "sha256": "743d3c8a78e82d84255d1af752a7e58f9e68c02f9bb9600d5fd3a8771fa4a85e"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/hash_join/inlist_builder.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/inlist_builder.rs",
+      "bytes": 5766,
+      "sha256": "c4e0f10ed2e68cc2b91c7d83a6cb356d9f7b35ef2244668bc34b4c06955f9456"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/common/src/join_type.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/common/src/join_type.rs",
+      "bytes": 10238,
+      "sha256": "2af81f297d8f6a9037c4756a9a5bf37dfa7ff724bd69b394770d69ec622702a0"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/common/src/config.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/common/src/config.rs",
+      "bytes": 186653,
+      "sha256": "4344d19942ce7e4f1054d631eca4cfd6648cd8b2e03fc3e59076fbebac15158f"
+    },
+    {
+      "project": "apache/datafusion",
+      "revision": "500744d5c25499055e3b2ca46b022bc425989203",
+      "path": "datafusion/physical-plan/src/joins/utils.rs",
+      "url": "https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/utils.rs",
+      "bytes": 185339,
+      "sha256": "4681828088f25347da1c93ce6f43ace482846a612a3a2e939bc981d48911ebcd"
+    }
+  ]
+}

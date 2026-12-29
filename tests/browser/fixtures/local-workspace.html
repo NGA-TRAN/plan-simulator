@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Embedded lessons test</title>
+  </head>
+  <body>
+    <button id="theme">Dark theme</button>
+    <button id="lesson">Open Scan lesson</button>
+    <button id="filter">Open Filter lesson</button>
+    <button id="merge">Open Merge lesson</button>
+    <button id="coalesce">Open Coalesce lesson</button>
+    <button id="toggle">Toggle active</button>
+    <main id="root"></main>
+    <script type="module">
+      import { StrictMode, createElement } from "react";
+      import { createRoot } from "react-dom/client";
+      import { OperatorLesson } from "/src/embed/localLessons.tsx";
+
+      const root = createRoot(document.getElementById("root"));
+      let theme = "light";
+      let active = true;
+      let lessonId;
+      const render = () =>
+        root.render(
+          createElement(
+            StrictMode,
+            null,
+            createElement(OperatorLesson, { id: lessonId, active, theme }),
+          ),
+        );
+      document.getElementById("theme").onclick = () => {
+        theme = "dark";
+        render();
+      };
+      const openLesson = (id) => {
+        lessonId = id;
+        render();
+      };
+      document.getElementById("lesson").onclick = () =>
+        openLesson("datasource-exec");
+      document.getElementById("filter").onclick = () =>
+        openLesson("filter-exec");
+      document.getElementById("merge").onclick = () =>
+        openLesson("sort-preserving-merge-exec");
+      document.getElementById("coalesce").onclick = () =>
+        openLesson("coalesce-partitions-exec");
+      document.getElementById("toggle").onclick = () => {
+        active = !active;
+        render();
+      };
+    </script>
+  </body>
+</html>
