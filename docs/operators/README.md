@@ -1,8 +1,8 @@
 # Operator research and delivery catalog
 
-Twelve operators now have **illustrative standalone lessons**: Scan, Filter,
+Thirteen operators now have **illustrative standalone lessons**: Scan, Filter,
 Repartition, Aggregate, Projection, Buffer, HashJoin, Sort, SortPreservingMerge,
-CoalescePartitions, LocalLimit and GlobalLimit. Native validation
+CoalescePartitions, LocalLimit, GlobalLimit and Interleave. Native validation
 is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
 For examples, see [what a plan can tell us with and without metrics](../SIMULATION.md).
 
@@ -38,3 +38,4 @@ Incomplete numeric edits leave the last valid example in place.
 | `HashJoinExec` | Partitioned/CollectLeft, eight join types, duplicate/NULL keys; [contract and shared playback](HASH_JOIN_EXEC.md) | Build/probe dependencies and shared finalization; 96 native result-multiset cases |
 | `LocalLimitExec` | 1–4 streams, default fetch 2 each; [contract and shared playback](LIMIT_EXEC.md) | Independent counters and early stops, not a global row cap |
 | `GlobalLimitExec` | One stream, default skip 1/fetch 3; [contract and shared playback](LIMIT_EXEC.md) | Offset across batches, zero fetch, offset alone and early stop. Also shown above Merge with Skip |
+| `InterleaveExec` | 2–3 hash-partitioned inputs across 2–3 partitions with `UnionExec` contrast; [contract](INTERLEAVE_EXEC.md) | Preserves partition count and hash colocation by interleaving batches per partition, contrasting with `UnionExec` |
