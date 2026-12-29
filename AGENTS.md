@@ -7,6 +7,10 @@ do not report them as implemented behavior.
 
 ## Evidence and semantics
 
+- Follow the [simulation standard](docs/SIMULATION.md) for standalone and full
+  plans. Preserve supplied plan facts; never replan to fill a gap. Test the
+  plan without metrics first. Match later observations to their run and scope;
+  surface conflicts instead of overriding the plan or the evidence.
 - Record the upstream project, version/commit, configuration and source for every
   operator contract, using [the operator template](docs/operators/TEMPLATE.md).
   A plan-viz renderer is evidence about rendering, not execution behavior.

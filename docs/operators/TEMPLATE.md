@@ -14,6 +14,15 @@ asserted contract.
 - Supported modes, data types, expressions and configurations:
 - Unsupported modes and known approximations:
 
+## Plan and evidence
+
+Follow the [simulation standard](../SIMULATION.md).
+
+- Which supplied inputs and plan fields determine the operator's behavior?
+- With no metrics, what can be derived, what is modeled, and what stays unknown?
+- Which measurements or traces would replace each assumption, at what scope?
+- How are missing, zero and conflicting evidence distinguished and tested?
+
 ## User requirements and settings variants
 
 - Detailed requests for this operator and their current scope:
