@@ -13,6 +13,7 @@ const lessons = [
   "coalesce-partitions-exec",
   "local-limit-exec",
   "global-limit-exec",
+  "bounded-window-agg-exec",
 ];
 
 test("the lesson picker lists the supported operators in order", async ({

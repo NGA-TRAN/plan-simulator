@@ -60,5 +60,10 @@ export const LESSONS = [
     category: "basic-operators",
     label: "GlobalLimitExec",
   },
+  {
+    id: "bounded-window-agg-exec",
+    category: "basic-operators",
+    label: "BoundedWindowAggExec",
+  },
 ] as const;
 export type LessonId = (typeof LESSONS)[number]["id"];
