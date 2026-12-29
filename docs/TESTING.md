@@ -6,6 +6,12 @@ Rust formatting and Clippy, builds the locked WASM recorder, verifies the
 [WASM notice inventory](../tools/wasm-notices/README.md), then runs the JS
 checks and both browser suites in the pinned Playwright image.
 
+GitHub Actions runs the same command on pull requests to `main` and pushes
+to `main`. The required check is **Plan Simulator CI**. For a draft opened
+before CI was added, marking it ready for review or pushing a new commit
+triggers the check. If the branch is missing the workflow, update it from
+`main` first.
+
 ## Focused checks
 
 ```sh
