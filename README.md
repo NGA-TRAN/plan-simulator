@@ -41,3 +41,10 @@ exports `LESSONS` and `OperatorLesson` for React hosts.
 
 Original contributors: Nga Tran and Ben Bellick. This is an independent
 educational project, not an Apache Software Foundation project.
+
+## License
+
+Unless otherwise noted, Plan Simulator's original code, documentation,
+tests, teaching data and images are licensed under the
+[Apache License, Version 2.0](LICENSE). Third-party materials retain their
+own terms. See [NOTICE](NOTICE) and the [WASM notices](tools/wasm-notices/README.md).
