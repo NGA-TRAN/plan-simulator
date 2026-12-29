@@ -1,8 +1,8 @@
 # Operator research and delivery catalog
 
-Twelve operators now have **illustrative standalone lessons**: Scan, Filter,
+Thirteen operators now have **illustrative standalone lessons**: Scan, Filter,
 Repartition, Aggregate, Projection, Buffer, HashJoin, Sort, SortPreservingMerge,
-CoalescePartitions, LocalLimit and GlobalLimit. Native validation
+CoalescePartitions, LocalLimit, GlobalLimit and WindowAgg. Native validation
 is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
 
 | Operator | Lesson and input | Key invariant or research question |
@@ -19,3 +19,4 @@ is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
 | `HashJoinExec` | Local lesson: Partitioned/CollectLeft, eight join types, duplicate/NULL keys; [contract](HASH_JOIN_EXEC.md) | Build/probe dependencies and shared finalization; 96 native result-multiset cases |
 | `LocalLimitExec` | Local lesson: 1–4 streams, default fetch 2 each; [contract](LIMIT_EXEC.md) | Independent counters and early stops, not a global row cap |
 | `GlobalLimitExec` | Local lesson: one stream, default skip 1/fetch 3; [contract](LIMIT_EXEC.md) | Offset across batches, zero fetch, offset alone and early stop. Also shown above Merge with Skip |
+| `WindowAggExec` | Local lesson: 6-row `sales` table across 1–2 partitions with unbounded `SUM`/`NTILE` and `BoundedWindowAggExec` contrast; [contract](WINDOW_AGG_EXEC.md) | Full-partition buffering until input EOF, `concat_batches` evaluation, single output batch per partition, and streaming contrast |
