@@ -81,7 +81,18 @@ try {
           },
           previewRows: 50,
         });
-        runs.push({ rides, run });
+        // Independent diagnostic query, not the lesson plan. For mixed inputs
+        // the catalog's ride_id is a 1-based ordinal in 1,024-row batches.
+        const batch = rangeLayout
+          ? ""
+          : "CAST(FLOOR((ride_id - 1) / 1024.0) AS BIGINT), ";
+        const groups = await engine.execute({
+          ...run.request,
+          id: `${run.request.id}-group-check`,
+          sql: `SELECT ${batch}station_id, start_hour, COUNT(*) FROM rides GROUP BY ${batch}station_id, start_hour`,
+          previewRows: 10000,
+        });
+        runs.push({ rides, run, groups });
       }
     } finally {
       engine.dispose();
@@ -110,7 +121,7 @@ try {
       JSON.stringify({ dataset, preset, sqlSha256: sha256(preset.sql) }),
     );
 
-  for (const { rides, run } of runs) {
+  for (const { rides, run, groups } of runs) {
     assert.equal(run.status, "ok", JSON.stringify(run.diagnostics));
     assert.equal(run.engineVersion, "56.0.0");
     assert.equal(run.result.truncated, false);
@@ -168,7 +179,26 @@ try {
     assert.equal(plan, read(layout.physicalPlan).toString("utf8"));
     assert.equal(sha256(plan), layout.physicalPlanSha256);
     assert.deepEqual(result, JSON.parse(read(lesson.result)));
-    console.log(`${id}: catalog, plan, schema and all 22 rows match.`);
+    const { simulateHourlyPeak } =
+      await import("../../src/core/fullPlans/hourlyPeak.ts");
+    const model = simulateHourlyPeak(id);
+    assert.equal(groups.status, "ok", JSON.stringify(groups.diagnostics));
+    assert.equal(groups.result.truncated, false);
+    const tuple = ({ station, hour, trips }) => [station, hour, trips];
+    const expected = layout.rangeLayout
+      ? model.hourly.map(tuple)
+      : model.scan
+          .flat()
+          .flatMap((batch, i) => batch.values.map((row) => [i, ...tuple(row)]));
+    const keys = (rows) => rows.map((row) => row.join(":")).sort();
+    assert.deepEqual(keys(expected), keys(groups.result.rows));
+    assert.deepEqual(
+      keys(model.results.map(({ station, trips }) => [station, trips])),
+      keys(result.rows),
+    );
+    console.log(
+      `${id}: catalog, plan, schema, ${expected.length} group counts and all 22 rows match.`,
+    );
   }
 } finally {
   await browser.close();

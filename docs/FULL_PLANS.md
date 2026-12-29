@@ -1,4 +1,4 @@
-# Full Plans v1 — contract for review
+# Full Plans v1 — contract and Peak hour model
 
 The [standalone manifest](../src/fullPlans/full-plans.manifest.json) and
 [TypeScript declarations](../src/fullPlans/contract.ts) describe the first
@@ -61,19 +61,67 @@ preserving indentation and internal whitespace. Hash the decoded preset SQL
 as-is (200 UTF-8 bytes, no trailing newline). The manifest's package digest
 covers the npm tarball, not an individual WASM asset.
 
+## How could these plans execute?
+
+The [deterministic core](../src/core/fullPlans/hourlyPeak.ts) accepts
+`simulateHourlyPeak("original")` or `simulateHourlyPeak("ranges")`. Each selects
+a fixed, typed scan-to-root pipeline checked against its native plan. Node IDs
+identify physical operators; `stage` links corresponding work across layouts.
+No optimizer, text interpreter, SQL runtime or recorded trace is involved.
+
+- **Supplied and derived:** the [input adapter](../src/core/fullPlans/hourlyPeakInput.ts)
+  summarizes just the public generator's two grouping keys. `scan[p]` contains
+  stable batch IDs, supplied partition IDs, ride counts and per-pair contributions.
+  For the mixed input, assignment follows DF56's stable packing of these equal
+  batches, not a deduction from `partition_sizes` alone. The range provider's
+  order makes the contributions contiguous runs. They can cross batch boundaries.
+- **Declared:** the two plans determine scan sizes, keys and aggregate modes.
+  The first projection drops the hour and names the count `trips`. It cannot
+  colocate hours separated by the first hash. The root projection names the
+  maximum `busiest_hour_trips`; there is no winning-hour column.
+- **Modeled:** `lane-rounds-v1` advances each live scan by one batch or its own
+  end marker per round. A step may contain several node events. Ties follow
+  upstream-to-downstream then lane order for inspection only. Non-scan batches
+  group each update's returned values for teaching, not native batch packing.
+  A lane can flush values and finish in the same round.
+- **Unknown:** actual bucket IDs, poll order, worker placement, buffering and
+  timing. No spill, partial-skip, backpressure, null keys or cancellation are
+  modeled. Other plans and modes are outside this lesson.
+
+In the mixed plan, each lane accumulates partial counts until EOF. We separate
+the two exchanges and reductions into teaching stops, not required global
+barriers. Illustrative buckets use `(station + hour) % 4`, then `station % 4`.
+The four counts for station 1 at midnight add to `70 + 68 + 68 + 68 = 274`
+**before** MAX. The 1,944 partial counts and 88 partial maxima are model
+quantities, not measured operator metrics.
+
+In ranges, the [clustered aggregate](https://github.com/apache/datafusion/blob/56.0.0/datafusion/physical-plan/src/aggregates/clustered_single_stream.rs)
+can finish a group at a key boundary or EOF. P0's first 256 rides do not
+close midnight. Another 18 rides and the next hour establish 274 at step 2.
+MAX needs a new station **in returned counts** or EOF. Stations 7, 13 and 19
+are ready at step 3; station 1 becomes ready at step 17 while P0 still reads.
+
+`peakSnapshot(run, step)` projects only the consumed prefix for every node.
+`inspectStation(run, station, step)` uses the same prefix; omit `step` only for
+the separate completed-result view. A null count means no returned group,
+not zero. Compare `milestones.firstHour`, `firstStation`, `stationReady` and
+`complete` across runs, not durations or equal step numbers.
+
 ## Reproduce
 
 With the repository's Node 24 and npm dependencies:
 
 ```sh
-node --test tests/core/fullPlansContract.test.ts
+node --test tests/core/fullPlansContract.test.ts tests/core/hourlyPeak.test.ts
 npx playwright install chromium
 node tools/reference/fullPlans.mjs
 ```
 
 The first check is offline. The [independent reference check](../tools/reference/fullPlans.mjs)
 requires npm network access and `tar`. It verifies the pinned archive before
-running the published worker in Chromium.
+running the published worker in Chromium. Separate diagnostic queries check
+all mixed-input batch contributions (using the catalog's sequential ride IDs)
+and sorted-input station/hour groups, independently of the two preset runs.
 `--print` displays the source preset,
 plans, checksums and results for review instead of comparing them. Neither
 mode writes evidence. Investigate any mismatch before changing a pin or fixture.
