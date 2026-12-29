@@ -1,16 +1,17 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { PartitionedScanLesson } from "../partitionedScan/PartitionedScanLesson.tsx";
+import { MemoryScanLesson } from "./MemoryScanLesson.tsx";
 import { ParallelScanLesson } from "./ParallelScanLesson.tsx";
 
 const EXAMPLES = [
   ["parallel", "Parallel scans"],
   ["partitioned", "Partitioning & file order"],
+  ["memory", "In-memory scan"],
 ] as const;
 
-/** The DataSourceExec lesson: a switch between its two scan examples. */
 export const SourceLesson = ({ picker }: { picker?: ReactNode }) => {
-  const [view, setView] = useState<"parallel" | "partitioned">("parallel");
+  const [view, setView] = useState<(typeof EXAMPLES)[number][0]>("parallel");
   const navigation = (
     <nav className="scan-view-switch" aria-label="Scan examples">
       {EXAMPLES.map(([id, label]) => (
@@ -25,6 +26,8 @@ export const SourceLesson = ({ picker }: { picker?: ReactNode }) => {
       ))}
     </nav>
   );
+  if (view === "memory")
+    return <MemoryScanLesson picker={picker} navigation={navigation} />;
   return view === "partitioned" ? (
     <PartitionedScanLesson picker={picker} navigation={navigation} />
   ) : (

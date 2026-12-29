@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { lessonSnapshot } from "../../src/core/lessonTrace.ts";
+import { memoryScan, memoryScanExamples } from "../../src/core/memoryScan.ts";
+import {
+  prepareMemoryScan,
+  scanFrame,
+} from "../../src/core/memoryScanFrame.ts";
+import { completedPolls } from "../../src/core/datafusionRecording.ts";
+import { runDataFusion } from "./dataFusion.ts";
+
+test("a host can supply ordered assignments and drive an uneven scan without a lesson clock", () => {
+  const partitionSizes = [28, 14, 14, 10] as const;
+  const ordering = {
+    scope: "partition",
+    ascending: ["station_id", "start_hour"],
+  } as const;
+  const batches = partitionSizes.map((count, p) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `lane-${p}-batch-${i}`,
+      rows: i === count - 1 ? [109, 184, 183, 36][p] : 256,
+      ...(p === 3
+        ? { lineage: { partition: 7, batchId: `original-${i}` } }
+        : {}),
+    })),
+  );
+  const scan = prepareMemoryScan({
+    partitions: 4,
+    partitionSizes,
+    ordering,
+    batches,
+  });
+  assert.deepEqual(scan.ordering, ordering);
+  assert.deepEqual(scan.batches, batches);
+  assert.equal(
+    scan.batches.flat().reduce((n, b) => n + b.rows!, 0),
+    16384,
+  );
+  const schedule = partitionSizes.map((_, p) => ({
+    readAt: p === 3 ? [2] : [],
+    returns: p === 3 ? [{ at: 5, input: 0, id: "delayed", rows: 256 }] : [],
+  }));
+  const early = scanFrame(scan, schedule, 3);
+  assert.equal(early.lanes[3].read, 1);
+  assert.equal(early.lanes[3].outputs.length, 0);
+  assert.equal(early.lanes[0].read, 0);
+  assert.equal(early.lanes[0].ended, false);
+  const later = scanFrame(scan, schedule, 5);
+  assert.equal(later.lanes[3].outputs[0].id, "delayed");
+  assert.equal(later.lanes[3].outputs[0].lineage?.batchId, "original-0");
+  assert.equal(scanFrame(scan, schedule, 0).lanes[3].read, 0);
+  assert.throws(
+    () => scanFrame(scan, [{ readAt: [], returns: [] }], 0),
+    /partition/i,
+  );
+});
+
+test("external counts can be zero or unknown; contradictory assignment data is rejected", () => {
+  const plan = {
+    partitions: 1,
+    partitionSizes: [2],
+    batches: [[{ id: "zero", rows: 0 }, { id: "unknown" }]],
+  };
+  const run = memoryScan(plan);
+  assert.equal(lessonSnapshot(run, 1).rows, 0);
+  assert.equal(run.state.rows, undefined);
+  assert.throws(
+    () => prepareMemoryScan({ ...plan, batches: [[{ id: "a" }, { id: "a" }]] }),
+    /duplicate/i,
+  );
+  assert.throws(
+    () =>
+      prepareMemoryScan({
+        ...plan,
+        batches: [[{ id: "a", rows: -1 }, { id: "b" }]],
+      }),
+    /rows/i,
+  );
+  const scan = prepareMemoryScan(plan);
+  const returns = [{ at: 1, id: "bad", input: 0, rows: 1 }];
+  assert.throws(() => scanFrame(scan, [{ readAt: [2], returns }], 0), /read/i);
+  assert.throws(
+    () => scanFrame(scan, [{ readAt: [1], returns }], 1),
+    /more rows/i,
+  );
+  assert.equal(
+    scanFrame(scan, [{ readAt: [], returns: [] }], 20).lanes[0].ended,
+    false,
+  );
+});
+
+test("the plan fixes assignments, not row counts, original lanes or polling times", () => {
+  const run = memoryScan({ partitions: 4, partitionSizes: [3, 0, 2, 1] });
+  assert.deepEqual(
+    run.scan.batches.map((lane) => lane.length),
+    [3, 0, 2, 1],
+  );
+  assert.equal(run.scan.batches[0][0].lineage, undefined);
+  assert.equal(run.scan.batches[0][0].rows, undefined);
+  assert.equal(run.initial.returned, 0);
+  assert.equal(lessonSnapshot(run, 1).lanes[1].ended, true);
+  assert.equal(lessonSnapshot(run, 1).returned, 3);
+  assert.equal(run.state.returned, 6);
+  assert.equal(run.state.rows, undefined);
+  assert.ok(run.state.lanes.every((lane) => lane.ended));
+  assert.equal(lessonSnapshot(run, 0).returned, 0);
+});
+
+test("known input history explains the plan without adding an exchange", () => {
+  const run = memoryScan(memoryScanExamples.four);
+  assert.deepEqual(
+    run.scan.batches.map((lane) => lane[0].lineage?.partition),
+    [0, 0, 1, 1],
+  );
+  assert.deepEqual(
+    run.scan.batches.flat().map((b) => b.id),
+    Array.from({ length: 16 }, (_, i) => `B${i + 1}`),
+  );
+  assert.equal(run.state.rows, 16384);
+  assert.equal(run.state.returned, 16);
+  assert.equal(lessonSnapshot(run, 1).returned, 4);
+  const split = memoryScan(memoryScanExamples.split);
+  assert.deepEqual(split.scan, run.scan);
+  assert.equal(split.state.returned, 32);
+  assert.equal(split.state.rows, 16384);
+  assert.equal(lessonSnapshot(split, 1).rows, 2048);
+  assert.equal(lessonSnapshot(split, 2).lanes[0].read, 1);
+});
+
+test("reject conflicting or invalid plans rather than silently balancing lanes", () => {
+  assert.throws(
+    () => memoryScan({ partitions: 2, partitionSizes: [4] }),
+    /partition/i,
+  );
+  assert.throws(
+    () => memoryScan({ partitions: 1, partitionSizes: [-1] }),
+    /batch/i,
+  );
+  assert.throws(
+    () =>
+      memoryScan({ ...memoryScanExamples.four, partitionSizes: [5, 3, 4, 4] }),
+    /assignments/i,
+  );
+});
+
+test("DF56 memory fixtures match the plan, batch lineage, split boundaries and every ride ID", () => {
+  const partitions = Array.from({ length: 2 }, (_, p) =>
+    Array.from({ length: 8 }, (_, b) =>
+      Array.from({ length: 1024 }, (_, i) => ({
+        ride_id: 8192 * p + 1024 * b + i,
+      })),
+    ),
+  );
+  for (const key of ["four", "three", "split"] as const) {
+    const plan = memoryScanExamples[key];
+    const recording = runDataFusion("SELECT ride_id FROM rides", {
+      targetPartitions: plan.partitions,
+      batchSize: plan.batchSize,
+      tables: {
+        rides: {
+          columns: [{ name: "ride_id", type: "int32", nullable: false }],
+          partitions,
+        },
+      },
+    });
+    assert.equal(recording.engineVersion, "56.0.0");
+    assert.equal(
+      recording.plan.trim(),
+      `DataSourceExec: partitions=${plan.partitions}, partition_sizes=[${plan.partitionSizes.join(", ")}]`,
+    );
+    const run = memoryScan(plan);
+    const polls = completedPolls(recording);
+    const all: number[] = [];
+    scanFrame(run.scan, run.scheduleByLane, run.time).lanes.forEach(
+      ({ outputs: expected }, p) => {
+        const lane = polls.filter((e) => e.partition === p);
+        assert.equal(lane.at(-1)?.result, "end");
+        const batches = lane.filter((e) => e.result === "batch");
+        assert.equal(batches.length, expected.length);
+        batches.forEach(({ rows }, i) => {
+          assert.equal(rows?.length, expected[i].rows);
+          for (const row of rows!) {
+            const id = Number(row.ride_id);
+            assert.equal(`B${Math.floor(id / 1024) + 1}`, expected[i].ids[0]);
+            all.push(id);
+          }
+        });
+      },
+    );
+    assert.deepEqual(
+      all.sort((a, b) => a - b),
+      Array.from({ length: 16384 }, (_, i) => i),
+    );
+  }
+});

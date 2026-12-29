@@ -1,15 +1,91 @@
-# DataSourceExec: parallel files and batch streams
+# DataSourceExec: file scans and in-memory batches
 
-Status: **source research and a runnable local teaching prototype**. Native
-DataFusion queries have not been executed for this prototype. The operator model
-is an explicit idealization, not a Rust implementation port or a performance
-prediction. Uniform filtering is an optional teaching profile inside this lesson.
+The Scan lesson has two illustrative file examples and an **In-memory scan**.
+The file examples use the DataFusion 55.2 source audit below; native file
+conformance is still pending. Memory assignments and output boundaries were
+checked separately with DataFusion 56. Neither profile predicts performance.
 
-The lesson shows three simultaneous scan
-examples, configurable partition counts, moving file glyphs, multiple Arrow
-RecordBatches per file, visible polling, and matching input/output colors.
+## In-memory scan: before the first poll
 
-## Source inputs and stream payloads, rechecked November 19, 2026
+The [model](../../src/core/memoryScan.ts) consumes a structured physical scan
+plan. It does not run an optimizer or parse plan text. For this memory source,
+`partitions` fixes the number of lanes and `partition_sizes` counts batches
+assigned to each. The lesson supports 1–4 lanes and 0–64 batches per lane.
+Mismatched counts or duplicate IDs within a lane are errors. A slot in an
+unannotated plan is not an original batch ID.
+
+Select a scenario to reset playback. At time zero no batch has been read.
+The two original groups are known **only** for the synthetic fixture:
+S0 contains B1–B8, S1 contains B9–B16. Each batch holds 1,024 consecutive
+non-null Int32 ride IDs, starting at zero. The colors and labels follow the
+supplied batches. These are memory buffers, not files or a second operator.
+
+- **Four lanes:** target 4, batch size 1,024. The plan assigns `[4, 4, 4, 4]`;
+  observed IDs place B1–B4 in P0, B5–B8 in P1, B9–B12 in P2 and B13–B16 in P3.
+- **Same plan, no input history:** start at the planned slots. Original groups,
+  batch size and row counts are unknown. Model one return per slot; do not
+  recover the original layout from the plan or assume a target.
+- **Three lanes:** target 3, batch size 1,024. The plan assigns `[6, 5, 5]`.
+  P1 spans both original groups. The model must not rebalance the plan.
+- **Split batches:** target 4, batch size 512. The four-lane assignment is
+  unchanged. Each read now returns two 512-row pieces over two polls; 16
+  assigned batches yield 32 returns, still totaling 16,384 rows.
+
+The schedule is illustrative: poll every open lane once per step, then
+observe EOF on its next poll after the final return. Empty lanes end on
+their first poll. Event order, spacing and simultaneous progress are not
+recorded execution or evidence of worker placement. No filters, fetch,
+ordered-source redistribution, arbitrary split sizes, backpressure, errors
+or cancellation are simulated in this profile.
+
+### Reuse with a shared playhead
+
+Full Plans can use [the frame interface](../../src/core/memoryScanFrame.ts)
+without mounting `MemoryScanLesson` or running the standalone scheduler:
+
+1. Call `prepareMemoryScan({ partitions, partitionSizes, batches, ordering })`
+   once per plan. Each entry of `batches[p]` is `{ id, rows?, lineage? }` in
+   planned read order. `rows: 0` is distinct from missing. Optional lineage
+   is `{ partition, batchId }` at the supplied source, not the planned lane.
+   Omit `batches` for plan-only slots. Declared ordering is per partition
+   (`{ scope: "partition", ascending: ["station_id", "start_hour"] }`).
+   It describes the input; the presenter never sorts it or asserts global order.
+2. Supply one `ScanLaneSchedule` per lane. `readAt[i]` is the shared time
+   the lane consumes assigned batch `i`. Each return has its own `at`, `id`,
+   zero-based `input` index in that lane and optional `rows`. Several returns
+   may reference the same input. Missing `endAt` means EOF is not established.
+3. For each host playhead value, pass `scanFrame(scan, schedules, time)` as
+   `frame` to [MemoryScanFlow](../../src/ui/lessons/source/MemoryScanFlow.tsx)
+   and provide `inspect(content)` to open the host inspector. The host owns
+   playback, pause and ordering between operators. Rewind projects an earlier
+   frame; it never launches a new scan.
+
+The host contract test uses `[28, 14, 14, 10]`, 256 rows per full batch and
+final counts `[109, 184, 183, 36]` (16,384 rows). It checks an independently
+delayed return and partial lineage. This tests the interface, not a second
+implementation of range partitioning or an end-to-end Full Plans run.
+
+### Evidence and reproduction
+
+Apache DataFusion **56.0.0** (`7e7ae72a820e2bf87da1205b96639fba334ed2f7`),
+Arrow 60.2.0, [locked recorder](../../datafusion-wasm/Cargo.lock).
+The [optimizer](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-optimizer/src/ensure_requirements/enforce_distribution.rs#L1706-L1718)
+can request source redistribution. [DataSourceExec](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/source.rs#L425-L477)
+delegates that request and wraps opened streams for batch splitting.
+[MemorySourceConfig](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/memory.rs#L81-L167)
+prints batch counts. Its [unordered path](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/memory.rs#L641-L685)
+groups whole batches by row count and can decline the request. The supplied
+target alone is not a plan. These fixtures have no `RepartitionExec`.
+
+Run `node --test tests/core/memoryScan.test.ts` after building WASM.
+The [test](../../tests/core/memoryScan.test.ts) runs `SELECT ride_id FROM rides`
+on a MemTable with the settings above and no optimizer overrides. Compare the
+plan, per-lane batch membership and lengths, and all IDs as a multiset.
+The same three cases were checked with the [native example](../../datafusion-wasm/examples/native.rs)
+using a single Int32 column `i` and `SELECT i FROM rides`. These reference
+runs validate the fixtures; the UI never substitutes them for the supplied plan.
+
+## File examples: source inputs and stream payloads
 
 These are file-scan examples. A DataFusion `TableProvider::scan` plans an
 `ExecutionPlan`; the provider is not a runtime payload. A file source reads file
@@ -22,9 +98,8 @@ policies, not claims about every provider or native batch boundaries.
 
 The [shared data contract and source audit](../research/DATA_REPRESENTATION.md)
 records the pinned evidence, downstream operator interfaces and drawing rules.
-No new memory/custom-provider simulation is implemented by this presentation work.
 
-## Two selectable scan examples
+## Two selectable file examples
 
 **Parallel scans** retains the original 1/2/4 comparison and filtering controls.
 **Partitioning & file order** adds two synchronized DataSourceExec views, each with

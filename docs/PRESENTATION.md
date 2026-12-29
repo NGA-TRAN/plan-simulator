@@ -121,7 +121,9 @@ there is no more specific partition/key palette.
 
 The [pinned DataFusion audit](research/DATA_REPRESENTATION.md) distinguishes source
 input variants, provider planning, RecordBatch streams and illustrative packing.
-The current Scan examples remain file scans. HashJoin uses one-row input
+Memory scans start with assigned batches, not file glyphs. Color by supplied
+partition only when lineage is known; leave plan-only slots neutral.
+HashJoin uses one-row input
 teaching batches and per-event
 output batches within each partition; its row-level model does not specify native
 batch packing. This shared appearance does not add new operator semantics.

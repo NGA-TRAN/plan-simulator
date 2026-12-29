@@ -7,7 +7,7 @@ is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
 
 | Operator | Lesson and input | Key invariant or research question |
 | --- | --- | --- |
-| `DataSourceExec` | 2a prototype: parallelism/filtering plus disjoint hash/range keys with sorted/unordered scan comparisons; [active spec](DATASOURCE_EXEC.md) | File-to-batch lineage, ideal versus actual speedup, polling and fixed assignment; native conformance pending |
+| `DataSourceExec` | Parallel files, partitioning and file order, and [in-memory scan plans](DATASOURCE_EXEC.md) | Supplied vs planned partitions, assigned vs returned batches; DF56 memory fixtures checked, native file conformance pending |
 | `RepartitionExec` | 2b local lesson: synchronized round-robin/hash comparisons, 1 input by default (choices 1/2/3), 3 outputs and optional skew; [source audit and contract](REPARTITION_EXEC.md) | Row conservation, per-input cursors, illustrative hash colocation, shared assembly; focused native routing/assembly fixture passed; broader conformance pending |
 | `AggregateExec` | 2c local lesson: Single/SinglePartitioned ordering comparisons and a connected Partial → Hash Repartition → FinalPartitioned SUM/AVG plan, vertical rows and partial pressure; [contract](AGGREGATE_EXEC.md) | Original native states/results and sorted early output checked; clustered contiguity is explicit model input, with source-audited limits; spill/skip deferred |
 | `FilterExec` | Local lesson: 12 rows, nullable integer comparisons or IS NULL, 1–2 partitions; [contract](FILTER_EXEC.md) | TRUE passes; FALSE and UNKNOWN do not. Compare matches with recorded DataFusion 56 output batches. |
