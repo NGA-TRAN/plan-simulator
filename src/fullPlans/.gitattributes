@@ -1,0 +1,2 @@
+# Evidence digests cover the exact file bytes, including the final LF.
+evidence/** text eol=lf

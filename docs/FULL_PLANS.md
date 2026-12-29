@@ -1,0 +1,79 @@
+# Full Plans v1 — contract for review
+
+The [standalone manifest](../src/fullPlans/full-plans.manifest.json) and
+[TypeScript declarations](../src/fullPlans/contract.ts) describe the first
+lesson. There is no Full Plans React implementation or release yet. Discovery
+needs only the JSON, not React, the Basic Operators bundle or a SQL runtime.
+
+## Host integration
+
+Check `schemaVersion` before reading lesson metadata and `embeddingApiVersion`
+before loading the component. These are independent of `sampleVersion`, the
+dataset version, the settings profile ID and the Query Engine package pin.
+Identify layouts by `id`, not by display label or array position.
+
+- Mount in Single plan with the requested layout, defaulting to `ranges`.
+  The host controls the primary `layout` and accepts changes through
+  `onLayoutChange`. Simulator owns Compare layouts, focus and navigation.
+  Provide touch and keyboard equivalents for double-click focus.
+- For each explicit **Simulate this query**, pass a fresh `navigationRequestId`
+  together with the layout. Consume it once when active, even for the current
+  layout, and open Single plan. Do not use the ID or layout as a React key.
+- For ordinary navigation, including switching tools or lessons between
+  Basic Operators and Full Plans, keep the component mounted and the request ID
+  unchanged. `active=false` pauses playback. On return restore the current view,
+  including comparison and each layout's position, pan, zoom and focused operator.
+  Switching layouts also pauses. Never auto-resume. Refresh persistence is out of scope.
+- **Open in Query Engine** sends only `QuerySampleReference`, including the
+  explicitly selected layout, even when it is not the primary layout. Hide the
+  action without a callback. The host verifies compatibility against its trusted
+  catalog and release, owns routing and opens a separate non-running draft.
+  It must not silently substitute layouts or overwrite the user's existing work.
+
+## Evidence: Bike share v1, Peak hour counts · two aggregates
+
+Source: [plan-query-engine Alpha 3](https://github.com/NGA-TRAN/plan-query-engine/releases/tag/v0.1.0-alpha.3),
+[catalog and synthetic data](https://github.com/NGA-TRAN/plan-query-engine/blob/37650590665c25a2104fa37a97c672d0f81c56f6/src/datasets/bikeShare.ts),
+[range provider](https://github.com/NGA-TRAN/plan-query-engine/blob/37650590665c25a2104fa37a97c672d0f81c56f6/datafusion-wasm/src/bike_range.rs).
+The query returns each station's largest hourly **count**, not the winning hour.
+
+The browser worker ran the `listDatasets()` preset twice using API v1 `run`,
+DataFusion 56.0.0, target 4, batch size 1024, preview 50 and no optimizer
+overrides. Only `settings.rangeLayout` differs. `previewRows` is a request
+field, not an optimizer setting.
+
+- [Mixed](../src/fullPlans/evidence/hourly-peak/original.txt): two supplied
+  partitions of eight batches become four scan partitions of four batches.
+  The [memory source](https://github.com/apache/datafusion/blob/56.0.0/datafusion/datasource/src/memory.rs#L633-L685)
+  can regroup whole batches during planning. This is not a third exchange.
+  The two hashes bring counts together by station and hour, then maxima by station.
+- [Ranges](../src/fullPlans/evidence/hourly-peak/ranges.txt): cuts 7, 13 and 19
+  assign equal keys to the right. Station ownership keeps groups local;
+  station/hour ordering permits early group completion. Both aggregates use
+  `SinglePartitioned` with full clustering. Input batches have at most 256 rows.
+- Both runs produced the [same full result](../src/fullPlans/evidence/hourly-peak/result.json).
+  Rows are sorted by station for comparison only. Neither plans nor results
+  establish event order, timing or physical worker placement.
+
+Resolve evidence paths relative to the manifest. SHA-256 covers each file's
+exact bytes. For comparison, encode `physicalPlan.trimEnd() + "\n"` as UTF-8,
+preserving indentation and internal whitespace. Hash the decoded preset SQL
+as-is (200 UTF-8 bytes, no trailing newline). The manifest's package digest
+covers the npm tarball, not an individual WASM asset.
+
+## Reproduce
+
+With the repository's Node 24 and npm dependencies:
+
+```sh
+node --test tests/core/fullPlansContract.test.ts
+npx playwright install chromium
+node tools/reference/fullPlans.mjs
+```
+
+The first check is offline. The [independent reference check](../tools/reference/fullPlans.mjs)
+requires npm network access and `tar`. It verifies the pinned archive before
+running the published worker in Chromium.
+`--print` displays the source preset,
+plans, checksums and results for review instead of comparing them. Neither
+mode writes evidence. Investigate any mismatch before changing a pin or fixture.

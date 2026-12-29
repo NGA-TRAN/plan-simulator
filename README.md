@@ -38,6 +38,8 @@ with Docker.
 
 The standalone app starts in `src/ui/app/`. The [embedded entry point](src/embed/localLessons.tsx)
 exports `LESSONS` and `OperatorLesson` for React hosts.
+The separate [Full Plans v1 contract](docs/FULL_PLANS.md) is available for
+review; the full-plan simulator is not yet part of the app.
 
 Original contributors: Nga Tran and Ben Bellick. This is an independent
 educational project, not an Apache Software Foundation project.
