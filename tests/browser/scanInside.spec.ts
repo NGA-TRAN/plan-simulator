@@ -39,7 +39,6 @@ test("Scan explains only consumed reads, retained rows and actual batch returns"
       .getAttribute("fill")) as string,
   );
   await page.getByLabel("Filter while reading", { exact: true }).check();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await slider.fill("1.2");
   await expect(inside.locator("[data-scan-filter]")).toHaveText("90 kept");
   await expect(inside.locator("[data-scan-removed]")).toHaveText("210 removed");
@@ -56,7 +55,6 @@ test("Scan explains only consumed reads, retained rows and actual batch returns"
   await expect(inside).toContainText("File ended");
   await expect(card.getByTestId("batches")).toHaveText("1/40");
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("0");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await slider.fill("1.2");
   await expect(inside.locator("[data-scan-filter]")).toHaveText("0 kept");
   await expect(inside.locator("[data-scan-output]")).toHaveText("No output");
@@ -76,7 +74,6 @@ test("Scan internal stages fit collapsed streams and four ordered partitions on 
   await page.getByLabel("Rows per batch", { exact: true }).fill("8192");
   await page.getByLabel("Filter while reading", { exact: true }).check();
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("2.2");
   const collapsed = page.getByTestId("run-16");
   await expect(collapsed.locator("[data-scan-inside]")).toHaveCount(4);
@@ -99,7 +96,6 @@ test("Scan internal stages fit collapsed streams and four ordered partitions on 
   await page.getByLabel("Partitions per scan").selectOption("4");
   await page.getByLabel("Filter while reading", { exact: true }).check();
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("2.2");
   for (const order of ["sorted", "unordered"]) {
     const card = page.getByTestId(`partition-scan-${order}`);

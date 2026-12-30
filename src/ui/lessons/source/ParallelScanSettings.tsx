@@ -1,9 +1,6 @@
 import type { SourceInput } from "../../../core/source.ts";
 import { FileFilterSettings } from "./FileFilterSettings.tsx";
 
-/** The form's values. Number inputs stay text until Apply, so a field can be
- * cleared while typing.
- */
 export type ParallelScanDraft = ReturnType<typeof toDraft>;
 
 export const toDraft = (input: SourceInput) => ({
@@ -15,47 +12,26 @@ export const toDraft = (input: SourceInput) => ({
   keepPercent: String(input.keepPercent),
 });
 
-/** An empty "Rows kept" field becomes NaN, which the model rejects with an
- * error. With filtering off, the applied percentage is kept for next time.
- */
-const toInput = (
-  draft: ParallelScanDraft,
-  appliedKeepPercent: number,
-): SourceInput => ({
+export const toInput = (draft: ParallelScanDraft): SourceInput => ({
   fileCount: Number(draft.fileCount),
   thirdTarget: Number(draft.thirdTarget),
   batchesPerFile: Number(draft.batchesPerFile),
   rowsPerBatch: Number(draft.rowsPerBatch),
   filterEnabled: draft.filterEnabled,
-  keepPercent: draft.filterEnabled
-    ? draft.keepPercent.trim() === ""
-      ? NaN
-      : Number(draft.keepPercent)
-    : appliedKeepPercent,
+  keepPercent: draft.keepPercent === "" ? NaN : Number(draft.keepPercent),
 });
 
 export const ParallelScanSettings = ({
   draft,
-  appliedKeepPercent,
   error,
   onChange,
-  onApply,
 }: {
   draft: ParallelScanDraft;
-  appliedKeepPercent: number;
   error: string;
   onChange: (draft: ParallelScanDraft) => void;
-  onApply: (input: SourceInput) => void;
 }) => (
   <>
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply(toInput(draft, appliedKeepPercent));
-      }}
-      noValidate
-    >
-      <span className="custom-label">or customize</span>
+    <form onSubmit={(event) => event.preventDefault()} noValidate>
       <label>
         Files
         <input
@@ -112,13 +88,10 @@ export const ParallelScanSettings = ({
         draft={draft}
         onChange={(change) => onChange({ ...draft, ...change })}
       />
-      <button className="button secondary" type="submit">
-        Apply
-      </button>
     </form>
     {error && (
       <p role="alert" className="error">
-        {error}
+        {error} Showing the last valid settings.
       </p>
     )}
   </>

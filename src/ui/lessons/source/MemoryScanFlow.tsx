@@ -8,7 +8,7 @@ import {
   outputPositions,
 } from "../../../presentation/batchFlow.ts";
 import { COLORS, PARTITION_COLORS } from "../../../presentation/colors.ts";
-import { MOTION } from "../../../presentation/motion.ts";
+import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
 import type { RideFilter } from "../../../core/memoryScan.ts";
 
@@ -20,10 +20,41 @@ const outputStart = 26;
 const top = 138;
 const bottom = top + 148;
 const queueEnd = bottom + 136;
-const filterTop = -104;
+const filterBottom = -6;
+const filterTop = filterBottom - 120;
 const filterStart = filterTop - 76;
 const pitch = 184;
 const center = (p: number) => 8 + pitch * (p + 0.5);
+
+function visibleReturns(
+  outputs: TimedBatch[],
+  time: number,
+  reduced: boolean,
+  consumer?: RideFilter["partitions"][number],
+) {
+  if (!consumer) {
+    return outputPositions(
+      outputs,
+      time,
+      top,
+      MOTION.scan.outputMin,
+      reduced,
+      tokenHeight,
+    ).filter(({ y, height }) => y + height > outputStart);
+  }
+
+  // The filter consumes each return before the next poll. Only that live
+  // handoff belongs between operators, never the scan's return history.
+  const batch = outputs.at(-1);
+  const transfer = consumer.inFlight;
+  if (!batch || !transfer || batch.id !== transfer.id) return [];
+  const start = top - tokenHeight - 4;
+  const end = filterBottom - tokenHeight;
+  const progress = reduced
+    ? 0.4
+    : progressWithin(time, batch.at, transfer.consumeAt - batch.at);
+  return [{ batch, y: start + (end - start) * progress }];
+}
 
 const shortId = (id: string, edge = 5) =>
   id.length > 2 * edge + 2 ? `${id.slice(0, edge)}…${id.slice(-edge)}` : id;
@@ -73,6 +104,7 @@ export const MemoryScanFlow = ({
   const { lanes, ordering, time } = frame;
   const width = lanes.length * pitch + 16;
   const trackStart = filter ? filterStart : outputStart;
+  const scanOutputStart = filter ? filterBottom : outputStart;
   const offset = filter ? 8 - filterStart : 0;
   const height = queueEnd + 52 + offset;
   return (
@@ -107,9 +139,9 @@ export const MemoryScanFlow = ({
               <clipPath id={`${clip}-out`}>
                 <rect
                   x={-trackWidth / 2}
-                  y={outputStart}
+                  y={scanOutputStart}
                   width={trackWidth}
-                  height={top - outputStart}
+                  height={top - scanOutputStart}
                 />
               </clipPath>
               <clipPath id={`${clip}-filter`}>
@@ -138,13 +170,13 @@ export const MemoryScanFlow = ({
                   x="8"
                   y={filterTop}
                   width={width - 16}
-                  height="98"
+                  height={filterBottom - filterTop}
                   rx="12"
                   data-surface="operator"
                   fill={COLORS.operatorSurface}
                   stroke={COLORS.operatorBorder}
                 />
-                {filter.partitions.map(({ batches, held }, p) => {
+                {filter.partitions.map(({ batches, held, lastRead }, p) => {
                   const history = batches.map((batch) => ({
                     ...batch,
                     ids: batch.from,
@@ -198,17 +230,26 @@ export const MemoryScanFlow = ({
                       </g>
                       <rect
                         x="-85"
-                        y="-69"
+                        y="-91"
                         width="170"
-                        height="54"
+                        height="76"
                         rx="8"
                         data-surface="activity"
                         fill={COLORS.activitySurface}
                       />
-                      <text y="-48" fontWeight="600">
+                      <text y="-70" fontWeight="600">
                         P{p} · {batches.length} returned
                       </text>
-                      <text y="-27">{held} rows held</text>
+                      <text y="-49" fill={COLORS.muted}>
+                        {lanes[p].ended
+                          ? "End of stream"
+                          : lastRead
+                            ? `${lastRead.id} · ${lastRead.kept} kept`
+                            : "Await input"}
+                      </text>
+                      <text y="-27" fontWeight={held ? 600 : 400}>
+                        {held} rows held
+                      </text>
                     </g>
                   );
                 })}
@@ -280,20 +321,18 @@ export const MemoryScanFlow = ({
               };
               return (
                 <g key={p} transform={`translate(${center(p)},0)`}>
-                  <text y="18" className="partition-label">
-                    P{p} · {outputs.length} returned
-                  </text>
+                  {!filter && (
+                    <text y="18" className="partition-label">
+                      P{p} · {outputs.length} returned
+                    </text>
+                  )}
                   <g clipPath={`url(#${clip}-out)`}>
-                    {outputPositions(
+                    {visibleReturns(
                       outputs,
                       time,
-                      top,
-                      MOTION.scan.outputMin,
                       reduced,
-                      tokenHeight,
-                    )
-                      .filter(({ y, height }) => y + height > outputStart)
-                      .map(({ batch, y }) => token(batch, y, "output"))}
+                      filter?.partitions[p],
+                    ).map(({ batch, y }) => token(batch, y, "output"))}
                   </g>
                   <rect
                     x="-85"
@@ -308,11 +347,13 @@ export const MemoryScanFlow = ({
                     P{p} · {inputs.length} assigned
                   </text>
                   <text y={top + 88} fill={COLORS.muted}>
-                    {inputs.some((b) => b.id.length > 8)
-                      ? `${lane.read} read`
-                      : inputs.length > 1
-                        ? `${inputs[0].id} – ${inputs.at(-1)!.id}`
-                        : (inputs[0]?.id ?? "Empty input")}
+                    {filter
+                      ? `${lane.read} read · ${outputs.length} returned`
+                      : inputs.some((b) => b.id.length > 8)
+                        ? `${lane.read} read`
+                        : inputs.length > 1
+                          ? `${inputs[0].id} – ${inputs.at(-1)!.id}`
+                          : (inputs[0]?.id ?? "Empty input")}
                   </text>
                   <text y={top + 117} fontWeight="600">
                     {lane.ended

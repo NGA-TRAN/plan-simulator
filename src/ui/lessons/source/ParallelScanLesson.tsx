@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { createComparison, DEFAULT_INPUT } from "../../../core/source.ts";
-import type { SourceInput } from "../../../core/source.ts";
 import { OperatorFrame } from "../../common/OperatorFrame.tsx";
 import type { FrameRun } from "../../common/OperatorFrame.tsx";
 import { ParallelScanGuide } from "./ParallelScanGuide.tsx";
 import { ParallelScanScene } from "./ParallelScanScene.tsx";
-import { ParallelScanSettings, toDraft } from "./ParallelScanSettings.tsx";
+import {
+  ParallelScanSettings,
+  toDraft,
+  toInput,
+} from "./ParallelScanSettings.tsx";
+import { useFileScanSettings } from "./useFileScanSettings.ts";
 import { PollingInspector } from "./PollingInspector.tsx";
 import { prepareSourcePresentation } from "./sourcePresentation.ts";
 
@@ -17,11 +21,11 @@ export const ParallelScanLesson = ({
   picker?: ReactNode;
   navigation: ReactNode;
 }) => {
-  const [comparison, setComparison] = useState(() =>
-    createComparison(DEFAULT_INPUT),
-  );
-  const [draft, setDraft] = useState(() => toDraft(DEFAULT_INPUT));
-  const [error, setError] = useState("");
+  const {
+    run: comparison,
+    settings,
+    onDefault,
+  } = useFileScanSettings(DEFAULT_INPUT, toDraft, toInput, createComparison);
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -57,16 +61,6 @@ export const ParallelScanLesson = ({
     [comparison],
   );
 
-  const apply = (input: SourceInput) => {
-    try {
-      setComparison(createComparison(input));
-      setDraft(toDraft(input));
-      setError("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Invalid settings");
-    }
-  };
-
   return (
     <OperatorFrame
       picker={picker}
@@ -76,16 +70,8 @@ export const ParallelScanLesson = ({
       operator="DataSourceExec"
       run={run}
       playbackEnd={reducedMotion ? comparison.duration : presentation.duration}
-      onDefault={() => apply(DEFAULT_INPUT)}
-      settings={
-        <ParallelScanSettings
-          draft={draft}
-          appliedKeepPercent={comparison.input.keepPercent}
-          error={error}
-          onChange={setDraft}
-          onApply={apply}
-        />
-      }
+      onDefault={onDefault}
+      settings={<ParallelScanSettings {...settings} />}
       guide={<ParallelScanGuide comparison={comparison} />}
       inspector={(time) => (
         <PollingInspector

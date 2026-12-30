@@ -111,12 +111,18 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
     "FilterExec: CAST(ride_id@0 AS Int64) % 2 = 0",
   );
   await slider.fill("2");
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(3);
+  await expect(scan.getByText("0 rows held")).toHaveCount(3);
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
+  await expect(scan.getByText("B7 · 512 kept")).toBeVisible();
   await expect(scan.getByText("512 rows held")).toHaveCount(3);
   await expect(scan.getByTestId("scan-rows")).toHaveText("3,072");
   await expect(scan.getByTestId("filter-totals")).toContainText(
     "0 rows returned",
   );
   await slider.press("End");
+  await expect(scan.locator("[data-stage]")).toHaveCount(0);
   await expect(scan.getByTestId("scan-rows")).toHaveText("16,384");
   await expect(scan.getByTestId("filter-totals")).toContainText(
     "9 batches returned · 8,192 rows returned",
@@ -127,6 +133,7 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
   await expect(page.getByRole("dialog")).toContainText("from B11");
   await page.keyboard.press("Escape");
   await slider.fill("2");
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(3);
   await expect(
     scan.locator("[data-filter-partition] [role=button]"),
   ).toHaveCount(0);
@@ -163,14 +170,19 @@ test("compact batches travel up the same partition and rewind with the playhead"
   const emerging = (await returned.boundingBox())!;
   expect(emerging.x).toBeCloseTo(start.x);
   expect(emerging.width).toBeCloseTo(start.width);
-  await clock.fill("3");
+  await clock.fill("2.6");
   expect((await returned.boundingBox())!.y).toBeLessThan(emerging.y);
+  await clock.fill("2.7");
+  await expect(returned).toHaveCount(0);
   await clock.fill("4");
   const filtered = scan
     .locator('[data-filter-partition="0"] [data-batch-frame]')
     .first();
   expect((await filtered.boundingBox())!.width).toBeCloseTo(start.width);
   await expect(scan.getByText("1 waiting", { exact: true })).toHaveCount(4);
+  await clock.press("End");
+  await expect(scan.locator("[data-stage]")).toHaveCount(0);
+  await expect(filtered).toBeVisible();
   await clock.fill("1");
   expect((await first.boundingBox())!.y).toBeCloseTo(start.y);
   await expect(filtered).toHaveCount(0);

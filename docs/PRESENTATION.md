@@ -39,6 +39,14 @@ boundaries. Document any operator-specific differences.
    different input and output counts; show the exchange. A join has distinct
    input roles and dependencies. A blocking sort must not emit while reading.
    Neither lane positions nor synchronized animation imply worker placement.
+7. **Connected operators, including Full Plans:** show a batch between
+   operators only from its return until the downstream consumer accepts it.
+   Drive both ends from the same playhead. Show retained rows and buffering
+   inside the consumer, not as copies on the connection. On normal completion
+   all drained connections must be empty. Keep output history at the final
+   result or in the inspector. Distinguish genuinely unrequested inputs after
+   an early stop from transfers still in progress. Check stepping, rewind and
+   reduced motion at both ends of a transfer.
 
 Use [OperatorFrame](../src/ui/common/OperatorFrame.tsx) for playback, help and
 inspection. [OperatorFlow](../src/ui/common/OperatorFlow.tsx) covers compact

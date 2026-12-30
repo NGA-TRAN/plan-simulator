@@ -10,7 +10,7 @@ for (const theme of ["light", "dark"] as const) {
         .getByLabel("Scan example", { exact: true })
         .selectOption("split");
       await page.getByLabel("Filter after scan").check();
-      await page.getByRole("slider").fill("4");
+      await page.getByRole("slider").fill("5.3");
     }
     await page.mouse.move(0, 0);
     await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
@@ -20,6 +20,11 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("slider").fill("2");
       await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
         "memory-flow-light.png",
+      );
+      await page.getByLabel("Filter after scan").check();
+      await page.getByRole("slider").press("End");
+      await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
+        "memory-filter-complete.png",
       );
     }
   });

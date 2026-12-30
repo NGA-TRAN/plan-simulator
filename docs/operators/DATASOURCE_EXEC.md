@@ -50,8 +50,14 @@ and returns any remainder at end of stream. The filter returns 8,192 rides:
 with 512 rows each), and 16 for the split example. The inspector lists each
 return and the scan batches that contributed to it.
 
-The schedule is illustrative: poll every open scan stream once per step, then
-observe EOF on its next poll after the final return. Empty streams end on
+The schedule is illustrative: poll every open scan stream once per unit, then
+observe EOF on its next poll after the final return. With filtering, **Next
+event** separates each scan return from its consumption by FilterExec 0.7
+teaching units later. This is not measured latency or a physical queue. The
+batch leaves the connection on consumption; the filter displays the latest
+match count and held rows. Only the final result retains visible output
+history. The inspector keeps the full return history for both operators.
+Empty streams end on
 their first poll. Event order, spacing and simultaneous progress are not
 recorded execution or evidence of worker placement. One native filter poll
 may drive several scan polls. Other predicates, fetch,
@@ -135,7 +141,8 @@ This remains one Scan lesson in the catalog; it is not a new physical operator.
 The new example defaults to **Range / 2 partitions**, six files per partition,
 two input batches per file and 50 integer-key rows per batch, with filtering off.
 Users can choose **1–100 files per partition** and **1–8 input batches per file**.
-These are teaching dataset controls; Apply rebuilds both scans and resets playback.
+These are teaching dataset controls. A valid change rebuilds both scans
+and resets playback immediately. Invalid edits leave the last valid run intact.
 Default example restores six files and two batches. More batches add more rows
 per file, with 50 rows per batch. Color identifies the partition; shades span a
 fixed light-to-dark range across the chosen file count.
@@ -159,7 +166,7 @@ as partition identity, while shades continue to represent key order.
 
 **Filter while reading** is available in both scan examples. **Rows kept (%)**
 defaults to 30 in both and accepts integers from 0 to 100.
-Apply updates both runs and resets playback; Default example clears filtering.
+Default example clears filtering.
 The amber filter badge sits alongside the indigo partitioning badge. Both scans
 retain the same subset of each file and use the shared source model's rounding,
 packing and output thickness rules. Read duration is files-per-partition ×
@@ -291,10 +298,11 @@ can lead to different native partition counts.
   still execute and contribute to every counter; the inspector can select them.
 - One compact settings row contains **Default example: 40 files, 1, 2 and 4
   partitions**, file count, third partition target (the first two stay 1 and 2),
-  batches/file, and rows/batch. Apply resets the run; invalid input preserves it.
+  batches/file, and rows/batch. Valid changes reset the run immediately;
+  incomplete or invalid input preserves the last valid run and shows an error.
   Rows/batch defaults to 300 and changes output row totals without changing timing.
   **Filter while reading** reveals **Rows kept (%)**, default 30, range 0–100.
-  Apply updates all three runs; draft edits do not change the active simulation.
+  Changing the filter updates all three runs together.
   An amber **Filter · keep N%** badge sits inside each DataSourceExec when active.
 - Play/pause, reset/replay, speed and scrubbing stay visible. At 1× playback,
   the shared clock advances one virtual unit per second, consistently with the

@@ -184,9 +184,10 @@ export const MemoryScanLesson = ({
             examples instead model filtering inside the reader.
           </p>
           <p>
-            Each execution step polls every open scan stream once. The last poll
-            reports its end. These steps illustrate one schedule, not a
-            recording of poll order or duration.
+            Each scan step polls every open stream once. With FilterExec, the
+            next event shows the filter consuming the batch. Only batches still
+            in transit appear between operators. Inspect data keeps the complete
+            history. This is a teaching schedule, not recorded timing.
           </p>
         </div>
       }

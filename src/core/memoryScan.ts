@@ -55,6 +55,8 @@ export type ScanSettings = {
 
 export type RideFilter = {
   partitions: {
+    inFlight?: { id: string; consumeAt: number };
+    lastRead?: { id: string; kept: number };
     held: number;
     pending: string[];
     batches: { at: number; rows: number; from: string[] }[];
@@ -62,6 +64,10 @@ export type RideFilter = {
   returned: number;
   rows: number;
 };
+
+// Separate teaching events within one scan step, not measured transfer latency.
+// Consumption must precede the next scan return (or EOF) one step later.
+const filterHandoff = 0.7;
 
 type Lane = { read: number; returned: number; ended: boolean };
 type State = {
@@ -164,8 +170,17 @@ class MemoryScan extends LessonMachine<State> {
           if (this.state.rows !== undefined && batch.rows !== undefined)
             this.state.rows += batch.rows;
           else this.state.rows = undefined;
+          if (this.state.filter) {
+            const consumeAt = batch.at + filterHandoff;
+            this.state.filter.partitions[p].inFlight = {
+              id: batch.id,
+              consumeAt,
+            };
+            this.schedule(consumeAt, () =>
+              this.filterRides(p, batch.id, plan.batchSize!),
+            );
+          }
           this.record("Scan → batch", p, [batch.id]);
-          if (filter) this.filterRides(p, batch.id, plan.batchSize!);
         }),
       );
       const endAt = outputs.length + start;
@@ -184,6 +199,8 @@ class MemoryScan extends LessonMachine<State> {
   // Both scan sizes start on even IDs and have exactly half even rows.
   private filterRides(p: number, id: string, size: number) {
     const part = this.state.filter!.partitions[p];
+    part.inFlight = undefined;
+    part.lastRead = { id, kept: size / 2 };
     part.held += size / 2;
     part.pending.push(id);
     if (part.held === size) this.flush(p);

@@ -185,9 +185,16 @@ test("the planning step returns nothing; FilterExec holds matches until a full b
   assert.equal(lessonSnapshot(run, 1).returned, 0);
   assert.equal(lessonSnapshot(run, 2).rows, 3072);
   assert.equal(lessonSnapshot(run, 2).filter?.rows, 0);
-  assert.equal(lessonSnapshot(run, 2).filter?.partitions[1].held, 512);
-  assert.equal(lessonSnapshot(run, 3).filter?.rows, 3072);
-  assert.equal(lessonSnapshot(run, 6).filter?.partitions[1].held, 512);
+  const first = lessonSnapshot(run, 2).filter!.partitions[1];
+  assert.equal(first.inFlight?.id, "B7");
+  assert.equal(first.held, 0);
+  const consumed = lessonSnapshot(run, first.inFlight!.consumeAt).filter!
+    .partitions[1];
+  assert.equal(consumed.inFlight, undefined);
+  assert.equal(consumed.held, 512);
+  assert.equal(lessonSnapshot(run, 3).filter?.rows, 0);
+  assert.equal(lessonSnapshot(run, 3.7).filter?.rows, 3072);
+  assert.equal(lessonSnapshot(run, 6.7).filter?.partitions[1].held, 512);
   assert.equal(lessonSnapshot(run, 7).filter?.partitions[1].held, 0);
   assert.equal(run.state.rows, 16384);
   assert.equal(run.state.filter?.rows, 8192);
@@ -239,6 +246,13 @@ test("DF56 memory fixtures match the plan, batch lineage, split boundaries and e
       (e) => e.result === "batch" && e.node === filtered.nodes[1].node,
     );
     for (const [p, part] of model.state.filter!.partitions.entries()) {
+      assert.equal(part.inFlight, undefined);
+      assert.equal(part.held, 0);
+      assert.deepEqual(part.pending, []);
+      assert.deepEqual(
+        part.batches.flatMap((b) => b.from),
+        model.scheduleByLane[p].returns.map((b) => b.id),
+      );
       const out = filterPolls.filter((e) => e.partition === p);
       assert.deepEqual(
         part.batches.map((b) => b.rows),

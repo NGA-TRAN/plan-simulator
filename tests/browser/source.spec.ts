@@ -55,7 +55,6 @@ test("custom groups collapse the middle streams while counting all their output"
   await page.goto("/");
   await page.getByLabel("Files", { exact: true }).fill("100");
   await page.getByLabel("Third partition target").fill("6");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const card = page.getByTestId("run-6");
   await expect(card.getByText("2 more streams", { exact: true })).toBeVisible();
   await expect(
@@ -75,13 +74,11 @@ test("custom groups collapse the middle streams while counting all their output"
   await expect(card.getByTestId("files")).toHaveText("100/100");
   await expect(card.getByText("Complete", { exact: true })).toBeVisible();
   await page.getByLabel("Files", { exact: true }).fill("0");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Files must be a whole number",
   );
   await expect(card).toBeVisible();
   await page.getByLabel("Files", { exact: true }).fill("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     card.getByText("2 output streams", { exact: true }),
   ).toBeVisible();
@@ -168,7 +165,6 @@ test("the guide is available on demand and restores keyboard focus on close", as
   await expect(dialog).not.toBeVisible();
   await expect(help).toBeFocused();
   await page.getByLabel("Input batches per file", { exact: true }).fill("1");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await help.click();
   await expect(dialog.getByText("F1·B1", { exact: true })).toBeVisible();
   await expect(dialog.getByText("F1·B2", { exact: true })).toHaveCount(0);
@@ -181,7 +177,6 @@ test("the optional inspector follows a selected stream including collapsed strea
 }) => {
   await page.goto("/");
   await page.getByLabel("Third partition target").fill("6");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("1");
   await page
     .getByRole("button", { name: "Inspect data ↗", exact: true })
@@ -216,7 +211,6 @@ test("mobile layout and the largest collapsed comparison stay within the viewpor
   await page.goto("/");
   await page.getByRole("slider", { name: "Simulation time" }).fill("10");
   await page.getByLabel("Third partition target").fill("16");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     page.getByText("12 more streams", { exact: true }),
   ).toBeVisible();
@@ -250,7 +244,6 @@ test("each emitted batch is a separate horizontal piece and custom rows reach th
     await page
       .getByLabel("Input batches per file", { exact: true })
       .fill(String(batches));
-    await page.getByRole("button", { name: "Apply", exact: true }).click();
     const card = page.getByTestId("run-1");
     const pieces = card.locator("[data-batch-id]");
     await expect(card.getByTestId("batches")).toHaveText(`0/${batches}`);
@@ -299,7 +292,6 @@ test("each emitted batch is a separate horizontal piece and custom rows reach th
   ).toHaveText("1,000");
   await page.getByRole("button", { name: "Close details" }).click();
   await page.getByLabel("Rows per batch", { exact: true }).fill("0");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Rows per batch must be a whole number",
   );
@@ -321,7 +313,6 @@ test("batches emerge through the operator edge and the final batch finishes its 
   await page.clock.install();
   await page.goto("/");
   await page.getByLabel("Files", { exact: true }).fill("1");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const card = page.getByTestId("run-1");
   const operator = (await card.getByTestId("operator-box").boundingBox())!;
   const first = card.locator('[data-batch-id="F1-B1"] [data-batch-frame]');
@@ -358,20 +349,20 @@ test("batches emerge through the operator edge and the final batch finishes its 
   await expect(card.locator("[data-batch-id]")).toHaveCount(0);
 });
 
-test("filtering is an applied option on Parallel file scans, with accurate row inspection", async ({
+test("Parallel file scans update immediately and preserve the last valid run during edits", async ({
   page,
 }) => {
   await page.goto("/");
   const toggle = page.getByLabel("Filter while reading", { exact: true });
   const percent = page.getByLabel("Rows kept (%)", { exact: true });
-  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
   await expect(toggle).not.toBeChecked();
   await expect(percent).toHaveCount(0);
   await expect(page.getByTestId("filter-badge")).toHaveCount(0);
   await toggle.check();
   await expect(percent).toHaveValue("30");
-  await expect(page.getByTestId("filter-badge")).toHaveCount(0);
-  await apply.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(
     page.getByRole("heading", { name: "Parallel file scans" }),
@@ -408,7 +399,6 @@ test("filtering is an applied option on Parallel file scans, with accurate row i
   await page.getByRole("slider", { name: "Simulation time" }).fill("10");
   for (const value of ["101", ""]) {
     await percent.fill(value);
-    await apply.click();
     await expect(page.getByRole("alert")).toContainText(
       "Rows kept (%) must be a whole number",
     );
@@ -416,11 +406,15 @@ test("filtering is an applied option on Parallel file scans, with accurate row i
       "5/40",
     );
   }
+  await percent.fill("30");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByRole("slider", { name: "Simulation time" }),
+  ).toHaveValue("10");
   await percent.fill("25");
   await expect(
     page.getByTestId("run-1").getByTestId("filter-badge"),
-  ).toHaveText("Filter · keep 30%");
-  await apply.click();
+  ).toHaveText("Filter · keep 25%");
   await expect(page.getByTestId("time")).toContainText("0.0 /");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("slider", { name: "Simulation time" }).fill("80");
@@ -434,6 +428,12 @@ test("filtering is an applied option on Parallel file scans, with accurate row i
   await expect(page.getByTestId("run-1").getByTestId("batches")).toHaveText(
     "0/40",
   );
+  await percent.clear();
+  await toggle.uncheck();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("filter-badge")).toHaveCount(0);
+  await toggle.check();
+  await expect(percent).toHaveValue("25");
   await page
     .getByRole("button", { name: "Default example DataSourceExec" })
     .click();
@@ -452,7 +452,6 @@ test("partial batches are thinner, retain lineage, and respect stepping and cust
   await page.getByLabel("Files", { exact: true }).fill("1");
   await page.getByLabel("Filter while reading", { exact: true }).check();
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const card = page.getByTestId("run-1");
   await page
     .getByRole("button", { name: "Inspect data ↗", exact: true })
@@ -482,7 +481,6 @@ test("partial batches are thinner, retain lineage, and respect stepping and cust
   await page.getByLabel("Input batches per file", { exact: true }).fill("3");
   await page.getByLabel("Rows per batch", { exact: true }).fill("100");
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("25");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("3");
   await expect(card.getByTestId("batches")).toHaveText("1/1");
   await expect(card.locator('[data-batch-id="F1-B1"] title')).toHaveText(
@@ -496,8 +494,6 @@ test("partial batches are thinner, retain lineage, and respect stepping and cust
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByLabel("Filter while reading", { exact: true }).uncheck();
-  await expect(card.getByTestId("filter-badge")).toHaveCount(1);
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(card.getByTestId("filter-badge")).toHaveCount(0);
   await page.getByRole("slider", { name: "Simulation time" }).fill("3");
   await expect(card.getByTestId("batches")).toHaveText("3/3");
@@ -512,7 +508,6 @@ test("simultaneous filtered batches emerge separately and drain after the scan",
   await page.getByLabel("Files", { exact: true }).fill("1");
   await page.getByLabel("Filter while reading", { exact: true }).check();
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const card = page.getByTestId("run-1");
   await page.getByRole("slider", { name: "Simulation time" }).fill("1");
   await expect(card.locator("[data-batch-id]")).toHaveCount(0);
@@ -548,7 +543,6 @@ test("zero retention completes by reading all files, including on mobile", async
   await page.getByLabel("Files", { exact: true }).fill("4");
   await page.getByLabel("Filter while reading", { exact: true }).check();
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("0");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(
     page.getByTestId("run-1").getByText("Complete", { exact: true }),
   ).toHaveCount(0);

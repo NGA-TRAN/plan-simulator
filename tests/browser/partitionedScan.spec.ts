@@ -23,7 +23,9 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
   await open(page);
   const files = page.getByLabel("Files per partition", { exact: true });
   const batches = page.getByLabel("Input batches per file", { exact: true });
-  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
   const slider = page.getByRole("slider", { name: "Simulation time" });
   await expect(files).toHaveValue("6");
   await expect(batches).toHaveValue("2");
@@ -31,7 +33,6 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
   await files.fill("5");
   await batches.fill("3");
   await page.getByLabel("Filter while reading").check();
-  await apply.click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await expect(
     page.getByRole("button", { name: "P1 · keys 20–39" }),
@@ -55,7 +56,6 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
   await page.getByLabel("Filter while reading").uncheck();
   await files.fill("9");
   await batches.fill("8");
-  await apply.click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await expect(
     page.getByRole("button", { name: "P0 · 0, 4, …, 140" }),
@@ -88,7 +88,7 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
     await files.fill("9");
     await batches.fill("8");
     await field.fill(value);
-    await apply.click();
+    await expect(page.getByRole("alert")).toContainText("last valid settings");
     expect(
       await field.evaluate((el: HTMLInputElement) => el.validity.valid),
     ).toBe(false);
@@ -105,7 +105,6 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
   await batches.fill("1");
   await page.getByLabel("Filter while reading").check();
   await page.getByLabel("Rows kept (%)").fill("1");
-  await apply.click();
   await expect(
     page.getByText(
       "One file per partition. Both scans use the same file order.",
@@ -238,7 +237,6 @@ test("hash with four partitions preserves totals and exposes exact disjoint keys
   await open(page);
   await page.getByLabel("Partitioning", { exact: true }).selectOption("hash");
   await page.getByLabel("Partitions per scan").selectOption("4");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   for (const order of ["unordered", "sorted"])
     await expect(
       page.getByTestId(`partition-scan-${order}`).locator(".partition-lane"),
@@ -315,7 +313,6 @@ test("mobile stacks comparisons and keeps four partition streams readable", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   await page.getByLabel("Partitions per scan").selectOption("4");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -326,7 +323,6 @@ test("mobile stacks comparisons and keeps four partition streams readable", asyn
   expect(b.y).toBeGreaterThan(a.y + a.height);
   await page.getByRole("slider", { name: "Simulation time" }).fill("3.2");
   await page.getByLabel("Files per partition", { exact: true }).fill("100");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const row = page
     .getByTestId("partition-scan-sorted")
     .locator('.partition-order-row[data-partition="0"]');
@@ -353,8 +349,7 @@ test("partitioned filtering applies to both orders and exposes retained keys and
   await expect(page.getByLabel("Rows kept (%)")).toHaveCount(0);
   await page.getByLabel("Filter while reading").check();
   await expect(page.getByLabel("Rows kept (%)")).toHaveValue("30");
-  await expect(page.getByTestId("filter-badge")).toHaveCount(0);
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByTestId("filter-badge")).toHaveCount(2);
   await expect(page.getByTestId("time")).toContainText("0.0");
   const slider = page.getByRole("slider", { name: "Simulation time" });
   for (const order of ["unordered", "sorted"]) {
@@ -381,7 +376,6 @@ test("partitioned filtering applies to both orders and exposes retained keys and
   );
   await page.keyboard.press("Escape");
   await page.getByLabel("Rows kept (%)").fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   const card = page.getByTestId("partition-scan-sorted");
   const fileColor = await card
@@ -414,7 +408,6 @@ test("hash filtering supports zero retention on mobile and defaults clear the fi
   await page.getByLabel("Partitions per scan").selectOption("4");
   await page.getByLabel("Filter while reading").check();
   await page.getByLabel("Rows kept (%)").fill("0");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   expect(
     await page.evaluate(
@@ -441,7 +434,6 @@ test("hash filtering supports zero retention on mobile and defaults clear the fi
   );
   await page.keyboard.press("Escape");
   await page.getByLabel("Filter while reading").uncheck();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await expect(page.getByTestId("filter-badge")).toHaveCount(0);
   await slider.fill((await slider.getAttribute("max"))!);
@@ -476,7 +468,6 @@ test("one and twenty percent keep visible output in both partition schemes and f
       .selectOption(String(partitions));
     for (const percent of [1, 20]) {
       await page.getByLabel("Rows kept (%)").fill(String(percent));
-      await page.getByRole("button", { name: "Apply", exact: true }).click();
       await expect(page.getByTestId("time")).toContainText("0.0");
       const slider = page.getByRole("slider", { name: "Simulation time" });
       await slider.fill("2.2");

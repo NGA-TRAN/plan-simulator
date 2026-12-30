@@ -28,13 +28,14 @@ export const PartitionedScanGuide = () => (
       count, not DataFusion&apos;s exact hash algorithm.
     </p>
     <p>
-      Choose 1–100 files per partition and 1–8 input batches per file. Apply
-      restarts both scans; Default example restores six files and two batches.
-      With one file per partition, both file orders are identical. Otherwise,
-      Unsorted reads the same files in a fixed mixed order. Sorted reads them
-      from low to high, with rows already sorted inside each file and
-      nonoverlapping key ranges between consecutive files. The entire partition
-      stream is therefore sorted, across file and batch boundaries.
+      Choose 1–100 files per partition and 1–8 input batches per file. Valid
+      changes reset both scans immediately. Default example restores six files
+      and two batches. With one file per partition, both file orders are
+      identical. Otherwise, Unsorted reads the same files in a fixed mixed
+      order. Sorted reads them from low to high, with rows already sorted inside
+      each file and nonoverlapping key ranges between consecutive files. The
+      entire partition stream is therefore sorted, across file and batch
+      boundaries.
     </p>
     <h3>The scan does not sort</h3>
     <p>
