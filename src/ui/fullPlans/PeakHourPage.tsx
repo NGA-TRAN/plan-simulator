@@ -38,7 +38,7 @@ import {
   type Inspect,
 } from "./PeakDiagram.tsx";
 import { PeakFocus } from "./PeakFocus.tsx";
-
+import { PeakComparison } from "./PeakComparison.tsx";
 import { ScanPlanning } from "./ScanPlanning.tsx";
 
 const sample = catalog.lessons.find(
@@ -457,6 +457,8 @@ export const PeakHourLesson = ({
     ranges: usePlan("ranges"),
     original: usePlan("original", pressure),
   };
+  const [comparing, compare] = useState(false);
+  const [related, link] = useState<PeakNode["stage"]>();
   const [station, follow] = useState(1);
   const [hour, chooseHour] = useState(0);
   const [tracking, setTracking] = useState(false);
@@ -476,12 +478,14 @@ export const PeakHourLesson = ({
       active &&
       navigationRequestId !== undefined &&
       navigationRequestId !== previous.current.navigationRequestId;
+    if (request) compare(false);
     if (request || !active || layout !== previous.current.layout) pause();
     if (active) previous.current = { layout, navigationRequestId };
   }, [active, navigationRequestId, layout, pause]);
   if (!active) return null;
   const single = (next: FullPlanLayout) => {
     pause();
+    compare(false);
     if (next !== layout) onLayoutChange(next);
   };
   const tracker = { station, follow, hour, chooseHour };
@@ -496,13 +500,14 @@ export const PeakHourLesson = ({
   );
   return (
     <div className="fp-shell">
-      <div className="fp-page">
+      <div className={`fp-page${comparing ? " fp-compare" : ""}`}>
         <div className="fp-intro">
           <div>
             <h1>Peak hour counts</h1>
             <p>
-              Count rides by station and hour, then find each station’s highest
-              count.
+              {comparing
+                ? `Same SQL and ${number(sample.rideCount)} rides. Compare when results appear, not elapsed time.`
+                : "Count rides by station and hour, then find each station’s highest count."}
             </p>
             <p>
               Execution is simulated from the DataFusion physical plan and
@@ -510,37 +515,64 @@ export const PeakHourLesson = ({
             </p>
           </div>
           <div className="fp-layout-choice">
-            <strong>Data layout:</strong>
-            <div
-              role="radiogroup"
-              aria-label="Data layout"
-              className="fp-layout"
+            {!comparing && (
+              <>
+                <strong>Data layout:</strong>
+                <div
+                  role="radiogroup"
+                  aria-label="Data layout"
+                  className="fp-layout"
+                >
+                  {both.map(({ run }) => (
+                    <label key={run.layout}>
+                      <input
+                        type="radio"
+                        name={group}
+                        checked={layout === run.layout}
+                        onChange={() => single(run.layout)}
+                      />
+                      {run.data.label}
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+            <button
+              className="button secondary"
+              onClick={() => {
+                pause();
+                link(undefined);
+                compare(!comparing);
+              }}
             >
-              {both.map(({ run }) => (
-                <label key={run.layout}>
-                  <input
-                    type="radio"
-                    name={group}
-                    checked={layout === run.layout}
-                    onChange={() => single(run.layout)}
-                  />
-                  {run.data.label}
-                </label>
-              ))}
-            </div>
+              {comparing ? "Single plan" : "Compare plans by layout"}
+            </button>
           </div>
         </div>
-        <div className="fp-plans">
-          <PlanPane
-            key={layout}
-            plan={plans[layout]}
-            reduced={reduced}
-            pause={pause}
-            setPressure={setPressure}
-            tracker={tracking ? tracker : undefined}
+        {comparing && (
+          <PeakComparison
+            mixed={plans.original}
+            sorted={plans.ranges}
+            station={station}
             toggleTracker={toggleTracker}
-            onOpenInQueryEngine={onOpenInQueryEngine}
           />
+        )}
+        <div className="fp-plans">
+          {(comparing ? both : [plans[layout]]).map((plan) => (
+            <PlanPane
+              key={plan.run.layout}
+              plan={plan}
+              reduced={reduced}
+              expand={comparing ? () => single(plan.run.layout) : undefined}
+              related={comparing ? related : undefined}
+              link={link}
+              pause={pause}
+              setPressure={setPressure}
+              tracker={tracking ? tracker : undefined}
+              toggleTracker={!comparing && toggleTracker}
+              onOpenInQueryEngine={onOpenInQueryEngine}
+            />
+          ))}
         </div>
         <p className="fp-note">
           DataFusion {plans[layout].run.engineVersion} physical plan · Modeled
@@ -554,6 +586,9 @@ export const PeakHourLesson = ({
 const PlanPane = ({
   plan,
   reduced,
+  expand,
+  related,
+  link,
   pause,
   setPressure,
   tracker,
@@ -562,6 +597,9 @@ const PlanPane = ({
 }: {
   plan: Plan;
   reduced: boolean;
+  expand?: () => void;
+  related?: PeakNode["stage"];
+  link: (stage: PeakNode["stage"]) => void;
   pause: () => void;
   setPressure: (value: boolean) => void;
   tracker?: StationSelection;
@@ -595,8 +633,12 @@ const PlanPane = ({
         pending={pending}
       />,
     );
-  const focus = (id: PeakNode["id"]) => {
+  const selectNode = (id: PeakNode["id"]) => {
     select(id);
+    if (expand) link(run.nodes.find((n) => n.id === id)!.stage);
+  };
+  const focus = (id: PeakNode["id"]) => {
+    selectNode(id);
     setFocused(true);
   };
   const back = () => {
@@ -642,13 +684,27 @@ const PlanPane = ({
         if (focused && e.key === "Escape" && !dialog.current?.open) back();
       }}
     >
-      <div className="fp-plan-line">
-        <div>
-          <strong>Plan: </strong>
-          <PlanSummary run={run} />
+      {expand ? (
+        <div className="fp-pane-title">
+          <div>
+            <h2>{run.data.label}</h2>
+            <p>
+              <PlanSummary run={run} />
+            </p>
+          </div>
+          <button className="button secondary" onClick={expand}>
+            Expand
+          </button>
         </div>
-        {queryActions}
-      </div>
+      ) : (
+        <div className="fp-plan-line">
+          <div>
+            <strong>Plan: </strong>
+            <PlanSummary run={run} />
+          </div>
+          {queryActions}
+        </div>
+      )}
       <section className="fp-panel fp-transport" aria-label="Playback controls">
         <button className="button primary" onClick={player.togglePlay}>
           {playing ? "Pause" : player.finished ? "Replay" : "Play"}
@@ -703,13 +759,19 @@ const PlanPane = ({
             {number(snapshot.rides)} / {number(run.inputProgress.totalRows)}
           </strong>{" "}
           rides read
-          {" · "}
-          {inputBatchCount(run)} input batches ·{" "}
-          {run.data.lastBatchRows.some(
-            (rows) => rows < run.data.sourceBatchRows,
-          ) && "up to "}
-          {number(run.data.sourceBatchRows)} rows each
-          <br />
+          {expand ? (
+            " · "
+          ) : (
+            <>
+              {" · "}
+              {inputBatchCount(run)} input batches ·{" "}
+              {run.data.lastBatchRows.some(
+                (rows) => rows < run.data.sourceBatchRows,
+              ) && "up to "}
+              {number(run.data.sourceBatchRows)} rows each
+              <br />
+            </>
+          )}
           <strong>{snapshot.hours}</strong> completed hourly counts ·{" "}
           <strong>{snapshot.stations}</strong> stations ready
           <span className="fp-open-groups">
@@ -768,6 +830,7 @@ const PlanPane = ({
           </>
         )}
         {toggleTracker}
+        {expand && queryActions}
       </div>
       {run.pressure && (
         <div className="fp-exercise fp-jumps">
@@ -801,7 +864,7 @@ const PlanPane = ({
             key={layout}
             {...{ run, node, frame, snapshot, inspect, open, back, reduced }}
             switchOperator={(id) => {
-              select(id);
+              selectNode(id);
               setView((prev) => ({ ...prev, follow: false }));
             }}
             explanation={explain(selected, run)}
@@ -816,8 +879,9 @@ const PlanPane = ({
             view={view}
             setView={setView}
             selected={selected}
-            select={select}
-
+            select={selectNode}
+            comparing={!!expand}
+            related={related}
             focus={focus}
             restoreFocus={restoreFocus}
             inspect={inspect}

@@ -184,11 +184,13 @@ type View = {
   left: number;
   top?: number;
   follow: boolean;
+  jump: number;
 };
 export const initialView = (follow: boolean): View => ({
   zoom: 1,
   left: 0,
   follow,
+  jump: 0,
 });
 
 /** One scroll surface for every partition. Panning never seeks the model. */
@@ -199,6 +201,8 @@ export const PeakDiagram = ({
   reduced,
   selected,
   select,
+  comparing,
+  related,
   focus,
   restoreFocus,
   inspect,
@@ -211,6 +215,8 @@ export const PeakDiagram = ({
   reduced: boolean;
   selected: PeakNode["id"];
   select: (node: PeakNode["id"]) => void;
+  comparing: boolean;
+  related?: PeakNode["stage"];
   focus: (node: PeakNode["id"]) => void;
   restoreFocus: boolean;
   inspect: Inspect;
@@ -228,16 +234,17 @@ export const PeakDiagram = ({
   const moved = useRef(false);
   const touch = useRef(false);
   const { zoom } = view;
-  const initialized = useRef(false);
+  const lastMode = useRef<boolean>();
   useLayoutEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
+    if (lastMode.current === comparing) return;
+    const mounted = lastMode.current === undefined;
+    lastMode.current = comparing;
     const el = viewport.current!;
     el.scrollTo(
       view.left * (el.scrollWidth - el.clientWidth),
       (view.top ?? 1) * (el.scrollHeight - el.clientHeight),
     );
-    if (restoreFocus) {
+    if (mounted && restoreFocus) {
       const card = el.querySelector<SVGGElement>(
         `[data-plan-node="${selected}"]`,
       )!;
@@ -249,7 +256,7 @@ export const PeakDiagram = ({
           top: bounds.top - box.top - (box.height - bounds.height) / 2,
         });
     }
-  }, [restoreFocus, selected, view.left, view.top]);
+  }, [comparing, restoreFocus, selected, view.left, view.top]);
   const { time, flights, working } = frame;
   // Follow the furthest stage reached, not whichever input returned last.
   // Concurrent scan work should never pull the camera back down the plan.
@@ -262,11 +269,13 @@ export const PeakDiagram = ({
         : last,
     "scan",
   );
-  const previous = useRef({ target, follow: view.follow });
+  const previous = useRef({ target, follow: view.follow, jump: view.jump });
   useLayoutEffect(() => {
     const last = previous.current;
-    previous.current = { target, follow: view.follow };
-    if (!view.follow || (last.follow && last.target === target)) return;
+    previous.current = { target, follow: view.follow, jump: view.jump };
+    const jumping = last.jump !== view.jump;
+    if (!jumping && (!view.follow || (last.follow && last.target === target)))
+      return;
     const el = viewport.current!;
     const card = el
       .querySelector(`[data-plan-node="${target}"]`)!
@@ -279,14 +288,14 @@ export const PeakDiagram = ({
           ? gap + routingHeight + height
           : gap) *
       (card.height / height);
-    const behavior = reduced ? "instant" : "smooth";
+    const behavior = reduced || jumping ? "instant" : "smooth";
     if (target === "scan") el.scrollTo({ top: el.scrollHeight, behavior });
     else if (card.top < box.top + margin - 1 || card.bottom > box.bottom)
       el.scrollBy({
         top: card.top - box.top - Math.max(margin, el.clientHeight / 3),
         behavior,
       });
-  }, [target, reduced, view.follow]);
+  }, [target, reduced, view.follow, view.jump]);
   const explore = () => {
     if (!view.follow) return;
     const el = viewport.current!;
@@ -422,7 +431,9 @@ export const PeakDiagram = ({
         <svg
           viewBox={`0 0 ${width} ${h}`}
           style={{
-            width: width * zoom,
+            width: comparing
+              ? `calc(clamp(640px, 100%, ${width}px) * ${zoom})`
+              : width * zoom,
           }}
           aria-label="Four physical partitions"
         >
@@ -517,6 +528,7 @@ export const PeakDiagram = ({
               updates.length > 0;
             const done = partitions.every((p) => p.ended) && !transfers.length;
             const isHash = node.op === "RepartitionExec";
+            const linked = node.stage === related;
             return (
               <g key={node.id} transform={`translate(0 ${y})`}>
                 <g
@@ -525,6 +537,7 @@ export const PeakDiagram = ({
                   aria-label={`${node.op} · ${shortMode(node)}`}
                   aria-pressed={selected === node.id}
                   data-plan-node={node.id}
+                  data-related={linked || undefined}
                   className="fp-node"
                   onClick={() => {
                     explore();
@@ -548,13 +561,15 @@ export const PeakDiagram = ({
                     width={width - 6}
                     height={height}
                     rx="9"
-                    fill={COLORS.operatorSurface}
+                    fill={
+                      linked ? COLORS.accentSurface : COLORS.operatorSurface
+                    }
                     stroke={
-                      selected === node.id
+                      selected === node.id || linked
                         ? COLORS.accent
                         : COLORS.operatorBorder
                     }
-                    strokeWidth={selected === node.id ? 2 : 1}
+                    strokeWidth={linked ? 3 : selected === node.id ? 2 : 1}
                   />
                   <circle
                     cx="21"

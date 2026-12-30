@@ -7,7 +7,9 @@ verify both browser plans before enabling navigation.
 
 The [standalone manifest](../src/fullPlans/full-plans.manifest.json) and
 [TypeScript declarations](../src/fullPlans/contract.ts) describe the first
-lesson. The standalone preview runs without a SQL runtime. The embedded React entry follows separately.
+lesson. The standalone preview and [React entry](../src/embed/fullPlans.tsx)
+share the lesson. Discovery needs only the JSON, not React, the Basic Operators
+bundle or a SQL runtime. The embed is available for local review, not published.
 
 ## Try the single-plan preview
 
@@ -103,6 +105,49 @@ so far. Use Left/Right on a bar to inspect adjacent hours.
 Switching layouts pauses playback and restores that layout's step, operator
 focus, zoom and scroll position. The station and hour are shared.
 
+## Compare plans by layout
+
+Choose **Compare plans by layout** to put mixed partitions on the left and sorted
+ranges on the right. The summaries show the same operator sequences as Single
+plan. At laptop widths the first line covers COUNT and the second covers MAX.
+The plans stack in a narrow host. Select the sorted
+COUNT to highlight the corresponding Partial COUNT, exchange and Final COUNT
+in the mixed plan. Each view has independent playback, operator focus and zoom.
+**Expand** chooses that layout for Single plan; **Single plan** returns to the
+primary layout. Neither restarts playback.
+
+**Play both** starts unfinished plans together, each at its own speed and
+position. **Pause both** stops any running plan. Neither finishing one nor
+pausing it individually stops the other. When both finish, **Replay both**
+starts over. **Reset both** rewinds and pauses both.
+
+Use **Jump to milestone** for a comparison at the same logical milestone, not the
+same step or time. At **First hourly counts**, the mixed plan has read all 81,920 rides
+and completed all 486 hourly counts; the sorted plan has read 12,288 rides
+and closed 22 groups. At **First station results**, the sorted plan returns stations
+3, 9 and 16 after reading 49,152 rides (60%); the mixed plan returns all
+22 stations after reading 100%. These are modeled prefixes, not recorded
+measurements. Turn on **Follow a station** to change the shared station and hour.
+The shared station shortcut appears only for stations with a result. The
+shortcuts inside each tracker move just that plan.
+
+For an **equal-input comparison**, leave memory pressure off and choose
+[**Input rows read → 75%**](INPUT_PROGRESS.md). This stops mixed at step 27
+and sorted at step 45. Both have read 61,440 rides, though not necessarily
+the same station-hour keys. Sorted has returned 289 complete hourly counts and
+three station results. Mixed has 486 open groups per scan partition (1,944
+Partial COUNT states) and no completed counts. Sorted retains just four
+open COUNT groups, one per partition. With pressure on at the same checkpoint,
+mixed has zero open Partial groups but 486 Final groups. These are counts
+of retained groups, not measured memory or a count of all buffered rows.
+
+At **100%**, sorted has returned 461 hourly counts and 12 station results;
+mixed still has no completed counts. **All results** drains the pipelines:
+both return 486 hourly counts and the same 22 station results.
+The sliders count inspection points, not work:
+at 1× the mixed animation has 59 steps over about 42 seconds and sorted
+has 132 over about 35 seconds.
+
 ## Host integration contract
 
 Check `schemaVersion` before reading lesson metadata and `embeddingApiVersion`
@@ -131,6 +176,27 @@ plan digests at target 4 are unchanged. The embedding API and schema stay at v1.
   action without a callback. The host verifies compatibility against its trusted
   catalog and release, owns routing and opens a separate non-running draft.
   It must not silently substitute layouts or overwrite the user's existing work.
+
+### Local review build
+
+From a clean commit with Node 24.21.0 and `npm ci`, run
+`npm run build:full-plans`. No WASM build is needed. In the printed
+`.local/full-plans/<revision>/review-*/bundle/` directory, run
+`shasum -a 256 -c SHA256SUMS`. The checksums cover the following review files:
+
+- `full-plans.manifest.json` and its relative `evidence/hourly-peak/` files.
+- `full-plans.js`, a single ES module exporting `FullPlanLesson`, and
+  `full-plans.d.ts` with the component and contract types. The host supplies
+  compatible `react`, `react-dom` and `react/jsx-runtime` (tested with React
+  18.3.1). Styles are included in the module and scoped to a shadow root.
+- `REVISION`, `LICENSE` and `NOTICE`. The Basic Operators and Query Engine
+  WASM runtimes are not part of this bundle.
+
+The [test host](../tests/browser/fixtures/full-plans.tsx) demonstrates lazy
+loading and controlled props. Run `npm run test:e2e -- fullPlans` to exercise
+the shared lesson and host lifecycle. The fixture only displays the callback
+payload; cross-application navigation and compatibility checks belong to
+Plan Visualizer. Do not import the standalone app or use the fixture as a router.
 
 ## Evidence: Bike share v1, Peak hour counts · two aggregates
 

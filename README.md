@@ -36,8 +36,10 @@ ranges and double-click the `AggregateExec` above `DataSourceExec`. Watch
 the first 1,024 rides enter P0. Choose **Follow a station → 00:00 ready** to
 see how 342 more rides and a new hour close Station 1’s count at 1,366. Try the
 same shortcut with **2 mixed-station partitions** to see four partial counts
-combine into 1,366. Switch back to restore your previous step.
-The steps are illustrative, not timings.
+combine into 1,366. Switch back to restore your previous step. Choose
+**Compare plans by layout → Jump to milestone → First station results**
+to see how much input each plan has read
+when it returns its first station. The steps are illustrative, not timings.
 The lesson uses the 81,920-ride Bike share sample from
 [Query Engine 0.1.0-alpha.4](https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.4).
 See [Full Plans](docs/FULL_PLANS.md) for the evidence and teaching assumptions.
@@ -51,6 +53,9 @@ with Docker.
 
 The standalone app starts in `src/ui/app/`. The [embedded entry point](src/embed/localLessons.tsx)
 exports `LESSONS` and `OperatorLesson` for React hosts.
+Full Plans has a [separate React entry](src/embed/fullPlans.tsx) exporting
+`FullPlanLesson`. See the [local review build](docs/FULL_PLANS.md#local-review-build)
+for the standalone manifest, native evidence and checksummed assets.
 
 Original contributors: Nga Tran and Ben Bellick. This is an independent
 educational project, not an Apache Software Foundation project.
