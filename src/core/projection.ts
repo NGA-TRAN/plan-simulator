@@ -28,6 +28,7 @@ export type ArithmeticProjectionInput = { id: string; a: number; b: number };
 export type ProjectionRow = ProjectionInput | ArithmeticProjectionInput;
 export type ProjectedRow = {
   id: string;
+  lineage?: readonly string[];
   cells: Record<string, number | string | null>;
 };
 export type ProjectedBatch = {
@@ -36,17 +37,22 @@ export type ProjectedBatch = {
   rows: ProjectedRow[];
 };
 export type ProjectionColumn = "a" | "b" | "key" | "timestamp" | "value";
-export type ProjectionExpression = Readonly<
-  | { kind: "column"; input: ProjectionColumn; output: string }
-  | { kind: "add" | "multiply"; inputs: readonly ["a", "b"]; output: string }
-  | {
-      kind: "date-bin";
-      input: "timestamp";
-      output: string;
-      width: number;
-      origin: number;
-    }
->;
+export type ProjectionExpression<Column extends string = ProjectionColumn> =
+  Readonly<
+    | { kind: "column"; input: Column; output: string }
+    | {
+        kind: "add" | "multiply";
+        inputs: readonly [Column, Column];
+        output: string;
+      }
+    | {
+        kind: "date-bin";
+        input: Column;
+        output: string;
+        width: number;
+        origin: number;
+      }
+  >;
 export function projectionExpressions(
   config: ProjectionConfig,
 ): readonly ProjectionExpression[] {
@@ -85,47 +91,38 @@ export function projectionExpressions(
       return [];
   }
 }
-function projectRow(
-  row: ProjectionRow,
-  expressions: readonly ProjectionExpression[],
-): ProjectedRow {
-  const cells: ProjectedRow["cells"] = {};
-  for (const expression of expressions) {
-    if (expression.kind === "column") {
-      if (expression.input === "a" || expression.input === "b") {
-        if (!("a" in row))
-          throw new Error(
-            `Projection ${expression.output}: arithmetic input column is missing`,
-          );
-        cells[expression.output] = row[expression.input];
-      } else {
-        if (!("key" in row))
-          throw new Error(
-            `Projection ${expression.output}: source input column is missing`,
-          );
-        cells[expression.output] = row[expression.input];
+function safeInteger(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value))
+    throw new Error("Projection requires safe integer operands and results");
+  return value;
+}
+
+/** All expressions read the same input, never an earlier output alias. */
+export function projectCells(
+  input: ProjectedRow["cells"],
+  expressions: readonly ProjectionExpression<string>[],
+): ProjectedRow["cells"] {
+  return Object.fromEntries(
+    expressions.map((expr) => {
+      if (expr.kind === "column") return [expr.output, input[expr.input]];
+      if (expr.kind === "date-bin") {
+        const value = input[expr.input];
+        return [
+          expr.output,
+          dateBin(
+            value === null ? null : safeInteger(value),
+            expr.width,
+            expr.origin,
+          ),
+        ];
       }
-    } else if (expression.kind === "date-bin") {
-      if (!("timestamp" in row))
-        throw new Error(
-          `Projection ${expression.output}: timestamp is missing`,
-        );
-      cells[expression.output] = dateBin(
-        row[expression.input],
-        expression.width,
-        expression.origin,
-      );
-    } else {
-      if (!("a" in row))
-        throw new Error(
-          `Projection ${expression.output}: arithmetic inputs are missing`,
-        );
-      const [left, right] = expression.inputs.map((input) => row[input]);
-      cells[expression.output] =
-        expression.kind === "add" ? left + right : left * right;
-    }
-  }
-  return { id: row.id, cells };
+      const [left, right] = expr.inputs.map((name) => safeInteger(input[name]));
+      return [
+        expr.output,
+        safeInteger(expr.kind === "add" ? left + right : left * right),
+      ];
+    }),
+  );
 }
 export type ProjectionState = LessonState & {
   outputs: ProjectedBatch[][];
@@ -251,9 +248,10 @@ export class ProjectionMachine extends LessonMachine<ProjectionState> {
             source.map((r) => r.id),
           );
           // ProjectionStream maps one ready input batch within the same poll.
-          const projected = source.map((row) =>
-            projectRow(row, this.expressions),
-          );
+          const projected = source.map((row) => ({
+            id: row.id,
+            cells: projectCells(row, this.expressions),
+          }));
           this.state.outputs[p].push({
             id: `P${p}-B${i / config.rowsPerBatch + 1}`,
             columns: this.expressions.map((expression) => expression.output),

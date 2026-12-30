@@ -1,10 +1,48 @@
 # ProjectionExec lesson
 
-Status: standalone implementation for individual review, updated November 18, 2026.
+Status: standalone lesson and shared-playhead model, updated December 30, 2026.
 ID: `projection-exec`. R/S/E/U implemented for the profiles below; C pending.
 The user authorized the remaining rollup lessons before composition.
 
-## Evidence and native choices
+## Supplied physical plans (DataFusion 56)
+
+[`prepareProjection(plan, stream?)`](../../src/core/projectionPlan.ts) takes a
+physical partition count, unique input names and ordered expressions. With
+only the plan, output names are known but batches, progress and completion
+are unknown. It does not parse SQL, run a planner or generate example rows.
+
+The host can supply batches by partition, row IDs, optional lineage and an end
+time per partition. Each batch retains its ID unless the host gives an output
+ID. `projectionFrame(prepared, time)` follows the host clock in either direction.
+An optional `start` previews the work until `at`, when input and output count
+together. This interval illustrates one poll; it is not measured compute time.
+An empty partition, a zero-row batch and a batch with zero columns are distinct.
+
+Expressions can select, reorder, repeat, rename and omit columns, add or
+multiply non-null safe integers, or bin timestamps in fixed seconds. Every
+expression reads the original input, never a sibling alias. For example,
+`COUNT(*)` can name an upstream column; aliasing it to `trips` does not count
+anything here. Missing columns are errors, not NULL values. The host must
+resolve ambiguous names and supply typed values for computation. Arbitrary
+SQL, type coercion, overflow, pending polls and errors are not modeled here.
+
+DataFusion **56.0.0**, revision `7e7ae72a820e2bf87da1205b96639fba334ed2f7`,
+Arrow 60.2.0: [execution uses the same partition](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/projection.rs#L447-L464),
+[one upstream poll maps one batch](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/projection.rs#L764-L779)
+and [the projector preserves row count even with no expressions](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/projection.rs#L1018-L1037).
+
+Native and WASM checks of the [synthetic fixture](../../tests/core/projectionPlan.test.ts)
+used `SELECT station_id, total AS trips FROM t`, `targetPartitions=4` and
+`batchSize=1024`. The scan already omitted `hour`. Projection renamed `total`
+and returned one batch per partition with 2, 1, 1 and 1 rows respectively,
+including one NULL. The regression compares cells and batch boundaries within
+each partition, without assuming global poll order or elapsed time.
+
+## Standalone lesson and earlier native evidence
+
+The interactive examples use DataFusion 56 WASM recordings with illustrative
+playback times. The independent fixture model and earlier native checks below
+are separate from the host-supplied schedule.
 
 Apache DataFusion **55.2.0**, commit `500744d5c25499055e3b2ca46b022bc425989203`,
 locked Arrow 59.2.0. [Source hashes](../research/operators-55.2-sources.json).
@@ -23,7 +61,7 @@ evaluates expressions sequentially against the original input batch and converts
 results to arrays of the batch's row count. The
 [Projector](https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-expr/src/projection.rs#L910-L971)
 assembles those arrays into a batch with a prepared output schema. These are
-per-batch operations inside one poll, not separate worker lanes or queue stages.
+per-batch operations inside one poll, not separate workers or queue stages.
 
 [BinaryExpr](https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-expr/src/expressions/binary.rs)
 supports the arithmetic example's small, non-null Int32 operands/results.
@@ -44,17 +82,18 @@ embedded in another operator or optimized away in native planning.
 
 | Control | Kind | Default / choices | Visible and semantic effect |
 | --- | --- | --- | --- |
-| Example tabs | Scenario / expression choices | Arithmetic; Date bin | Changes input/output schemas and fixture; resets playback while retaining applied settings |
+| Example tabs | Scenario / expression choices | Arithmetic; Date bin | Changes input/output schemas and fixture; resets playback while retaining settings |
 | Arithmetic expressions | Fixed expression profile | `a`, `a + b`, `a * b` | Retains a, computes two columns, omits b |
 | Date bin expressions | Fixed expression profile | `key`, `date_bin(timestamp)`, `value` | Retains key/value; replaces timestamp with bin start |
 | Bin width / origin | Expression arguments; Date bin only | 60 seconds / 0; widths 30/60/120, offsets 0/15 | Changes bin boundaries; NULL remains NULL |
-| Partitions / rows per batch | Scenario | 1 / 2; each 1–3 | Independent lanes and retained batch boundaries |
+| Partitions / rows per batch | Scenario | 1 / 2; each 1–3 | Independent partitions and retained batch boundaries |
 | Input batches per partition | Scenario | 4; 1–12 | Each partition gets this many full batches; partitions scale total work |
 | Inspect inside | Display explanation | Closed | Opens one batch's column dependencies, reuse/computation and assembly; pauses playback |
 | Projected rows | Display | Closed | Opens all returned rows at current playback position; pauses playback |
 | Default example | Scenario reset | Current tab's defaults | Retains selected tab; resets its settings and playback |
 | Playback / seek | Display | 1×, paused | No effect on values or semantic event ordering |
 
+Settings take effect immediately and pause playback at zero.
 Both examples default to four two-row batches per partition. Input schemas are
 illustrative; projection can accept many columns.
 
@@ -141,10 +180,10 @@ explanation, not a newly simulated execution phase.
 existing details dialog. It starts with zero returned rows before playback,
 shows only emitted rows, and stays closed until requested. Inspect data also
 includes the full supplied input. The tabs support arrow keys/Home/End and retain
-keyboard focus. Three-partition Date bin expands the card to fit all lanes on
-desktop; parallel lanes scroll locally on narrow screens. One shared
+keyboard focus. Three-partition Date bin expands the card to fit all partitions on
+desktop; partitions scroll locally on narrow screens. One shared
 ProjectionExec heading represents the operator, with P0/P1/etc. on the next
-line above their column flows. The shared heading stays visible while lanes
+line above their column flows. The shared heading stays visible while partitions
 scroll sideways.
 
 Focused tests first failed on the missing date-bin profile, then passed explicit

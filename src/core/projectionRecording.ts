@@ -118,7 +118,9 @@ const parseCell = (
   expr: ProjectionExpression,
   raw: string | null | undefined,
 ): number | string | null => {
-  if (raw === null || raw === undefined) return null;
+  if (raw === undefined)
+    throw new Error(`Missing recorded column ${expr.output}`);
+  if (raw === null) return null;
   if (expr.kind === "column" && expr.input === "key") return raw;
   return Number(raw);
 };
