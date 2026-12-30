@@ -49,6 +49,67 @@ test("default comparison completes with equal rows and different key placement",
   );
 });
 
+test("valid edits apply immediately while incomplete edits keep the last run", async ({
+  page,
+}) => {
+  await open(page);
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const rows = page.getByLabel("Rows per batch", { exact: true });
+  const card = page.getByTestId("repartition-hash");
+  await slider.fill("4");
+  await play.click();
+  await page
+    .getByRole("combobox", { name: "Input partitions", exact: true })
+    .selectOption("2");
+  await expect(slider).toHaveValue("0");
+  await expect(play).toBeVisible();
+  await expect(card.getByTestId("rows-emitted")).toHaveText("0/72");
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  await slider.fill("3");
+  await rows.fill("");
+  await expect(page.getByRole("alert")).toContainText("last valid settings");
+  await expect(slider).toHaveValue("3");
+  await rows.fill("6");
+  await expect(slider).toHaveValue("3");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await rows.fill("4");
+  await expect(slider).toHaveValue("0");
+  await expect(card.getByTestId("rows-emitted")).toHaveText("0/48");
+  await slider.fill("3");
+  await page.getByLabel("Key distribution").selectOption("mostly-a");
+  await expect(slider).toHaveValue("0");
+});
+
+test("a queued animation frame cannot restore the previous run after a settings change", async ({
+  page,
+}) => {
+  await open(page);
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  await slider.fill("4");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  // Change settings in the same frame, after playback queued a tick but
+  // before React commits it. The old tick must not advance the new run.
+  await page
+    .getByRole("combobox", { name: "Input partitions", exact: true })
+    .evaluate(
+      (select: HTMLSelectElement) =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            select.value = "2";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          });
+        }),
+    );
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
+  await expect(slider).toHaveValue("0");
+});
+
 test("mostly A changes placement and assembly counts without losing rows", async ({
   page,
 }) => {
@@ -57,7 +118,6 @@ test("mostly A changes placement and assembly counts without losing rows", async
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("2");
   await page.getByLabel("Key distribution").selectOption("mostly-a");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await finish(page);
   const hash = page.getByTestId("repartition-hash");
   await expect(hash.getByTestId("output-0-rows")).toHaveText("54 rows");
@@ -105,7 +165,6 @@ test("input choices keep three outputs and defaults restore one input", async ({
   await page.getByLabel("Batches per input", { exact: true }).fill("2");
   for (const count of [1, 2, 3]) {
     await inputs.selectOption(String(count));
-    await page.getByRole("button", { name: "Apply", exact: true }).click();
     for (const mode of ["round-robin", "hash"]) {
       const card = page.getByTestId(`repartition-${mode}`);
       await expect(card.locator("[data-input-partition]")).toHaveCount(count);
@@ -142,7 +201,6 @@ test("invalid settings keep the current scenario and defaults clear the error", 
 }) => {
   await open(page);
   await page.getByLabel("Batches per input", { exact: true }).fill("0");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Batches per input");
   await expect(
     page.getByTestId("repartition-hash").getByTestId("output-2-rows"),
@@ -194,7 +252,6 @@ test("normal motion moves inputs up, splits rows, and emits through the operator
   await page
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   const rr = page.getByTestId("repartition-round-robin");
   const slider = page.getByRole("slider", { name: "Simulation time" });

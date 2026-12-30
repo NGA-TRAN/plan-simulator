@@ -54,7 +54,7 @@ export const OperatorFrame = ({
     pause,
     seek,
     togglePlay,
-  } = usePlayback(end);
+  } = usePlayback(end, run);
   const state =
     run.events.filter((e) => e.at <= time).at(-1)?.state ?? run.initial;
   const [prevRun, setPrevRun] = useState(run);

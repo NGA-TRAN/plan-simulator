@@ -14,7 +14,12 @@ import { PollingInspector } from "./PollingInspector.tsx";
 import { RepartitionGuide } from "./RepartitionGuide.tsx";
 import { RepartitionScene } from "./RepartitionScene.tsx";
 import type { RepartitionView } from "./RepartitionScene.tsx";
-import { RepartitionSettings, toDraft } from "./RepartitionSettings.tsx";
+import {
+  RepartitionSettings,
+  toDraft,
+  toInput,
+  type RepartitionDraft,
+} from "./RepartitionSettings.tsx";
 import { RowLineage } from "./RowLineage.tsx";
 import { prepareRepartitionPresentation } from "./repartitionPresentation.ts";
 
@@ -55,10 +60,17 @@ export const RepartitionLesson = ({ picker }: { picker: ReactNode }) => {
   const run = useMemo(() => frameRun(comparison), [comparison]);
   const end = Math.ceil(presentation.duration * 10) / 10;
 
-  const apply = (input: RepartitionInput) => {
+  const changeSettings = (next: RepartitionDraft) => {
+    setDraft(next);
+    const input = toInput(next);
     try {
-      setComparison(createRepartitionComparison(input));
-      setDraft(toDraft(input));
+      // Correcting an unfinished edit back to the active value preserves time.
+      if (
+        (Object.keys(input) as (keyof RepartitionInput)[]).some(
+          (key) => input[key] !== comparison.input[key],
+        )
+      )
+        setComparison(createRepartitionComparison(input));
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Invalid settings");
@@ -73,13 +85,16 @@ export const RepartitionLesson = ({ picker }: { picker: ReactNode }) => {
       operator="RepartitionExec"
       run={run}
       playbackEnd={end}
-      onDefault={() => apply(DEFAULT_REPARTITION)}
+      onDefault={() => {
+        setDraft(toDraft(DEFAULT_REPARTITION));
+        setComparison(createRepartitionComparison(DEFAULT_REPARTITION));
+        setError("");
+      }}
       settings={
         <RepartitionSettings
           draft={draft}
           error={error}
-          onChange={setDraft}
-          onApply={apply}
+          onChange={changeSettings}
         />
       }
       guide={<RepartitionGuide comparison={comparison} />}

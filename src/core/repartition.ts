@@ -1,9 +1,14 @@
-/** Finite, in-memory teaching profile; DataFusion 55.2.0.
+/** Finite, in-memory teaching profile; DataFusion 55.2.0 and 56.0.0.
  * See docs/operators/REPARTITION_EXEC.md for source pins and assumptions.
- * Timing, tie order and hash buckets are illustrative, never native traces.
+ * Standalone timing, tie order and hash buckets are illustrative.
  */
 export type RepartitionMode = "round-robin" | "hash";
-export type Row = { id: string; key: string; batchId: string };
+export type Row = {
+  id: string;
+  key: string;
+  batchId: string;
+  lineage?: readonly string[];
+};
 export type InputBatch = {
   id: string;
   input: number;
@@ -75,11 +80,26 @@ export class BatchRouter {
   private mode: RepartitionMode;
   private outputs: number;
   private cursors: number[];
-  constructor(mode: RepartitionMode, inputs: number, outputs: number) {
+  private destinations?: ReadonlyMap<string, number>;
+  constructor(
+    mode: RepartitionMode,
+    inputs: number,
+    outputs: number,
+    destinations?: ReadonlyMap<string, number>,
+  ) {
     positive(inputs, "Inputs");
     positive(outputs, "Outputs");
     if (mode !== "hash" && mode !== "round-robin")
       throw new Error(`Unsupported repartition mode: ${mode}`);
+    if (destinations) {
+      if (mode !== "hash")
+        throw new Error("Round-robin does not use hash destinations");
+      for (const [key, output] of destinations) {
+        if (!Number.isInteger(output) || output < 0 || output >= outputs)
+          throw new Error(`Invalid hash destination for key ${key}`);
+      }
+      this.destinations = new Map(destinations);
+    }
     this.mode = mode;
     this.outputs = outputs;
     this.cursors = Array.from({ length: inputs }, (_, i) =>
@@ -101,10 +121,17 @@ export class BatchRouter {
     }
     const groups = Array.from({ length: this.outputs }, () => [] as Row[]);
     for (const row of batch.rows) {
-      // Teaching buckets for A–I, NOT DataFusion's type-specific hash IDs.
-      if (!/^[A-I]$/.test(row.key))
-        throw new Error(`Unsupported teaching key: ${row.key}`);
-      groups[(row.key.charCodeAt(0) - 65) % this.outputs].push(row);
+      if (this.destinations) {
+        const output = this.destinations.get(row.key);
+        if (output === undefined)
+          throw new Error(`Missing hash destination for key ${row.key}`);
+        groups[output].push(row);
+      } else {
+        // Teaching buckets for A–I, NOT DataFusion's type-specific hash IDs.
+        if (!/^[A-I]$/.test(row.key))
+          throw new Error(`Unsupported teaching key: ${row.key}`);
+        groups[(row.key.charCodeAt(0) - 65) % this.outputs].push(row);
+      }
     }
     return groups.flatMap((rows, output) =>
       rows.length ? [{ output, rows }] : [],
@@ -113,17 +140,17 @@ export class BatchRouter {
 }
 
 /** Scalar row behavior of LimitedBatchCoalescer + Arrow 59.2, no fetch. */
-export class BatchAssembler {
+export class BatchAssembler<T = Row> {
   readonly target: number;
-  private buffer: Row[] = [];
+  private buffer: T[] = [];
   constructor(target: number) {
     positive(target, "Output batch target");
     this.target = target;
   }
-  get buffered(): Row[] {
+  get buffered(): T[] {
     return this.buffer.slice();
   }
-  push(rows: Row[]): Row[][] {
+  push(rows: T[]): T[][] {
     if (!rows.length) return [];
     const threshold = Math.floor(this.target / 2);
     if (
@@ -133,12 +160,12 @@ export class BatchAssembler {
       return [...this.finish(), rows.slice()];
     }
     this.buffer.push(...rows);
-    const result: Row[][] = [];
+    const result: T[][] = [];
     while (this.buffer.length >= this.target)
       result.push(this.buffer.splice(0, this.target));
     return result;
   }
-  finish(): Row[][] {
+  finish(): T[][] {
     const rows = this.buffer;
     this.buffer = [];
     return rows.length ? [rows] : [];
@@ -289,10 +316,11 @@ export class RepartitionMachine {
     target: number,
     inputEnds?: number[],
     preserveOrder = false,
+    destinations?: ReadonlyMap<string, number>,
   ) {
     if (preserveOrder && mode !== "hash")
       throw new Error("Ordered teaching exchange supports hash only");
-    this.router = new BatchRouter(mode, inputs.length, outputs);
+    this.router = new BatchRouter(mode, inputs.length, outputs, destinations);
     this.assemblers = Array.from(
       { length: outputs },
       () => new BatchAssembler(target),
@@ -330,8 +358,10 @@ export class RepartitionMachine {
             seen.add(row.id);
           }
         }
-        const end = inputEnds?.[input] ?? previous + 0.1;
-        if (!Number.isFinite(end) || end < previous)
+        const end = inputEnds ? inputEnds[input] : previous + 0.1;
+        if (!Number.isFinite(end))
+          throw new Error(`Missing or invalid input end for input ${input}`);
+        if (end < previous)
           throw new Error(
             `Input end precedes scheduled batches for input ${input}`,
           );
