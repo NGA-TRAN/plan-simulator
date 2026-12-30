@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * when paused or unmounted. The caller owns event stepping and scenario resets.
  *
  * @param end Playback end in simulated units, including any final animation tail.
+ * @param run Stable run identity when settings can replace the current run.
  * @returns Playback state and controls.
  * - `time` is the current playhead position in simulated units.
  * - `playing` indicates whether the playhead is advancing.
@@ -19,8 +20,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * - `togglePlay()` switches between play and pause. At the end, it restarts
  *   playback from 0. Playback pauses automatically when it reaches `end`.
  */
-export function usePlayback(end: number) {
-  const [time, setTime] = useState(0);
+export function usePlayback(end: number, run?: object) {
+  // A tick already queued in React can commit after a settings change, even
+  // after cancelAnimationFrame. Only display positions from the current run.
+  const [position, setPosition] = useState({ run, time: 0 });
+  const time = position.run === run ? position.time : 0;
+  const setTime = useCallback(
+    (time: number) => setPosition({ run, time }),
+    [run],
+  );
   const timeRef = useRef(time);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -48,13 +56,16 @@ export function usePlayback(end: number) {
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [playing, speed, end]);
+  }, [playing, speed, end, setTime]);
 
   const pause = () => setPlaying(false);
-  const seek = useCallback((next: number) => {
-    setPlaying(false);
-    setTime(next);
-  }, []);
+  const seek = useCallback(
+    (next: number) => {
+      setPlaying(false);
+      setTime(next);
+    },
+    [setTime],
+  );
   const togglePlay = () => {
     if (finished) setTime(0);
     setPlaying(!playing);

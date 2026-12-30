@@ -83,6 +83,33 @@ test("valid edits apply immediately while incomplete edits keep the last run", a
   await expect(slider).toHaveValue("0");
 });
 
+test("a queued animation frame cannot restore the previous run after a settings change", async ({
+  page,
+}) => {
+  await open(page);
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  await slider.fill("4");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  // Change settings in the same frame, after playback queued a tick but
+  // before React commits it. The old tick must not advance the new run.
+  await page
+    .getByRole("combobox", { name: "Input partitions", exact: true })
+    .evaluate(
+      (select: HTMLSelectElement) =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            select.value = "2";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          });
+        }),
+    );
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
+  await expect(slider).toHaveValue("0");
+});
+
 test("mostly A changes placement and assembly counts without losing rows", async ({
   page,
 }) => {
