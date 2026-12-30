@@ -35,7 +35,7 @@ test("dark Scan partition shades and expanded inspector", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/?lesson=datasource-exec");
   await page
-    .getByRole("button", { name: "Partitioning & file order", exact: true })
+    .getByRole("button", { name: "File partitioning & order", exact: true })
     .click();
   await settle(page, "3.2");
   await expect(page).toHaveScreenshot("partitioned-scan-dark.png", {

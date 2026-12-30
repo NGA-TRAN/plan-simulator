@@ -3,12 +3,11 @@ import type { Page } from "@playwright/test";
 async function open(page: Page, hash = false) {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Partitioning & file order", exact: true })
+    .getByRole("button", { name: "File partitioning & order", exact: true })
     .click();
   if (hash) {
     await page.getByLabel("Partitioning", { exact: true }).selectOption("hash");
     await page.getByLabel("Partitions per scan").selectOption("4");
-    await page.getByRole("button", { name: "Apply", exact: true }).click();
   }
   await page.getByRole("slider", { name: "Simulation time" }).fill("3.2");
   await page.mouse.move(0, 0);
@@ -31,7 +30,6 @@ test("custom scan counts keep shades, filters and settings readable", async ({
   await page.getByLabel("Input batches per file", { exact: true }).fill("3");
   await page.getByLabel("Filter while reading").check();
   await page.getByLabel("Rows kept (%)").fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await page.getByRole("slider", { name: "Simulation time" }).fill("3.2");
   await expect(
@@ -55,7 +53,6 @@ test("partitioned filtering keeps both badges and partial output batches visible
   await open(page);
   await page.getByLabel("Filter while reading").check();
   await page.getByLabel("Rows kept (%)").fill("75");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await page.getByRole("slider", { name: "Simulation time" }).fill("2.1");
   await expect(
@@ -72,7 +69,6 @@ test("partitioned filtering keeps both badges and partial output batches visible
   await page.getByLabel("Partitioning", { exact: true }).selectOption("hash");
   await page.getByLabel("Partitions per scan").selectOption("4");
   await page.getByLabel("Rows kept (%)").fill("50");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await page.getByRole("slider", { name: "Simulation time" }).fill("2.1");
   await expect(
@@ -95,7 +91,6 @@ test("one-percent filtering emits a visible small batch", async ({ page }) => {
   await open(page);
   await page.getByLabel("Filter while reading").check();
   await page.getByLabel("Rows kept (%)").fill("1");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   await page.getByRole("slider", { name: "Simulation time" }).fill("2.2");
   await expect(

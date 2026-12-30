@@ -1,6 +1,12 @@
 import { shadedDataAppearance } from "../../../presentation/colors.ts";
 import type { PartitionedFile } from "../../../core/partitionedScan.ts";
 export { PARTITION_COLORS } from "../../../presentation/colors.ts";
+
+/** Each file is sorted internally, so a single file is sorted in both views. */
+export function fileOrder(runId: string, filesPerPartition: number) {
+  return runId === "sorted" || filesPerPartition === 1 ? "Sorted" : "Unsorted";
+}
+
 /** Compact consecutive duplicates without hiding row order or multiplicity. */
 export function partitionedKeySummary(keys: number[]) {
   const runs: { key: number; count: number }[] = [];

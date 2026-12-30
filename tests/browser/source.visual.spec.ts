@@ -11,7 +11,6 @@ async function settleScreenshot(page: Page) {
 async function enableFilter(page: Page, keepPercent: string) {
   await page.getByLabel("Filter while reading", { exact: true }).check();
   await page.getByLabel("Rows kept (%)", { exact: true }).fill(keepPercent);
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
 }
 
 test("inline Scan read and filter packing preserve actual output counts", async ({
@@ -49,7 +48,7 @@ test("inline Scan filter flow stays readable in four mobile partitions", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Partitioning & file order", exact: true })
+    .getByRole("button", { name: "File partitioning & order", exact: true })
     .click();
   await page.getByLabel("Partitions per scan").selectOption("4");
   await enableFilter(page, "75");
@@ -105,9 +104,8 @@ test("collapsed streams and eight batches keep their labels and spacing", async 
 }) => {
   await page.goto("/");
   await page.getByLabel("Third partition target").fill("6");
-  await page.getByLabel("Batches per file", { exact: true }).fill("8");
+  await page.getByLabel("Input batches per file", { exact: true }).fill("8");
   await page.getByLabel("Rows per batch", { exact: true }).fill("125");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("8");
   await expect(
     page.getByTestId("run-6").getByText("2 more streams", { exact: true }),

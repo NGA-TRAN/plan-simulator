@@ -39,6 +39,14 @@ boundaries. Document any operator-specific differences.
    different input and output counts; show the exchange. A join has distinct
    input roles and dependencies. A blocking sort must not emit while reading.
    Neither lane positions nor synchronized animation imply worker placement.
+7. **Connected operators, including Full Plans:** show a batch between
+   operators only from its return until the downstream consumer accepts it.
+   Drive both ends from the same playhead. Show retained rows and buffering
+   inside the consumer, not as copies on the connection. On normal completion
+   all drained connections must be empty. Keep output history at the final
+   result or in the inspector. Distinguish genuinely unrequested inputs after
+   an early stop from transfers still in progress. Check stepping, rewind and
+   reduced motion at both ends of a transfer.
 
 Use [OperatorFrame](../src/ui/common/OperatorFrame.tsx) for playback, help and
 inspection. [OperatorFlow](../src/ui/common/OperatorFlow.tsx) covers compact
@@ -121,7 +129,10 @@ there is no more specific partition/key palette.
 
 The [pinned DataFusion audit](research/DATA_REPRESENTATION.md) distinguishes source
 input variants, provider planning, RecordBatch streams and illustrative packing.
-The current Scan examples remain file scans. HashJoin uses one-row input
+Memory scans start with assigned batches, not file glyphs. Keep the solid left
+band on both inputs and returns. Use the supplied partition color when lineage
+is known and a neutral band when it is unknown, including plan-only slots.
+HashJoin uses one-row input
 teaching batches and per-event
 output batches within each partition; its row-level model does not specify native
 batch packing. This shared appearance does not add new operator semantics.

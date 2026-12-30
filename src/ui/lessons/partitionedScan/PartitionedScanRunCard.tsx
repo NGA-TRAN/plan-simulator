@@ -1,8 +1,10 @@
 import type { createPartitionedScan } from "../../../core/partitionedScan.ts";
 import type { RunSnapshot, SourceRun } from "../../../core/source.ts";
 import { ScanDiagram } from "../source/ScanDiagram.tsx";
+import { ScanStats } from "../source/ScanStats.tsx";
 import { PartitionedScanFiles } from "./PartitionedScanFiles.tsx";
 import {
+  fileOrder,
   PARTITION_COLORS,
   partitionedFileAppearance,
 } from "./partitionedScanPresentation.ts";
@@ -35,9 +37,7 @@ export const PartitionedScanRunCard = ({
   onInspectFile: (fileId: number) => void;
 }) => {
   const { comparison, config, files } = lesson;
-  const orderLabel = run.id === "sorted" ? "Sorted" : "Unordered";
-  const orderDescription =
-    run.id === "sorted" ? "low → high" : "mixed file order";
+  const order = fileOrder(run.id, config.filesPerPartition);
   const status = state.done
     ? "Complete"
     : `${state.completedFiles} / ${comparison.input.fileCount} files`;
@@ -47,10 +47,11 @@ export const PartitionedScanRunCard = ({
       <div className="run-title">
         <div>
           <h2>
-            {orderLabel} within {config.partitioning} partitions
+            {order} within {config.partitioning} partitions
           </h2>
           <span className="run-subtitle">
-            {config.partitions} partitions · {orderDescription}
+            {config.partitions} partitions ·{" "}
+            {order === "Sorted" ? "low → high" : "mixed file order"}
           </span>
         </div>
         <span className="run-status">{status}</span>
@@ -71,33 +72,29 @@ export const PartitionedScanRunCard = ({
         }
         laneColors={PARTITION_COLORS}
         partitioning={config.partitioning}
+        order={order}
       />
       <PartitionedScanFiles
+        order={order}
         run={run}
         state={state}
         files={files}
         filesPerPartition={config.filesPerPartition}
         onInspect={onInspectFile}
       />
-      <div className="run-stats">
-        <div>
-          <strong data-testid="partition-scan-files">
-            {state.completedFiles}
-            <small>/{comparison.input.fileCount}</small>
-          </strong>
-          <span>files read</span>
-        </div>
-        <div>
-          <strong data-testid="partition-scan-batches">
-            {state.outputBatches}
-          </strong>
-          <span>batches out</span>
-        </div>
-        <div>
-          <strong data-testid="partition-scan-rows">{state.outputRows}</strong>
-          <span>rows out</span>
-        </div>
-      </div>
+      <ScanStats
+        profile="partitioned"
+        counts={{ ...state, partitions: run.groups.length }}
+        extra={
+          <div>
+            <strong data-testid="partition-scan-files">
+              {state.completedFiles}
+              <small>/{comparison.input.fileCount}</small>
+            </strong>
+            <span>files read</span>
+          </div>
+        }
+      />
     </article>
   );
 };
