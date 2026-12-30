@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 async function open(page: Page, hash = false) {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Partitioning & file order", exact: true })
+    .getByRole("button", { name: "File partitioning & order", exact: true })
     .click();
   if (hash) {
     await page.getByLabel("Partitioning", { exact: true }).selectOption("hash");

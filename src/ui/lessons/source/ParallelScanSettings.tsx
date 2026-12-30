@@ -1,4 +1,5 @@
 import type { SourceInput } from "../../../core/source.ts";
+import { FileFilterSettings } from "./FileFilterSettings.tsx";
 
 /** The form's values. Number inputs stay text until Apply, so a field can be
  * cleared while typing.
@@ -66,7 +67,7 @@ export const ParallelScanSettings = ({
         />
       </label>
       <label className="partition-setting">
-        Compare partitions
+        Target partitions
         <span className="partition-input">
           <span>1, 2 and</span>
           <input
@@ -82,7 +83,7 @@ export const ParallelScanSettings = ({
         </span>
       </label>
       <label>
-        Batches per file
+        Input batches per file
         <input
           type="number"
           min="1"
@@ -107,32 +108,10 @@ export const ParallelScanSettings = ({
           }
         />
       </label>
-      <div className="filter-settings">
-        <label className="filter-toggle">
-          <input
-            type="checkbox"
-            checked={draft.filterEnabled}
-            onChange={(event) =>
-              onChange({ ...draft, filterEnabled: event.target.checked })
-            }
-          />
-          Filter while reading
-        </label>
-        {draft.filterEnabled && (
-          <label className="retention-setting">
-            Rows kept (%)
-            <input
-              type="number"
-              min="0"
-              max="100"
-              value={draft.keepPercent}
-              onChange={(event) =>
-                onChange({ ...draft, keepPercent: event.target.value })
-              }
-            />
-          </label>
-        )}
-      </div>
+      <FileFilterSettings
+        draft={draft}
+        onChange={(change) => onChange({ ...draft, ...change })}
+      />
       <button className="button secondary" type="submit">
         Apply
       </button>

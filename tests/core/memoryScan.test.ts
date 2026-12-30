@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lessonSnapshot } from "../../src/core/lessonTrace.ts";
-import { memoryScan, memoryScanExamples } from "../../src/core/memoryScan.ts";
+import {
+  memoryScan,
+  memoryScanExamples,
+  scanLesson,
+} from "../../src/core/memoryScan.ts";
 import {
   prepareMemoryScan,
   scanFrame,
@@ -143,6 +147,54 @@ test("reject conflicting or invalid plans rather than silently balancing lanes",
   );
 });
 
+test("plan-only scenarios preserve assignments without assuming input history or splits", () => {
+  assert.throws(
+    () => scanLesson({ example: "four", information: "plan", filter: true }),
+    /needs input data/,
+  );
+  for (const example of ["four", "three", "split"] as const) {
+    const run = scanLesson({ example, information: "plan", filter: false });
+    assert.deepEqual(
+      run.scan.batches.map((group) => group.length),
+      memoryScanExamples[example].partitionSizes,
+    );
+    assert.ok(
+      run.scan.batches.flat().every((b) => b.rows === undefined && !b.lineage),
+    );
+    assert.equal(run.state.rows, undefined);
+    assert.equal(run.state.readRows, undefined);
+    assert.equal(run.state.returned, 16);
+    assert.equal(lessonSnapshot(run, 1).returned, run.scan.batches.length);
+  }
+});
+
+test("the planning step returns nothing; FilterExec holds matches until a full batch or EOF", () => {
+  const split = scanLesson({
+    example: "split",
+    information: "data",
+    filter: true,
+  });
+  assert.equal(lessonSnapshot(split, 2).readRows, 4096);
+  assert.equal(lessonSnapshot(split, 2).rows, 2048);
+  assert.equal(lessonSnapshot(split, 3).readRows, 4096);
+  const run = scanLesson({
+    example: "three",
+    information: "data",
+    filter: true,
+  });
+  assert.equal(lessonSnapshot(run, 1).returned, 0);
+  assert.equal(lessonSnapshot(run, 2).rows, 3072);
+  assert.equal(lessonSnapshot(run, 2).filter?.rows, 0);
+  assert.equal(lessonSnapshot(run, 2).filter?.partitions[1].held, 512);
+  assert.equal(lessonSnapshot(run, 3).filter?.rows, 3072);
+  assert.equal(lessonSnapshot(run, 6).filter?.partitions[1].held, 512);
+  assert.equal(lessonSnapshot(run, 7).filter?.partitions[1].held, 0);
+  assert.equal(run.state.rows, 16384);
+  assert.equal(run.state.filter?.rows, 8192);
+  assert.equal(run.state.filter?.returned, 9);
+  assert.equal(lessonSnapshot(run, 0).filter?.rows, 0);
+});
+
 test("DF56 memory fixtures match the plan, batch lineage, split boundaries and every ride ID", () => {
   const partitions = Array.from({ length: 2 }, (_, p) =>
     Array.from({ length: 8 }, (_, b) =>
@@ -153,16 +205,70 @@ test("DF56 memory fixtures match the plan, batch lineage, split boundaries and e
   );
   for (const key of ["four", "three", "split"] as const) {
     const plan = memoryScanExamples[key];
-    const recording = runDataFusion("SELECT ride_id FROM rides", {
-      targetPartitions: plan.partitions,
+    const options = {
+      targetPartitions: plan.targetPartitions,
       batchSize: plan.batchSize,
       tables: {
         rides: {
-          columns: [{ name: "ride_id", type: "int32", nullable: false }],
+          columns: [
+            { name: "ride_id", type: "int32" as const, nullable: false },
+          ],
           partitions,
         },
       },
+    };
+    const recording = runDataFusion("SELECT ride_id FROM rides", options);
+    const filtered = runDataFusion(
+      "SELECT ride_id FROM rides WHERE ride_id % 2 = 0",
+      options,
+    );
+    assert.deepEqual(
+      filtered.nodes.map((n) => n.name),
+      ["DataSourceExec", "FilterExec"],
+    );
+    assert.equal(
+      filtered.plan.trim(),
+      `FilterExec: CAST(ride_id@0 AS Int64) % 2 = 0\n  ${recording.plan.trim()}`,
+    );
+    const model = scanLesson({
+      example: key,
+      information: "data",
+      filter: true,
     });
+    const filterPolls = completedPolls(filtered).filter(
+      (e) => e.result === "batch" && e.node === filtered.nodes[1].node,
+    );
+    for (const [p, part] of model.state.filter!.partitions.entries()) {
+      const out = filterPolls.filter((e) => e.partition === p);
+      assert.deepEqual(
+        part.batches.map((b) => b.rows),
+        out.map((e) => e.rows!.length),
+      );
+      const scanBatches = completedPolls(filtered).filter(
+        (e) =>
+          e.result === "batch" &&
+          e.node === filtered.nodes[0].node &&
+          e.partition === p,
+      );
+      const byId = new Map(
+        model.scheduleByLane[p].returns.map((batch, index) => [
+          batch.id,
+          scanBatches[index].rows!,
+        ]),
+      );
+      part.batches.forEach((batch, index) => {
+        const matches = batch.from
+          .flatMap((id) => byId.get(id)!)
+          .filter((row) => Number(row.ride_id) % 2 === 0);
+        assert.deepEqual(out[index].rows, matches);
+      });
+    }
+    assert.deepEqual(
+      filterPolls
+        .flatMap((e) => e.rows!.map((row) => Number(row.ride_id)))
+        .sort((a, b) => a - b),
+      Array.from({ length: 8192 }, (_, i) => i * 2),
+    );
     assert.equal(recording.engineVersion, "56.0.0");
     assert.equal(
       recording.plan.trim(),

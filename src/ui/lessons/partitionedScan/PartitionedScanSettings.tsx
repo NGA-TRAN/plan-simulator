@@ -4,6 +4,7 @@ import {
 } from "../../../core/partitionedScan.ts";
 import type { PartitionedScanConfig } from "../../../core/partitionedScan.ts";
 import { SelectSetting } from "../../common/OperatorFrame.tsx";
+import { FileFilterSettings } from "../source/FileFilterSettings.tsx";
 
 /** The form's values. Number inputs stay text until Apply, so a field can be
  * cleared while typing.
@@ -86,34 +87,10 @@ export const PartitionedScanSettings = ({
         />
       </label>
     ))}
-    <div className="filter-settings">
-      <label className="filter-toggle">
-        <input
-          type="checkbox"
-          checked={draft.filterEnabled}
-          onChange={(e) =>
-            onChange({ ...draft, filterEnabled: e.target.checked })
-          }
-        />
-        Filter while reading
-      </label>
-      {draft.filterEnabled && (
-        <label className="retention-setting">
-          Rows kept (%)
-          <input
-            type="number"
-            min="0"
-            max="100"
-            step="1"
-            required
-            value={draft.keepPercent}
-            onChange={(e) =>
-              onChange({ ...draft, keepPercent: e.target.value })
-            }
-          />
-        </label>
-      )}
-    </div>
+    <FileFilterSettings
+      draft={draft}
+      onChange={(change) => onChange({ ...draft, ...change })}
+    />
     <button className="button secondary">Apply</button>
   </form>
 );

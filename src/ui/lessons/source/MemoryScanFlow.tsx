@@ -10,10 +10,10 @@ import {
 import { COLORS, PARTITION_COLORS } from "../../../presentation/colors.ts";
 import { MOTION } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
+import type { RideFilter } from "../../../core/memoryScan.ts";
 
 const top = 132;
 const bottom = top + 148;
-const height = bottom + 176;
 const pitch = 184;
 
 const shortId = (id: string) =>
@@ -22,9 +22,11 @@ const shortId = (id: string) =>
 export const MemoryScanFlow = ({
   frame,
   inspect,
+  filter,
 }: {
   frame: MemoryScanFrame;
   inspect: (content: ReactNode) => void;
+  filter?: RideFilter;
 }) => {
   const clip = useId().replace(/:/g, "");
   const [media] = useState(() =>
@@ -38,11 +40,13 @@ export const MemoryScanFlow = ({
   }, [media]);
   const { lanes, ordering, time } = frame;
   const width = lanes.length * pitch + 16;
+  const offset = filter ? 160 : 0;
+  const height = bottom + 176 + offset;
   return (
     <>
       {ordering && (
         <p className="merge-decision">
-          Ordered in each lane:{" "}
+          Ordered in each partition:{" "}
           {ordering.ascending.map((key) => `${key} ASC`).join(", ")}
         </p>
       )}
@@ -50,10 +54,10 @@ export const MemoryScanFlow = ({
         <div className="operator-flow-scroll">
           <svg
             className="sort-flow"
-            viewBox={`0 0 ${width} ${height}`}
+            viewBox={`0 ${-offset} ${width} ${height}`}
             style={{ minWidth: width * 0.9, maxWidth: width }}
             role="group"
-            aria-label="Memory scan lanes"
+            aria-label="Memory scan partitions and output streams"
             textAnchor="middle"
             fontSize="13"
             fill={COLORS.ink}
@@ -66,6 +70,73 @@ export const MemoryScanFlow = ({
                 <rect x="-85" y="26" width="170" height={top - 26} />
               </clipPath>
             </defs>
+            {filter && (
+              <>
+                <rect
+                  x="8"
+                  y="-104"
+                  width={width - 16}
+                  height="98"
+                  rx="12"
+                  data-surface="operator"
+                  fill={COLORS.operatorSurface}
+                  stroke={COLORS.operatorBorder}
+                />
+                {filter.partitions.map(({ batches, held }, p) => {
+                  const last = batches.at(-1);
+                  return (
+                    <g
+                      key={p}
+                      transform={`translate(${8 + pitch * (p + 0.5)},0)`}
+                      data-filter-partition={p}
+                    >
+                      {last && (
+                        <DataBatch
+                          x={0}
+                          y={-156}
+                          width={150}
+                          height={44}
+                          className="flow-token"
+                          label={`Inspect P${p} filter output ${batches.length} · ${last.rows} rows`}
+                          onInspect={() =>
+                            inspect(
+                              <>
+                                <h2>FilterExec · Partition {p}</h2>
+                                <p>
+                                  {last.rows} even ride IDs from{" "}
+                                  {last.from.join(" and ")}. Returned at step{" "}
+                                  {last.at}.
+                                </p>
+                              </>,
+                            )
+                          }
+                        >
+                          <text x={75} y={17}>
+                            Latest · {last.rows.toLocaleString("en-US")} rows
+                          </text>
+                          <text x={75} y={34} fill={COLORS.muted}>
+                            From {last.from.join(" + ")}
+                          </text>
+                        </DataBatch>
+                      )}
+                      <rect
+                        x="-85"
+                        y="-69"
+                        width="170"
+                        height="54"
+                        rx="8"
+                        data-surface="activity"
+                        fill={COLORS.activitySurface}
+                      />
+                      <text y="-48" fontWeight="600">
+                        P{p} · {batches.length} returned
+                      </text>
+                      <text y="-27">{held} rows held</text>
+                    </g>
+                  );
+                })}
+              </>
+            )}
             <rect
               x="8"
               y={top}
@@ -113,8 +184,8 @@ export const MemoryScanFlow = ({
                           <h2>{label}</h2>
                           <p>
                             {!batch.lineage
-                              ? `Assigned to P${p} as ${batch.ids[0]}. Input history is unknown.`
-                              : `Supplied in S${batch.lineage.partition} as ${batch.lineage.batchId}. Assigned to P${p} before execution.`}
+                              ? `Assigned to scan partition ${p} as ${batch.ids[0]}. Input history is unknown.`
+                              : `Input partition ${batch.lineage.partition} · ${batch.lineage.batchId}. Assigned to scan partition ${p} before execution.`}
                           </p>
                           <p>
                             {stage === "input"
@@ -196,7 +267,7 @@ export const MemoryScanFlow = ({
                     {inputs.length - lane.read} waiting
                   </text>
                   <text y={height - 10} className="partition-label">
-                    P{p} · MEMORY
+                    Scan partition {p}
                   </text>
                 </g>
               );
@@ -204,10 +275,20 @@ export const MemoryScanFlow = ({
           </svg>
         </div>
         <svg className="sort-shared-heading" aria-hidden="true">
+          {filter && (
+            <text
+              className="operator-title"
+              x="50%"
+              y={`${(100 * 80) / height}%`}
+              textAnchor="middle"
+            >
+              FilterExec
+            </text>
+          )}
           <text
             className="operator-title"
             x="50%"
-            y={`${(100 * (top + 26)) / height}%`}
+            y={`${(100 * (offset + top + 26)) / height}%`}
             textAnchor="middle"
           >
             DataSourceExec

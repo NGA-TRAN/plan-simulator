@@ -167,7 +167,7 @@ test("the guide is available on demand and restores keyboard focus on close", as
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(help).toBeFocused();
-  await page.getByLabel("Batches per file", { exact: true }).fill("1");
+  await page.getByLabel("Input batches per file", { exact: true }).fill("1");
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await help.click();
   await expect(dialog.getByText("F1·B1", { exact: true })).toBeVisible();
@@ -248,7 +248,7 @@ test("each emitted batch is a separate horizontal piece and custom rows reach th
   const thicknesses: number[] = [];
   for (const batches of [1, 2, 8]) {
     await page
-      .getByLabel("Batches per file", { exact: true })
+      .getByLabel("Input batches per file", { exact: true })
       .fill(String(batches));
     await page.getByRole("button", { name: "Apply", exact: true }).click();
     const card = page.getByTestId("run-1");
@@ -479,7 +479,7 @@ test("partial batches are thinner, retain lineage, and respect stepping and cust
   expect(await partial.getAttribute("fill")).toBe(
     await full.getAttribute("fill"),
   );
-  await page.getByLabel("Batches per file", { exact: true }).fill("3");
+  await page.getByLabel("Input batches per file", { exact: true }).fill("3");
   await page.getByLabel("Rows per batch", { exact: true }).fill("100");
   await page.getByLabel("Rows kept (%)", { exact: true }).fill("25");
   await page.getByRole("button", { name: "Apply", exact: true }).click();

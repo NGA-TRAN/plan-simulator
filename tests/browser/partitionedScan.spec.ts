@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 async function open(page: Page) {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Partitioning & file order", exact: true })
+    .getByRole("button", { name: "File partitioning & order", exact: true })
     .click();
 }
 async function inspectFile(page: Page, partition: number, file: number) {
@@ -77,7 +77,7 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
     page
       .getByTestId("partition-scan-sorted")
       .getByTestId("partition-scan-rows"),
-  ).toHaveText("14400");
+  ).toHaveText("14,400");
   for (const [field, value] of [
     [files, ""],
     [files, "0"],
@@ -293,7 +293,7 @@ test("file queues and batches move with the same color; switching scan examples 
   expect(output.y + output.height).toBeGreaterThan(box.y);
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page
-    .getByRole("button", { name: "Parallel scans", exact: true })
+    .getByRole("button", { name: "Parallel file scans", exact: true })
     .click();
   await page.clock.runFor(300);
   await expect(page.getByTestId("time")).toContainText("0 u");
@@ -437,7 +437,7 @@ test("hash filtering supports zero retention on mobile and defaults clear the fi
     page
       .getByTestId("partition-scan-sorted")
       .getByTestId("partition-scan-rows"),
-  ).toHaveText("2400");
+  ).toHaveText("2,400");
   await page.getByRole("button", { name: "Default example" }).click();
   await expect(page.getByLabel("Partitioning", { exact: true })).toHaveValue(
     "range",
@@ -489,7 +489,7 @@ test("one and twenty percent keep visible output in both partition schemes and f
       for (const order of ["unordered", "sorted"]) {
         const card = page.getByTestId(`partition-scan-${order}`);
         await expect(card.getByTestId("partition-scan-rows")).toHaveText(
-          String(partitions * 6 * percent),
+          (partitions * 6 * percent).toLocaleString("en-US"),
         );
         await expect(card.getByTestId("partition-scan-files")).toHaveText(
           `${partitions * 6}/${partitions * 6}`,

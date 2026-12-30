@@ -20,6 +20,7 @@ function rides(groups: number[][]) {
 }
 
 const four = {
+  targetPartitions: 4,
   partitions: 4,
   partitionSizes: [4, 4, 4, 4],
 };
@@ -33,6 +34,7 @@ const batches = rides([
 export const memoryScanExamples = {
   four: { ...four, batches, batchSize: 1024 },
   three: {
+    targetPartitions: 3,
     partitions: 3,
     partitionSizes: [6, 5, 5],
     batches: rides([
@@ -43,15 +45,32 @@ export const memoryScanExamples = {
     batchSize: 1024,
   },
   split: { ...four, batches, batchSize: 512 },
-  planOnly: four,
-} satisfies Record<string, Scenario>;
+} satisfies Record<string, Scenario & { targetPartitions: number }>;
+
+export type ScanSettings = {
+  example: keyof typeof memoryScanExamples;
+  information: "data" | "plan";
+  filter: boolean;
+};
+
+export type RideFilter = {
+  partitions: {
+    held: number;
+    pending: string[];
+    batches: { at: number; rows: number; from: string[] }[];
+  }[];
+  returned: number;
+  rows: number;
+};
 
 type Lane = { read: number; returned: number; ended: boolean };
 type State = {
   status: "running" | "complete";
   lanes: Lane[];
+  readRows?: number;
   returned: number;
   rows?: number;
+  filter?: RideFilter;
 };
 
 // One modeled poll per active stream per step. An empty stream still has
@@ -60,16 +79,43 @@ class MemoryScan extends LessonMachine<State> {
   readonly scan: PreparedMemoryScan;
   readonly scheduleByLane: ScanLaneSchedule[];
 
-  constructor(plan: Scenario) {
+  constructor(
+    plan: Scenario,
+    {
+      preview = false,
+      filter = false,
+    }: { preview?: boolean; filter?: boolean } = {},
+  ) {
     const scan = prepareMemoryScan(plan);
     super({
       status: "running",
       lanes: scan.batches.map(() => ({ read: 0, returned: 0, ended: false })),
+      readRows: 0,
       returned: 0,
       rows: 0,
+      filter: filter
+        ? {
+            returned: 0,
+            rows: 0,
+            partitions: scan.batches.map(() => ({
+              held: 0,
+              pending: [],
+              batches: [],
+            })),
+          }
+        : undefined,
     });
     this.scan = scan;
+    const start = preview ? 2 : 1;
     this.scheduleByLane = scan.batches.map((lane, p) => {
+      if (preview)
+        this.schedule(1, () =>
+          this.record(
+            "Scan partition ready",
+            p,
+            lane.map((b) => b.id),
+          ),
+        );
       const readAt: number[] = [];
       const outputs: {
         at: number;
@@ -78,13 +124,13 @@ class MemoryScan extends LessonMachine<State> {
         rows?: number;
       }[] = [];
       lane.forEach((batch, input) => {
-        readAt.push(outputs.length + 1);
+        readAt.push(outputs.length + start);
         // Only the checked 1024 → 512 split is supported here.
         if (plan.batchSize === 512 && batch.rows === 1024) {
           for (const part of [1, 2])
             outputs.push({
               input,
-              at: outputs.length + 1,
+              at: outputs.length + start,
               id: `${batch.id}.${part}`,
               rows: 512,
             });
@@ -97,7 +143,7 @@ class MemoryScan extends LessonMachine<State> {
             throw new Error("Unsupported batch split");
           outputs.push({
             input,
-            at: outputs.length + 1,
+            at: outputs.length + start,
             id: batch.id,
             rows: batch.rows,
           });
@@ -106,25 +152,69 @@ class MemoryScan extends LessonMachine<State> {
       outputs.forEach((batch) =>
         this.schedule(batch.at, () => {
           const state = this.state.lanes[p];
-          if (readAt[batch.input] === batch.at) state.read++;
+          if (readAt[batch.input] === batch.at) {
+            state.read++;
+            const rows = lane[batch.input].rows;
+            if (rows !== undefined && this.state.readRows !== undefined)
+              this.state.readRows += rows;
+            else this.state.readRows = undefined;
+          }
           state.returned++;
           this.state.returned++;
           if (this.state.rows !== undefined && batch.rows !== undefined)
             this.state.rows += batch.rows;
           else this.state.rows = undefined;
-          this.record("Poll → batch", p, [batch.id]);
+          this.record("Scan → batch", p, [batch.id]);
+          if (filter) this.filterRides(p, batch.id, plan.batchSize!);
         }),
       );
-      this.schedule(outputs.length + 1, () => {
+      const endAt = outputs.length + start;
+      this.schedule(endAt, () => {
         this.state.lanes[p].ended = true;
+        if (this.state.filter?.partitions[p].held) this.flush(p);
         if (this.state.lanes.every((l) => l.ended))
           this.state.status = "complete";
-        this.record("Poll → end", p);
+        this.record("End of stream", p);
       });
-      return { readAt, returns: outputs, endAt: outputs.length + 1 };
+      return { readAt, returns: outputs, endAt };
     });
+  }
+
+  // Only for the consecutive zero-based ride IDs in the checked fixtures.
+  // Both scan sizes start on even IDs and have exactly half even rows.
+  private filterRides(p: number, id: string, size: number) {
+    const part = this.state.filter!.partitions[p];
+    part.held += size / 2;
+    part.pending.push(id);
+    if (part.held === size) this.flush(p);
+    else this.record("FilterExec → hold matches", p, [id]);
+  }
+
+  private flush(p: number) {
+    const filter = this.state.filter!;
+    const part = filter.partitions[p];
+    const from = part.pending;
+    part.batches.push({ at: this.time, rows: part.held, from });
+    filter.rows += part.held;
+    filter.returned++;
+    part.held = 0;
+    part.pending = [];
+    this.record("FilterExec → batch", p, from);
   }
 }
 
 export const memoryScan = (plan: Scenario) => runLesson(new MemoryScan(plan));
 export type MemoryScanRun = ReturnType<typeof memoryScan>;
+
+/** Teaching presets only. Full Plans supplies its own schedule to scanFrame. */
+export function scanLesson({ example, information, filter }: ScanSettings) {
+  const plan = memoryScanExamples[example];
+  if (information === "plan") {
+    if (filter) throw new Error("The ride filter needs input data");
+    return memoryScan({
+      partitions: plan.partitions,
+      partitionSizes: plan.partitionSizes,
+    });
+  }
+  return runLesson(new MemoryScan(plan, { preview: true, filter }));
+}

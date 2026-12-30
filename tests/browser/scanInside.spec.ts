@@ -94,7 +94,7 @@ test("Scan internal stages fit collapsed streams and four ordered partitions on 
     ).toBeLessThanOrEqual(64);
   }
   await page
-    .getByRole("button", { name: "Partitioning & file order", exact: true })
+    .getByRole("button", { name: "File partitioning & order", exact: true })
     .click();
   await page.getByLabel("Partitions per scan").selectOption("4");
   await page.getByLabel("Filter while reading", { exact: true }).check();

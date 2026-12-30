@@ -1,6 +1,6 @@
 # DataSourceExec: file scans and in-memory batches
 
-The Scan lesson has two illustrative file examples and an **In-memory scan**.
+The Scan lesson has two illustrative file examples and **In-memory scans**.
 The file examples use the DataFusion 55.2 source audit below; native file
 conformance is still pending. Memory assignments and output boundaries were
 checked separately with DataFusion 56. Neither profile predicts performance.
@@ -9,34 +9,54 @@ checked separately with DataFusion 56. Neither profile predicts performance.
 
 The [model](../../src/core/memoryScan.ts) consumes a structured physical scan
 plan. It does not run an optimizer or parse plan text. For this memory source,
-`partitions` fixes the number of lanes and `partition_sizes` counts batches
-assigned to each. The lesson supports 1–4 lanes and 0–64 batches per lane.
-Mismatched counts or duplicate IDs within a lane are errors. A slot in an
-unannotated plan is not an original batch ID.
+`partitions` fixes the scan partition count and `partition_sizes` counts
+assigned batches, not rows. The lesson supports 1–4 scan partitions and 0–64
+batches per partition. Mismatched counts or duplicate IDs within a partition
+are errors. A slot in an unannotated plan is not an original batch ID.
 
-Select a scenario to reset playback. At time zero no batch has been read.
-The two original groups are known **only** for the synthetic fixture:
-S0 contains B1–B8, S1 contains B9–B16. Each batch holds 1,024 consecutive
-non-null Int32 ride IDs, starting at zero. The colors and labels follow the
-supplied batches. These are memory buffers, not files or a second operator.
+**Input partitions** describe the original dataset, not an upstream operator.
+The **target partition count** is a request, not a guaranteed result. Each
+**scan partition** in the physical plan produces one **output stream** when
+executed. The number of streams does not establish the number of workers.
 
-- **Four lanes:** target 4, batch size 1,024. The plan assigns `[4, 4, 4, 4]`;
+With **Physical plan and input data**, input partition 0 contains B1–B8 and
+input partition 1 contains B9–B16. Each batch holds 1,024 consecutive non-null
+Int32 ride IDs, starting at zero, with no declared ordering. At time zero,
+compare both groupings by batch ID and color. **Next event** shows the planned
+scan partitions ready for polling. No batch has moved. Changing the example
+selects a different checked configuration and resets playback.
+
+- **More scan partitions:** target 4, batch size 1,024. The plan assigns `[4, 4, 4, 4]`;
   observed IDs place B1–B4 in P0, B5–B8 in P1, B9–B12 in P2 and B13–B16 in P3.
-- **Same plan, no input history:** start at the planned slots. Original groups,
-  batch size and row counts are unknown. Model one return per slot; do not
-  recover the original layout from the plan or assume a target.
-- **Three lanes:** target 3, batch size 1,024. The plan assigns `[6, 5, 5]`.
+- **Uneven scan partitions:** target 3, batch size 1,024. The plan assigns `[6, 5, 5]`.
   P1 spans both original groups. The model must not rebalance the plan.
-- **Split batches:** target 4, batch size 512. The four-lane assignment is
+- **Splitting RecordBatches:** target 4, batch size 512. The four-partition assignment is
   unchanged. Each read now returns two 512-row pieces over two polls; 16
   assigned batches yield 32 returns, still totaling 16,384 rows.
 
-The schedule is illustrative: poll every open lane once per step, then
-observe EOF on its next poll after the final return. Empty lanes end on
+Switch **Input information** to **Physical plan only** to start at the
+planned slots. Original groups, batch size, target and row counts are unknown.
+Both four-partition configurations have the same scan plan. Model one return
+per slot, not a recorded output count. Zero rows have moved before polling;
+after a read of unknown size, the row totals are unknown.
+
+**Filter after scan** selects a plan with a separate `FilterExec` above
+`DataSourceExec`. This option requires the ride fixture. It is not reader
+pushdown or a generic SQL interpreter. For `ride_id % 2 = 0`, exactly half
+of each checked scan batch matches. The scan returns all 16,384 rides.
+Within each partition, the filter combines matches into session-sized batches
+and returns any remainder at end of stream. The filter returns 8,192 rides:
+8 batches for the default example, 9 for the uneven example (P1 and P2 end
+with 512 rows each), and 16 for the split example. The inspector lists each
+return and the scan batches that contributed to it.
+
+The schedule is illustrative: poll every open scan stream once per step, then
+observe EOF on its next poll after the final return. Empty streams end on
 their first poll. Event order, spacing and simultaneous progress are not
-recorded execution or evidence of worker placement. No filters, fetch,
+recorded execution or evidence of worker placement. One native filter poll
+may drive several scan polls. Other predicates, fetch,
 ordered-source redistribution, arbitrary split sizes, backpressure, errors
-or cancellation are simulated in this profile.
+and cancellation are not simulated in this profile.
 
 ### Reuse with a shared playhead
 
@@ -46,13 +66,13 @@ without mounting `MemoryScanLesson` or running the standalone scheduler:
 1. Call `prepareMemoryScan({ partitions, partitionSizes, batches, ordering })`
    once per plan. Each entry of `batches[p]` is `{ id, rows?, lineage? }` in
    planned read order. `rows: 0` is distinct from missing. Optional lineage
-   is `{ partition, batchId }` at the supplied source, not the planned lane.
+   is `{ partition, batchId }` at the input, not the planned scan partition.
    Omit `batches` for plan-only slots. Declared ordering is per partition
    (`{ scope: "partition", ascending: ["station_id", "start_hour"] }`).
    It describes the input; the presenter never sorts it or asserts global order.
-2. Supply one `ScanLaneSchedule` per lane. `readAt[i]` is the shared time
-   the lane consumes assigned batch `i`. Each return has its own `at`, `id`,
-   zero-based `input` index in that lane and optional `rows`. Several returns
+2. Supply one `ScanLaneSchedule` per scan partition. `readAt[i]` is the shared time
+   the stream consumes assigned batch `i`. Each return has its own `at`, `id`,
+   zero-based `input` index in that partition and optional `rows`. Several returns
    may reference the same input. Missing `endAt` means EOF is not established.
 3. For each host playhead value, pass `scanFrame(scan, schedules, time)` as
    `frame` to [MemoryScanFlow](../../src/ui/lessons/source/MemoryScanFlow.tsx)
@@ -76,14 +96,19 @@ delegates that request and wraps opened streams for batch splitting.
 prints batch counts. Its [unordered path](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/memory.rs#L641-L685)
 groups whole batches by row count and can decline the request. The supplied
 target alone is not a plan. These fixtures have no `RepartitionExec`.
+See [FilterExecStream](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/filter.rs)
+and [batch coalescing](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/coalesce/mod.rs)
+for the separate filter stage.
 
 Run `node --test tests/core/memoryScan.test.ts` after building WASM.
 The [test](../../tests/core/memoryScan.test.ts) runs `SELECT ride_id FROM rides`
-on a MemTable with the settings above and no optimizer overrides. Compare the
-plan, per-lane batch membership and lengths, and all IDs as a multiset.
+with and without `WHERE ride_id % 2 = 0` on a MemTable with the settings above
+and no optimizer overrides. Compare the plan, per-partition batch membership
+and lengths, and all IDs as a multiset.
 The same three cases were checked with the [native example](../../datafusion-wasm/examples/native.rs)
-using a single Int32 column `i` and `SELECT i FROM rides`. These reference
-runs validate the fixtures; the UI never substitutes them for the supplied plan.
+using a single Int32 column `i` and `SELECT i FROM rides` with and without
+`WHERE i % 2 = 0`. These reference runs validate the fixtures; the UI never
+substitutes them for the supplied plan.
 
 ## File examples: source inputs and stream payloads
 
@@ -101,8 +126,8 @@ records the pinned evidence, downstream operator interfaces and drawing rules.
 
 ## Two selectable file examples
 
-**Parallel scans** retains the original 1/2/4 comparison and filtering controls.
-**Partitioning & file order** adds two synchronized DataSourceExec views, each with
+**Parallel file scans** retains the original 1/2/4 comparison and filtering controls.
+**File partitioning & order** adds two synchronized DataSourceExec views, each with
 the same 2 or 4 partitions: unordered file order versus sorted file order.
 Changing examples stops playback and starts the selected example at its default.
 This remains one Scan lesson in the catalog; it is not a new physical operator.
@@ -246,7 +271,7 @@ can lead to different native partition counts.
   than growing with batches per file, leaving more room for the file queues.
 - During normal playback, a piece starts inside DataSourceExec and is revealed
   continuously through its top edge, including its label. It exits through the
-  top of the output lane. Reduced motion shows the newest two pieces in stationary
+  top of the output stream. Reduced motion shows the newest two pieces in stationary
   slots so labels remain readable; total emitted counts still include every batch.
 - Output pieces remain in visual transit for at most two synthetic units. This
   is a display window over the emitted history, not extra processing or buffering
@@ -322,7 +347,7 @@ five resulting groups.
 
 The source is a leaf operator. Files are its storage input; the partitioned Arrow
 streams are its **output**. Therefore the UI says “output streams” and “file
-groups,” even when illustrating the user's incoming file lanes.
+groups,” even when illustrating the original file layout.
 
 ### Execution: create a stream, then poll it
 
@@ -418,13 +443,13 @@ three independent runs, regardless of which group it belongs to.
 
 ## Inside the operator — November 18, 2026
 
-Both Scan examples share a compact flow inside each DataSourceExec box, with one
-vertical lane per displayed partition. **Source reader → RecordBatch** explains
+Both file examples share a compact flow inside each DataSourceExec box, with one
+column per displayed partition. **Source reader → RecordBatch** explains
 the most recently consumed read. With filtering enabled, **Keep / pack** shows
 the exact kept and removed rows for that input chunk, alongside current retained
 rows held toward the next batch. File/chunk IDs preserve lineage even when the
 next file has already opened at the same timestamp. The single operator heading
-and existing filter/partitioning badges remain shared across lanes.
+and existing filter/partitioning badges remain shared across partitions.
 
 The read, filter and returned batch facts come from the consumed trace prefix.
 Same-time event stepping therefore cannot reveal an unconsumed read, predicate

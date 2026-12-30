@@ -399,9 +399,6 @@ input[type="range"] {
   font-size: 10px;
   color: var(--muted);
 }
-.run-stats .speedup {
-  text-align: right;
-}
 .speedup strong {
   color: var(--accent);
 }
@@ -1490,7 +1487,51 @@ summary {
   }
 }
 
-/* Two source examples share the existing file/batch presentation. */
+/* File and in-memory scans. */
+.memory-assignments {
+  padding: 4px 21px 12px;
+  font-size: 13px;
+}
+.memory-assignments p {
+  margin: 16px 0;
+  line-height: 1.5;
+}
+.memory-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.memory-groups > div {
+  flex: 1 1 166px;
+  background: var(--lane);
+  border-radius: 8px;
+  padding: 10px 6px;
+  text-align: center;
+  font-size: 12px;
+}
+.memory-groups > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+}
+.scan-stats {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.scan-stats strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.operator-card .scan-stats {
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+}
+.filter-settings small {
+  font-size: 11px;
+  color: var(--muted);
+}
 .lesson-intro-row {
   display: flex;
   align-items: center;

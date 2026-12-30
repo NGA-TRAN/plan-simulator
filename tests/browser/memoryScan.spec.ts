@@ -7,7 +7,7 @@ test("a host can render, inspect and rewind a scan without lesson playback", asy
   const clock = page.getByRole("slider", { name: "Host time" });
   const tail = page.getByRole("button", { name: /P1 output tail · 36 rows/ });
   await expect(
-    page.getByText("Ordered in each lane: station ASC, hour ASC"),
+    page.getByText("Ordered in each partition: station ASC, hour ASC"),
   ).toBeVisible();
   await expect(page.getByText("Empty input")).toBeVisible();
   await expect(page.getByRole("slider")).toHaveCount(1);
@@ -16,7 +16,7 @@ test("a host can render, inspect and rewind a scan without lesson playback", asy
   await expect(tail).toHaveCount(0);
   await clock.fill("5");
   await tail.press("Enter");
-  await expect(page.locator("aside")).toContainText("Supplied in S7 as T");
+  await expect(page.locator("aside")).toContainText("Input partition 7 · T");
   await clock.fill("6");
   await expect(page.getByText("End of stream")).toHaveCount(2);
   await clock.fill("0");
@@ -27,28 +27,49 @@ test("memory plan precedes modeled polls and stays intact without input history"
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "In-memory scan" }).click();
+  await page.getByRole("button", { name: "In-memory scans" }).click();
   const scan = page.getByTestId("memory-scan");
   const step = page.getByRole("button", { name: "Next event", exact: true });
   const settings = page.getByLabel("Scan example", { exact: true });
+  const info = page.getByLabel("Input information", { exact: true });
   await expect(scan).toContainText("Before execution");
   await expect(scan).toContainText("partition_sizes=[4, 4, 4, 4]");
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
+  const input = scan.getByRole("region", { name: "Input data" });
+  const plan = scan.getByRole("region", { name: "Physical plan" });
+  await expect(input.locator("strong")).toHaveCount(2);
+  await expect(plan.locator("strong")).toHaveCount(4);
+  for (const section of [input, plan]) {
+    await expect(section.getByRole("button")).toHaveCount(16);
+    await expect(
+      section.getByRole("button", {
+        name: /B9 · Input partition 1 → Scan partition 2/,
+      }),
+    ).toBeVisible();
+  }
+  await step.click();
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
   await scan
     .getByRole("button", { name: /Inspect P2 input B9 / })
     .press("Enter");
-  await expect(page.getByRole("dialog")).toContainText("Supplied in S1 as B9");
+  await expect(page.getByRole("dialog")).toContainText(
+    "Input partition 1 · B9",
+  );
   await page.keyboard.press("Escape");
   await step.click();
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(4);
   await expect(scan).toContainText("4,096");
-  await settings.selectOption("planOnly");
+  await info.selectOption("plan");
   await expect(scan).toContainText("partition_sizes=[4, 4, 4, 4]");
-  await expect(scan).not.toContainText("S0");
+  await expect(input).toHaveCount(0);
+  await expect(scan).not.toContainText("1,024");
+  await expect(page.getByLabel("Filter after scan")).toHaveCount(0);
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
   await step.click();
   await expect(scan.locator(".run-stats")).toContainText("Unknown");
+  await info.selectOption("data");
   await settings.selectOption("split");
+  await step.click();
   await step.click();
   await expect(scan).toContainText("Returned B1.1");
   await step.click();
@@ -57,22 +78,75 @@ test("memory plan precedes modeled polls and stays intact without input history"
   await slider.press("End");
   await expect(scan).toContainText("All streams ended");
   await expect(scan.locator(".run-stats strong")).toHaveText([
-    "16 / 16",
+    "4",
+    "16",
+    "16,384",
+    "16",
     "32",
     "16,384",
   ]);
   await slider.press("Home");
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
+  await info.selectOption("plan");
+  await expect(scan).not.toContainText("512");
+  await slider.press("End");
+  await expect(scan.getByTestId("batches")).toHaveText("16");
   await settings.selectOption("three");
   await expect(scan).toContainText("partition_sizes=[6, 5, 5]");
-  await slider.fill("6");
+  await info.selectOption("data");
+  await slider.fill("7");
   await expect(scan.getByText("End of stream")).toHaveCount(2);
 });
 
-test("memory lanes scroll together on narrow screens", async ({ page }) => {
+test("FilterExec buffers even rides separately and rewinds with the scan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  await page.getByLabel("Scan example", { exact: true }).selectOption("three");
+  await page.getByLabel("Filter after scan").check();
+  const scan = page.getByTestId("memory-scan");
+  const slider = page.getByRole("slider");
+  await expect(scan).toContainText(
+    "FilterExec: CAST(ride_id@0 AS Int64) % 2 = 0",
+  );
+  await slider.fill("2");
+  await expect(scan.getByText("512 rows held")).toHaveCount(3);
+  await expect(scan.getByTestId("scan-rows")).toHaveText("3,072");
+  await expect(scan.getByTestId("filter-totals")).toContainText(
+    "0 rows returned",
+  );
+  await slider.press("End");
+  await expect(scan.getByTestId("scan-rows")).toHaveText("16,384");
+  await expect(scan.getByTestId("filter-totals")).toContainText(
+    "9 batches returned · 8,192 rows returned",
+  );
+  await scan
+    .getByRole("button", { name: /P1 filter output 3 · 512 rows/ })
+    .press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("from B11");
+  await page.keyboard.press("Escape");
+  await slider.fill("2");
+  await expect(
+    scan.locator("[data-filter-partition] [role=button]"),
+  ).toHaveCount(0);
+  await page.getByLabel("Filter after scan").uncheck();
+  await expect(scan).not.toContainText("FilterExec");
+});
+
+test("memory partitions scroll together on narrow screens", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: "In-memory scan" }).click();
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByLabel("Filter after scan").check();
+  await page.getByRole("slider").fill("3");
   const viewport = page.locator(".operator-flow-scroll");
   expect(await viewport.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(
     true,

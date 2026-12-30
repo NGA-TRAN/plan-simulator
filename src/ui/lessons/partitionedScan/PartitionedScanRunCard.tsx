@@ -1,6 +1,7 @@
 import type { createPartitionedScan } from "../../../core/partitionedScan.ts";
 import type { RunSnapshot, SourceRun } from "../../../core/source.ts";
 import { ScanDiagram } from "../source/ScanDiagram.tsx";
+import { ScanStats } from "../source/ScanStats.tsx";
 import { PartitionedScanFiles } from "./PartitionedScanFiles.tsx";
 import {
   PARTITION_COLORS,
@@ -79,25 +80,19 @@ export const PartitionedScanRunCard = ({
         filesPerPartition={config.filesPerPartition}
         onInspect={onInspectFile}
       />
-      <div className="run-stats">
-        <div>
-          <strong data-testid="partition-scan-files">
-            {state.completedFiles}
-            <small>/{comparison.input.fileCount}</small>
-          </strong>
-          <span>files read</span>
-        </div>
-        <div>
-          <strong data-testid="partition-scan-batches">
-            {state.outputBatches}
-          </strong>
-          <span>batches out</span>
-        </div>
-        <div>
-          <strong data-testid="partition-scan-rows">{state.outputRows}</strong>
-          <span>rows out</span>
-        </div>
-      </div>
+      <ScanStats
+        profile="partitioned"
+        counts={{ ...state, partitions: run.groups.length }}
+        extra={
+          <div>
+            <strong data-testid="partition-scan-files">
+              {state.completedFiles}
+              <small>/{comparison.input.fileCount}</small>
+            </strong>
+            <span>files read</span>
+          </div>
+        }
+      />
     </article>
   );
 };

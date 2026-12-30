@@ -5,9 +5,9 @@ import { MemoryScanLesson } from "./MemoryScanLesson.tsx";
 import { ParallelScanLesson } from "./ParallelScanLesson.tsx";
 
 const EXAMPLES = [
-  ["parallel", "Parallel scans"],
-  ["partitioned", "Partitioning & file order"],
-  ["memory", "In-memory scan"],
+  ["parallel", "Parallel file scans"],
+  ["partitioned", "File partitioning & order"],
+  ["memory", "In-memory scans"],
 ] as const;
 
 export const SourceLesson = ({ picker }: { picker?: ReactNode }) => {
