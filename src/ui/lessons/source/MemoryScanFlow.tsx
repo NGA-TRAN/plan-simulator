@@ -300,7 +300,7 @@ export const MemoryScanFlow = ({
                     data-stage={stage}
                     color={
                       !batch.lineage
-                        ? undefined
+                        ? COLORS.muted
                         : PARTITION_COLORS[
                             batch.lineage.partition % PARTITION_COLORS.length
                           ]

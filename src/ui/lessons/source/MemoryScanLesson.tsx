@@ -179,16 +179,16 @@ export const MemoryScanLesson = ({
           </p>
           <p>
             Input partitions describe how the dataset was stored, not another
-            operator. Each colored band identifies the original partition. We
+            operator. Blue and amber bands identify the original partition. We
             checked the assignments using ride IDs in DataFusion 56. The target
             partition count is a request, not a guarantee. Each scan partition
             produces an output stream. That does not imply a dedicated worker.
           </p>
           <p>
             Choose Physical plan only. Labels such as P0·1 identify planned
-            slots only. The original groups, row counts and batch size are
-            unknown. We model one return per slot. Both four-partition examples
-            have the same scan plan.
+            slots only. A gray band means the original partition is unknown. Row
+            counts and batch size are also unknown. We model one return per
+            slot. Both four-partition examples have the same scan plan.
           </p>
           <p>
             In the split example the session batch size is 512. B1.1 and B1.2

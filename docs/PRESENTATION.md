@@ -129,8 +129,9 @@ there is no more specific partition/key palette.
 
 The [pinned DataFusion audit](research/DATA_REPRESENTATION.md) distinguishes source
 input variants, provider planning, RecordBatch streams and illustrative packing.
-Memory scans start with assigned batches, not file glyphs. Color by supplied
-partition only when lineage is known; leave plan-only slots neutral.
+Memory scans start with assigned batches, not file glyphs. Keep the solid left
+band on both inputs and returns. Use the supplied partition color when lineage
+is known and a neutral band when it is unknown, including plan-only slots.
 HashJoin uses one-row input
 teaching batches and per-event
 output batches within each partition; its row-level model does not specify native

@@ -72,6 +72,12 @@ test("memory plan precedes modeled polls and stays intact without input history"
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
   await step.click();
   await expect(scan.locator(".run-stats")).toContainText("Unknown");
+  for (const stage of ["input", "output"]) {
+    const batches = scan.locator(`[data-stage="${stage}"]`);
+    const bands = batches.locator("[data-data-band]");
+    await expect(bands.first()).toHaveAttribute("fill", "var(--muted)");
+    await expect(bands).toHaveCount(await batches.count());
+  }
   await info.selectOption("data");
   await settings.selectOption("split");
   await step.click();

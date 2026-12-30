@@ -40,5 +40,10 @@ for (const theme of ["light", "dark"] as const) {
         "memory-filter-complete.png",
       );
     }
+    await page.getByLabel("Input information").selectOption("plan");
+    await page.getByRole("slider").fill("1");
+    await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
+      `memory-plan-only-${theme}.png`,
+    );
   });
 }
