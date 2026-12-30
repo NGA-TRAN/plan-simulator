@@ -1,4 +1,4 @@
-# Full Plans v1 — contract and evidence
+# Full Plans v1 — contract and Peak hour model
 
 This lesson uses [Query Engine 0.1.0-alpha.4](https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.4).
 Both alpha.3 and alpha.4 identify Bike share as v1, but their rows, cuts,
@@ -88,12 +88,94 @@ preserving indentation and internal whitespace. Hash the decoded preset SQL
 as-is (200 UTF-8 bytes, no trailing newline). The manifest's package digest
 covers the npm tarball, not an individual WASM asset.
 
+## How could these plans execute?
+
+The [deterministic core](../src/core/fullPlans/hourlyPeak.ts) accepts
+`simulateHourlyPeak("original")` or `simulateHourlyPeak("ranges")`. Each selects
+a fixed, typed scan-to-root pipeline checked against its native plan. Node IDs
+identify physical operators; `stage` links corresponding work across layouts.
+No optimizer, text interpreter, SQL runtime or recorded trace is involved.
+
+- **Supplied and derived:** the [input adapter](../src/core/fullPlans/hourlyPeakInput.ts)
+  summarizes just the synthetic generator's two grouping keys. `scan[p]` contains
+  stable batch IDs, supplied partition IDs, ride counts and per-pair contributions.
+  For the mixed input, assignment follows DF56's stable packing of these equal
+  batches, not a deduction from `partition_sizes` alone. The range provider's
+  order makes the contributions contiguous runs. They can cross batch boundaries.
+- **Declared:** the two plans determine scan sizes, keys and aggregate modes.
+  The first projection drops the hour and names the count `trips`. It cannot
+  colocate hours separated by the first hash. The root projection names the
+  maximum `busiest_hour_trips`; there is no winning-hour column.
+- **Modeled:** each round advances each active scan partition by one batch or its own
+  end marker per round. A step may contain several node events. Ties follow
+  upstream-to-downstream then partition order for inspection only. Non-scan batches
+  group each update's returned values for teaching, not native batch packing.
+  A partition can flush values and finish in the same round.
+- **Unknown:** actual bucket IDs, poll order, worker placement, buffering and
+  timing. No spill, partial-skip, backpressure, null keys or cancellation are
+  modeled. Other plans and modes are outside this lesson.
+
+By default in the mixed plan, each partition accumulates partial counts until EOF. We separate
+the two exchanges and reductions into teaching stops, not required global
+barriers. Illustrative buckets use `(station + hour) % 4`, then `station % 4`.
+The four counts for station 1 at midnight add to `342 + 342 + 340 + 342 = 1,366`
+**before** MAX. The 1,944 partial counts and 88 partial maxima are model
+quantities, not measured operator metrics.
+
+### Mixed layout: optional memory pressure
+
+`simulateHourlyPeak("original", { pressure: true })` changes the teaching
+scenario, not the supplied SQL, plan, sample, batch size or optimizer settings.
+DataFusion 56's [unordered partial hash stream](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/hash_stream.rs#L292-L343)
+can emit accumulated states when its memory reservation fails to grow.
+The exercise assumes this happens after every input batch **only for Partial
+COUNT**. No native memory limit or failure was observed or inferred. Each
+partition builds 486 groups, emits them, clears the table and repeats. Across
+four partitions and 20 batches each, that makes 38,880 partial counts.
+The separate build and flush checkpoints illustrate work within a model round.
+
+Both mixed exchanges use the [Basic Operators assembler](../src/core/repartition.ts)
+with the sample's target of 1,024. DataFusion 56 [shares a coalescer per
+destination](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L254-L307)
+for these bounded, non-order-preserving inputs. All fragments here are below
+the [large-batch bypass threshold](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/coalesce/mod.rs#L49-L52).
+In the illustrative first exchange, output P0 buffers 480, then 960 rows.
+After the third round it returns 1,024 and retains 416. After 20 rounds,
+each destination has returned nine full batches; the last sender closing
+releases 384 rows for P0 and 544 for each other destination. Final COUNT merges
+repeated keys before MAX sees any completed counts. Both scenarios produce
+the same 486 hourly counts and 22 station results. Only the results and
+input contributions are checked against native evidence, not this sequence.
+
+### Sorted ranges
+
+In ranges, the [clustered aggregate](https://github.com/apache/datafusion/blob/56.0.0/datafusion/physical-plan/src/aggregates/clustered_single_stream.rs)
+can finish a group at a key boundary or EOF. P0's first 1,024 rides do not
+close midnight. Another 342 rides and the next hour establish 1,366 in model round 2.
+MAX needs a new station **in returned counts** or EOF. Stations 3, 9 and 16
+are ready in model round 3. Station 1 occupies exactly 20 full batches.
+The next station's counts allow MAX to close station 1 in logical round 21.
+By the time its result reaches the root in playback, all scan batches have
+been read. Logical rounds are not slider positions. The slider steps through
+work and returns in playback order, with a final stop after the output drains.
+
+`peakSnapshot(run, step)` projects only the consumed prefix for every node.
+`inspectStation(run, station, step)` uses the same prefix; omit `step` only for
+the separate completed-result view. A null count means no returned group,
+not zero. Compare `milestones.firstHour`, `firstStation`, `stationReady` and
+`complete` across runs, not durations or equal step numbers.
+
+The [aggregate](../tests/core/peakAggregate.test.ts) and
+[projection and exchange](../tests/core/peakStreams.test.ts) tests give Basic
+Operators the same batches and teaching schedule. They check returned values
+and batch boundaries without adding another execution trace to the browser.
+
 ## Reproduce
 
 With the repository's Node 24 and npm dependencies:
 
 ```sh
-node --test tests/core/fullPlansContract.test.ts
+node --test tests/core/fullPlansContract.test.ts tests/core/hourlyPeak.test.ts tests/core/peak*.test.ts
 npx playwright install chromium
 node tools/reference/fullPlans.mjs
 ```
@@ -101,7 +183,10 @@ node tools/reference/fullPlans.mjs
 The [independent reference check](../tools/reference/fullPlans.mjs) requires
 `tar` and fetches the pinned alpha.4 archive from npm. For offline checks,
 set `QUERY_ENGINE_TGZ` to a copy of the published tarball. In either case it
-verifies the archive digest before running the worker in Chromium.
+verifies the archive digest before running the worker in Chromium. Separate
+diagnostic queries check all 38,880 mixed-input batch contributions (using
+sequential ride IDs in disjoint windows to stay below the preview limit)
+and sorted-input station/hour groups, independently of the two preset runs.
 `--print` displays the source preset,
 plans, checksums and results for review instead of comparing them. Neither
 mode writes evidence. Investigate any mismatch before changing a pin or fixture.

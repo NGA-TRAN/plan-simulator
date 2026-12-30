@@ -6,6 +6,26 @@ export const batchTableHeight = (rows: number) => 26 + rows * 22;
 const heightOf = (batch: Batch, tokenHeight?: number) =>
   tokenHeight ?? batchTableHeight(batch.ids.length);
 
+/** A connected stream, unlike a history, empties as batches reach the
+ * consumer. Travel the entire glyph through both clipping edges. */
+export function transferPositions<T extends { at: number }>(
+  batches: readonly T[],
+  time: number,
+  duration: number,
+  bottom: number,
+  distance: number,
+  height: (batch: T) => number,
+  reduced: boolean,
+) {
+  const live = batches.filter((b) => b.at <= time && time < b.at + duration);
+  return live.map((batch, i) => {
+    const progress = reduced
+      ? (live.length - i) / (live.length + 1)
+      : progressWithin(time, batch.at, duration);
+    return { batch, y: bottom - (distance + height(batch)) * progress };
+  });
+}
+
 /** Move the whole queue up by one table pitch between input events. The
  * caller clips the stream at the operator edge and omits consumed batches. */
 export function inputPositions<T extends Batch>(
