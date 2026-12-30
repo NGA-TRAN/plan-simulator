@@ -1015,6 +1015,10 @@ summary {
   font-size: 12px;
   min-width: 62px;
 }
+.aggregate-settings select[aria-label="Function"] {
+  min-width: 63px;
+  field-sizing: content;
+}
 .aggregate-settings .aggregate-pressure {
   display: flex;
   flex-direction: row;

@@ -64,7 +64,7 @@ const AggregateRunHeader = ({ run }: { run: AggregateRun }) => {
       ? "Flush states; continue grouping"
       : "Keep groups until input ends",
     sorted: "Light → dark · finish at key changes",
-    clustered: "Same shades together · groups never return",
+    clustered: "Rows with the same key stay together, in any key order.",
   }[run.order];
 
   return (

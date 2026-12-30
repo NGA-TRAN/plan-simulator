@@ -77,7 +77,6 @@ const buildAggregateData = (
 export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
   const [example, setExample] = useState<AggregateExample>("single");
   const [config, setConfig] = useState(DEFAULT_AGGREGATE);
-  const [draft, setDraft] = useState(DEFAULT_AGGREGATE);
   const [pipelineScenario, setPipelineScenario] =
     useState<AggregatePipelineScenario>("unordered");
   const [view, setView] = useState<OrderView>("compare");
@@ -113,19 +112,14 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
           ),
         ) * 10,
       ) / 10;
-  /** Applies settings for an example, forcing the mode, partition count and
-   * pressure that example supports.
-   */
-  const apply = (next: AggregateConfig, target = example) => {
-    const normalized: AggregateConfig = {
+  const selectExample = (target: AggregateExample, next: AggregateConfig) => {
+    setExample(target);
+    setConfig({
       ...next,
       mode: target === "pipeline" ? "partial" : "single",
       partitions: target === "single" ? 1 : Math.max(2, next.partitions),
-      pressure: target === "pipeline" && next.pressure,
-    };
-    setExample(target);
-    setDraft(normalized);
-    setConfig(normalized);
+      pressure: target === "pipeline",
+    });
     if (target !== example) setView("compare");
   };
   return (
@@ -143,36 +137,21 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
       navigation={
         <AggregateExamples
           example={example}
-          onExampleChange={(id) =>
-            apply(
-              {
-                ...draft,
-                pressure: id === "pipeline",
-                partitions: id === "single" ? 1 : Math.max(2, draft.partitions),
-              },
-              id,
-            )
-          }
+          onExampleChange={(id) => selectExample(id, config)}
           pipelineScenario={pipelineScenario}
           onPipelineScenarioChange={setPipelineScenario}
         />
       }
       onDefault={() => {
         setPipelineScenario("unordered");
-        apply({
-          ...DEFAULT_AGGREGATE,
-          mode: config.mode,
-          partitions: example === "single" ? 1 : 2,
-          pressure: example === "pipeline",
-        });
+        selectExample(example, DEFAULT_AGGREGATE);
       }}
       settings={
         <AggregateSettings
           example={example}
           pipelineScenario={pipelineScenario}
-          draft={draft}
-          onChange={setDraft}
-          onApply={(next) => apply(next)}
+          config={config}
+          onChange={setConfig}
         />
       }
       guide={<AggregateGuide />}
