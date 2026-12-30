@@ -21,7 +21,7 @@ import {
   AGGREGATE_ROW_STEP as ROW_STEP,
   aggregateInputQueue,
   aggregateRowLabel,
-  numberLabel,
+  stateLabel,
 } from "./aggregatePresentation.ts";
 
 const WIDTH = 760;
@@ -68,7 +68,7 @@ const Rows = ({
           key: row.key,
           text:
             compact && row.kind === "state"
-              ? `${row.key} · Σ ${numberLabel(row.sum)}`
+              ? `${row.key} · ${stateLabel(row)}`
               : aggregateRowLabel(row),
           note: avgState ? `n ${row.count}` : undefined,
           color: pipelineKeyColor(row.key),

@@ -3,32 +3,43 @@
  * Stage, ordering and partition placement are separate contracts.
  * Times and pressure triggers are illustrative, not native execution traces.
  */
+export const AGGREGATE_FUNCTIONS = ["SUM", "AVG", "COUNT", "MAX"] as const;
 export type AggregateConfig = {
   mode: "single" | "partial" | "final";
-  fn: "AVG" | "SUM";
+  fn: (typeof AGGREGATE_FUNCTIONS)[number];
   partitions: number;
   rowsPerBatch: number;
   pressure: boolean;
 };
 export type AggregateOrder = "unordered" | "sorted" | "clustered";
 type Identity = { id: string; key: string; lineage: string[] };
+type AggregateState =
+  | { fn: "AVG"; sum: number; count: number }
+  | { fn: "SUM"; sum: number }
+  | { fn: "COUNT"; count: number }
+  | { fn: "MAX"; max: number };
 export type AggregateRow = Identity &
+  // A host can summarize equal-key, non-null COUNT inputs without expanding them.
   (
-    | { kind: "raw"; value: number }
-    | { kind: "state"; fn: "AVG"; sum: number; count: number }
-    | { kind: "state"; fn: "SUM"; sum: number }
-    | { kind: "value"; fn: "AVG" | "SUM"; value: number }
+    | { kind: "raw"; value: number; multiplicity?: number }
+    | ({ kind: "state" } & AggregateState)
+    | { kind: "value"; fn: AggregateConfig["fn"]; value: number }
   );
 export type AggregateGroup = {
   key: string;
   sum: number;
   count: number;
+  max?: number;
   lineage: string[];
 };
 export type AggregateBatch = {
   id: string;
   partition: number;
+  /** Optional host work interval [start, at). */
+  start?: number;
   at: number;
+  /** Host-selected flush for an unordered Partial. */
+  pressureAt?: number;
   rows: AggregateRow[];
 };
 /** Explicit upstream batch arrivals and EOF, used by connected lessons. */
@@ -80,23 +91,29 @@ export function aggregateModeName(config: AggregateConfig) {
     (config.partitions > 1 ? "Partitioned" : "")
   );
 }
-function validate(config: AggregateConfig) {
+function validate(config: AggregateConfig, supplied = false) {
   if (!["single", "partial", "final"].includes(config.mode))
     throw new Error("Unsupported aggregate mode");
-  if (!["AVG", "SUM"].includes(config.fn))
+  if (!AGGREGATE_FUNCTIONS.includes(config.fn))
     throw new Error("Unsupported aggregate function");
+  const maxPartitions = supplied ? 4 : 3;
+  const maxBatch = supplied ? 8192 : 4;
   if (
     !Number.isInteger(config.partitions) ||
     config.partitions < 1 ||
-    config.partitions > 3
+    config.partitions > maxPartitions
   )
-    throw new Error("Partitions must be a whole number from 1 to 3");
+    throw new Error(
+      `Partitions must be a whole number from 1 to ${maxPartitions}`,
+    );
   if (
     !Number.isInteger(config.rowsPerBatch) ||
     config.rowsPerBatch < 1 ||
-    config.rowsPerBatch > 4
+    config.rowsPerBatch > maxBatch
   )
-    throw new Error("Rows per batch must be a whole number from 1 to 4");
+    throw new Error(
+      `Rows per batch must be a whole number from 1 to ${maxBatch}`,
+    );
   if (
     typeof config.pressure !== "boolean" ||
     (config.pressure && config.mode !== "partial")
@@ -116,8 +133,8 @@ const rawFixture = [
 ] as const;
 export function aggregateFixture(config: AggregateConfig): AggregateRow[][] {
   validate(config);
-  const raw: AggregateRow[] = rawFixture.map(([key, value], i) => ({
-    kind: "raw",
+  const raw = rawFixture.map(([key, value], i) => ({
+    kind: "raw" as const,
     key,
     value,
     id: `R${i + 1}`,
@@ -127,27 +144,34 @@ export function aggregateFixture(config: AggregateConfig): AggregateRow[][] {
     { length: config.partitions },
     () => [],
   );
-  let rows = raw;
+  let rows: AggregateRow[] = raw;
   if (config.mode === "final") {
     // Known partial states for the original two partitions (first four / last five).
     // They are scenario inputs, not another simulated operator in this lesson.
     rows = [raw.slice(0, 4), raw.slice(4)].flatMap((part, p) => {
       return ["A", "B", "C"].map((key) => {
         const members = part.filter((r) => r.key === key);
-        const sum = members.reduce(
-          (n, r) => n + (r.kind === "raw" ? r.value : 0),
-          0,
-        );
+        const sum = members.reduce((n, r) => n + r.value, 0);
         const base = {
           kind: "state" as const,
           key,
           id: `S${p}-${key}`,
-          sum,
           lineage: members.flatMap((r) => r.lineage),
         };
-        return config.fn === "AVG"
-          ? { ...base, fn: "AVG" as const, count: members.length }
-          : { ...base, fn: "SUM" as const };
+        switch (config.fn) {
+          case "COUNT":
+            return { ...base, fn: config.fn, count: members.length };
+          case "MAX":
+            return {
+              ...base,
+              fn: config.fn,
+              max: Math.max(...members.map((r) => r.value)),
+            };
+          case "AVG":
+            return { ...base, fn: config.fn, sum, count: members.length };
+          case "SUM":
+            return { ...base, fn: config.fn, sum };
+        }
       });
     });
   }
@@ -193,6 +217,35 @@ export function aggregateLessonFixture(
   );
 }
 
+function partialState(
+  fn: AggregateConfig["fn"],
+  group: AggregateGroup,
+): AggregateState {
+  switch (fn) {
+    case "COUNT":
+      return { fn, count: group.count };
+    case "MAX":
+      return { fn, max: group.max! };
+    case "SUM":
+      return { fn, sum: group.sum };
+    case "AVG":
+      return { fn, sum: group.sum, count: group.count };
+  }
+}
+
+function finalValue(state: AggregateState) {
+  switch (state.fn) {
+    case "COUNT":
+      return state.count;
+    case "MAX":
+      return state.max;
+    case "SUM":
+      return state.sum;
+    case "AVG":
+      return state.sum / state.count;
+  }
+}
+
 export class AggregateMachine {
   readonly config: AggregateConfig;
   readonly order: AggregateOrder;
@@ -215,8 +268,8 @@ export class AggregateMachine {
     order: AggregateOrder,
     input: AggregateRow[][] | AggregateInputStream,
   ) {
-    validate(config);
     const stream = Array.isArray(input) ? undefined : input;
+    validate(config, !!stream);
     const partitions = Array.isArray(input)
       ? input
       : input.batches.map((batches) => batches.flatMap((batch) => batch.rows));
@@ -235,7 +288,7 @@ export class AggregateMachine {
         if (!row.id || ids.has(row.id))
           throw new Error("Duplicate or missing input row ID");
         ids.add(row.id);
-        if (!/^[A-I]$/.test(row.key))
+        if (stream ? !row.key.trim() : !/^[A-I]$/.test(row.key))
           throw new Error("Unsupported grouping key");
         if (order === "sorted" && row.key < previous)
           throw new Error("Input violates sorted key order");
@@ -258,15 +311,26 @@ export class AggregateMachine {
           if (row.kind !== "state" || row.fn !== config.fn)
             throw new Error("Final requires matching partial state schema");
           if (
-            !Number.isFinite(row.sum) ||
-            (row.fn === "AVG" &&
+            ((row.fn === "SUM" || row.fn === "AVG") &&
+              !Number.isFinite(row.sum)) ||
+            (row.fn === "MAX" && !Number.isFinite(row.max)) ||
+            ((row.fn === "AVG" || row.fn === "COUNT") &&
               (!Number.isSafeInteger(row.count) || row.count < 1))
           )
             throw new Error(
-              "Partial state requires finite sum and positive integral count",
+              "Invalid partial state: expected finite values and positive integral counts",
             );
         } else if (row.kind !== "raw" || !Number.isFinite(row.value)) {
           throw new Error("Single/Partial require finite non-null raw values");
+        } else if (
+          row.multiplicity !== undefined &&
+          (config.fn !== "COUNT" ||
+            !Number.isSafeInteger(row.multiplicity) ||
+            row.multiplicity < 1)
+        ) {
+          throw new Error(
+            "Only COUNT accepts positive integral row multiplicity",
+          );
         }
         if (!Array.isArray(row.lineage) || !row.lineage.length)
           throw new Error("Missing row lineage");
@@ -297,16 +361,29 @@ export class AggregateMachine {
       this.inputs.forEach((batches, partition) => {
         let previous = 0;
         for (const batch of batches) {
+          const start = batch.start ?? batch.at;
           if (
             batch.partition !== partition ||
             !Number.isFinite(batch.at) ||
-            batch.at < previous ||
+            !Number.isFinite(start) ||
+            start < previous ||
+            start > batch.at ||
             !batch.id ||
             batchIds.has(batch.id)
           )
             throw new Error("Invalid aggregate input batch schedule");
           batchIds.add(batch.id);
-          previous = batch.at;
+          if (
+            batch.pressureAt !== undefined &&
+            (config.mode !== "partial" ||
+              order !== "unordered" ||
+              config.pressure ||
+              !batch.rows.length ||
+              !Number.isFinite(batch.pressureAt) ||
+              batch.pressureAt < batch.at)
+          )
+            throw new Error("Invalid explicit Partial pressure schedule");
+          previous = batch.pressureAt ?? batch.at;
         }
         if (
           !Number.isFinite(stream.endAt[partition]) ||
@@ -357,27 +434,15 @@ export class AggregateMachine {
         key,
         lineage: group.lineage,
       };
+      const state = partialState(this.config.fn, group);
       if (this.config.mode !== "partial")
         return {
           ...identity,
           kind: "value" as const,
           fn: this.config.fn,
-          value: this.config.fn === "SUM" ? group.sum : group.sum / group.count,
+          value: finalValue(state),
         };
-      return this.config.fn === "AVG"
-        ? {
-            ...identity,
-            kind: "state" as const,
-            fn: "AVG" as const,
-            count: group.count,
-            sum: group.sum,
-          }
-        : {
-            ...identity,
-            kind: "state" as const,
-            fn: "SUM" as const,
-            sum: group.sum,
-          };
+      return { ...identity, kind: "state" as const, ...state };
     });
     for (let i = 0; i < rows.length; i += this.config.rowsPerBatch)
       this.emit({
@@ -392,13 +457,14 @@ export class AggregateMachine {
   start() {
     if (this.status === "idle") this.status = "running";
   }
-  private schedulePressureFlush(partition: number) {
+  private schedulePressureFlush(partition: number, pressureAt?: number) {
     this.emit({ kind: "pressure", partition });
     const next = this.scheduled
       .slice(this.cursor)
       .find((e) => e.partition === partition)!;
     // Finish before the next arrival/EOF, including explicitly scheduled streams.
     const at =
+      pressureAt ??
       this.now + Math.min(AGGREGATE_PRESSURE_HOLD, (next.at - this.now) / 2);
     let index = this.cursor;
     while (
@@ -437,18 +503,26 @@ export class AggregateMachine {
       });
       const table = this.tables[partition];
       for (const row of batch.rows) {
-        const group = table.get(row.key) ?? {
+        const group: AggregateGroup = table.get(row.key) ?? {
           key: row.key,
           sum: 0,
           count: 0,
           lineage: [],
         };
-        group.sum +=
-          row.kind === "raw" ? row.value : row.kind === "state" ? row.sum : 0;
-        group.count +=
-          row.kind === "state" && row.fn === "AVG"
-            ? row.count
-            : row.lineage.length;
+        if (row.kind === "raw") {
+          if (this.config.fn === "MAX")
+            group.max = Math.max(group.max ?? row.value, row.value);
+          else if (this.config.fn !== "COUNT") group.sum += row.value;
+          group.count += row.multiplicity ?? 1;
+        } else if (row.kind === "state") {
+          if (row.fn === "MAX")
+            group.max = Math.max(group.max ?? row.max, row.max);
+          if (row.fn === "SUM" || row.fn === "AVG") group.sum += row.sum;
+          group.count +=
+            row.fn === "AVG" || row.fn === "COUNT"
+              ? row.count
+              : row.lineage.length;
+        }
         group.lineage.push(...row.lineage);
         if (!Number.isFinite(group.sum) || !Number.isSafeInteger(group.count)) {
           this.fail("Accumulator overflow in finite teaching profile");
@@ -465,8 +539,11 @@ export class AggregateMachine {
           "boundary",
         );
       }
-      if (this.config.pressure && this.order === "unordered" && table.size >= 2)
-        this.schedulePressureFlush(partition);
+      if (
+        batch.pressureAt !== undefined ||
+        (this.config.pressure && this.order === "unordered" && table.size >= 2)
+      )
+        this.schedulePressureFlush(partition, batch.pressureAt);
     }
   }
   private stop(kind: "cancelled" | "error", message?: string) {
@@ -537,7 +614,10 @@ export function aggregateSnapshot(run: AggregateRun, time: number) {
   let peakGroups = 0;
   for (const e of run.events) {
     if (e.at > time) break;
-    if (e.kind === "input") consumed += e.rows!.length;
+    if (e.kind === "input") {
+      for (const row of e.rows!)
+        consumed += row.kind === "raw" ? (row.multiplicity ?? 1) : 1;
+    }
     if (e.kind === "groups") groups[e.partition] = e.groups!;
     if (e.kind === "pressure") pendingPressure[e.partition] = true;
     if (
@@ -560,6 +640,7 @@ export function aggregateSnapshot(run: AggregateRun, time: number) {
     consumed,
     peakGroups,
     pendingPressure,
+    ended,
     done: ended.every(Boolean),
   };
 }

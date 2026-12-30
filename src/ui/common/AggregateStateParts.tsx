@@ -9,7 +9,11 @@ import type {
   AggregateRun,
 } from "../../core/aggregate.ts";
 import { COLORS } from "../../presentation/colors.ts";
-import { numberLabel } from "../lessons/aggregate/aggregatePresentation.ts";
+import {
+  groupLabel,
+  numberLabel,
+  stateLabel,
+} from "../lessons/aggregate/aggregatePresentation.ts";
 import type { aggregateActivity } from "./aggregateActivity.ts";
 
 export const AGGREGATE_LAYOUT = {
@@ -185,8 +189,7 @@ export const GroupRows = ({
               fontSize="11"
               fontWeight="600"
             >
-              {group.key} · Σ {numberLabel(group.sum)}
-              {run.config.fn === "AVG" ? ` · n ${group.count}` : ""}
+              {group.key} · {groupLabel(group, run.config.fn)}
             </text>
           </g>
         );
@@ -240,7 +243,7 @@ export const GroupRows = ({
   </>
 );
 
-/** Displays the live sum/count update or emission equation for the focused group. */
+/** Displays the live update or emission equation for the focused group. */
 export const CalculationBox = ({
   activity,
   state,
@@ -280,10 +283,21 @@ export const CalculationBox = ({
       </text>
     );
   }
-  const sumCalculation =
-    activity.kind === "emit"
-      ? `Σ ${numberLabel(state.sum)}${run.config.fn === "AVG" ? ` · n ${state.count}` : ""}`
-      : `Σ ${numberLabel(previous?.sum ?? 0)} + ${numberLabel(state.sum - (previous?.sum ?? 0))} = ${numberLabel(state.sum)}`;
+  const { fn } = run.config;
+  const countUpdate = `n ${previous?.count ?? 0} + ${state.count - (previous?.count ?? 0)} = ${state.count}`;
+  let calculation: string;
+  if (activity.kind === "emit") calculation = groupLabel(state, fn);
+  else if (fn === "COUNT") calculation = countUpdate;
+  else if (fn === "MAX") {
+    const candidates = previous?.max === undefined ? [] : [previous.max];
+    for (const row of activity.inputs) {
+      if (row.key !== focus) continue;
+      if (row.kind === "raw") candidates.push(row.value);
+      if (row.kind === "state" && row.fn === "MAX") candidates.push(row.max);
+    }
+    calculation = `max(${candidates.map(numberLabel).join(", ")}) = ${numberLabel(state.max!)}`;
+  } else
+    calculation = `Σ ${numberLabel(previous?.sum ?? 0)} + ${numberLabel(state.sum - (previous?.sum ?? 0))} = ${numberLabel(state.sum)}`;
 
   return (
     <g data-aggregate-calculation={focus}>
@@ -316,9 +330,13 @@ export const CalculationBox = ({
         y={y + 25}
         textAnchor="middle"
         className="aggregate-activity-small"
-        data-aggregate-sum-update="true"
+        data-aggregate-sum-update={
+          fn === "SUM" || fn === "AVG" ? "true" : undefined
+        }
+        data-aggregate-count-update={fn === "COUNT" ? "true" : undefined}
+        data-aggregate-max-update={fn === "MAX" ? "true" : undefined}
       >
-        {sumCalculation}
+        {calculation}
       </text>
       {activity.kind !== "emit" && run.config.fn === "AVG" && (
         <text
@@ -328,8 +346,7 @@ export const CalculationBox = ({
           className="aggregate-activity-small"
           data-aggregate-count-update="true"
         >
-          n {previous?.count ?? 0} + {state.count - (previous?.count ?? 0)} ={" "}
-          {state.count}
+          {countUpdate}
         </text>
       )}
     </g>
@@ -403,7 +420,7 @@ export const SourceRowChips = ({
           >
             {row.key}{" "}
             {row.kind === "state"
-              ? `Σ${numberLabel(row.sum)}`
+              ? stateLabel(row, "")
               : row.kind === "raw"
                 ? numberLabel(row.value)
                 : ""}

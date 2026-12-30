@@ -4,15 +4,16 @@ import {
   createPartitionedScan,
   DEFAULT_PARTITIONED_SCAN,
 } from "../../../core/partitionedScan.ts";
-import type { PartitionedScanConfig } from "../../../core/partitionedScan.ts";
 import { OperatorFrame } from "../../common/OperatorFrame.tsx";
 import type { FrameRun } from "../../common/OperatorFrame.tsx";
 import { prepareSourcePresentation } from "../source/sourcePresentation.ts";
+import { useScanSettings } from "../source/useScanSettings.ts";
 import { PartitionInspector } from "./PartitionInspector.tsx";
 import { PartitionedScanGuide } from "./PartitionedScanGuide.tsx";
 import { PartitionedScanScene } from "./PartitionedScanScene.tsx";
 import {
   PartitionedScanSettings,
+  toConfig,
   toDraft,
 } from "./PartitionedScanSettings.tsx";
 
@@ -23,10 +24,17 @@ export const PartitionedScanLesson = ({
   picker?: ReactNode;
   navigation: ReactNode;
 }) => {
-  const [config, setConfig] = useState(DEFAULT_PARTITIONED_SCAN);
-  const [draft, setDraft] = useState(() => toDraft(config));
-  const lesson = useMemo(() => createPartitionedScan(config), [config]);
-  const { comparison } = lesson;
+  const {
+    run: lesson,
+    settings,
+    onDefault,
+  } = useScanSettings(
+    DEFAULT_PARTITIONED_SCAN,
+    toDraft,
+    toConfig,
+    createPartitionedScan,
+  );
+  const { comparison, config } = lesson;
   const presentation = useMemo(
     () => prepareSourcePresentation(comparison),
     [comparison],
@@ -59,10 +67,6 @@ export const PartitionedScanLesson = ({
     }),
     [comparison],
   );
-  const apply = (next: PartitionedScanConfig) => {
-    setConfig({ ...next });
-    setDraft(toDraft(next));
-  };
   return (
     <OperatorFrame
       picker={picker}
@@ -76,14 +80,8 @@ export const PartitionedScanLesson = ({
       operator="DataSourceExec"
       run={run}
       playbackEnd={reducedMotion ? comparison.duration : presentation.duration}
-      onDefault={() => apply(DEFAULT_PARTITIONED_SCAN)}
-      settings={
-        <PartitionedScanSettings
-          draft={draft}
-          onChange={setDraft}
-          onApply={apply}
-        />
-      }
+      onDefault={onDefault}
+      settings={<PartitionedScanSettings {...settings} />}
       guide={<PartitionedScanGuide />}
       inspector={() => (
         <>

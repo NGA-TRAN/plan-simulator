@@ -7,15 +7,14 @@ do not report them as implemented behavior.
 
 ## Evidence and semantics
 
-- Record the upstream project, version/commit, configuration and source for every
-  operator contract, using [the operator template](docs/operators/TEMPLATE.md).
-  A plan-viz renderer is evidence about rendering, not execution behavior.
-- Distinguish supplied data, measured values, declared contracts, deductions,
-  teaching assumptions and unknowns. Zero is different from unknown.
-- Do not infer exact timing, partition distributions or worker placement from
-  aggregated metrics. Never label generated events as recorded execution.
-- Unsupported operators and modes must remain explicit. Do not silently execute
-  an unknown operator as a pass-through.
+- Simulate the supplied plan without replanning. Use pinned [DataFusion source](https://github.com/apache/datafusion),
+  not a renderer. Cite revision, settings and sources in the [contract](docs/operators/TEMPLATE.md).
+  Flag unsupported behavior; never invent semantics or silently pass through.
+- Label synthetic inputs and illustrative schedules. Respect verified behavior;
+  never present a model as a replay. Separate plan facts, measurements,
+  deductions and unknowns. Missing is not zero.
+- Match evidence to its run and scope; flag conflicts. Don't infer exact timing,
+  partition splits or worker placement from aggregate metrics.
 - Keep supplied private plans, encoded share links, private source identities and
   implementation mappings in ignored `.local/` files. Public examples need
   synthetic schemas/data/settings and independently specified behavior backed by
@@ -40,8 +39,9 @@ do not report them as implemented behavior.
 
 - For new simulation behavior or semantic fixes, write a focused failing test
   first.
-- Compare supported semantics with pinned native fixtures
-  ([harness](tools/reference/README.md)). Compare unordered outputs as multisets.
+- Test the plan without metrics first. Validate supported cases against
+  [pinned native DataFusion runs](tools/reference/README.md). Compare unordered
+  outputs as multisets.
 - For presenter changes, look at the rendered result and run the visual suite
   with `npm run test:visual:docker`.
   Reference PNGs are reviewed expectations; never auto-update them to silence a

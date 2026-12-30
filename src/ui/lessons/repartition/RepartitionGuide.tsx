@@ -26,10 +26,9 @@ export const RepartitionGuide = ({
       </p>
       <h3>Hash by key</h3>
       <p>
-        Matching keys always share an output. Our teaching mapping is A→O0,
-        B→O1, C→O2 for the three fixed outputs in this lesson. These are
-        illustrative buckets, not DataFusion’s native hash values. Matching rows
-        for one hot key all share its output.
+        Rows with the same key go to the same output partition. Different keys
+        can share a partition too. This example uses A→O0, B→O1 and C→O2. These
+        are teaching assignments, not DataFusion’s native hash values.
       </p>
       <h3>Why batches change</h3>
       <p>
@@ -64,11 +63,11 @@ export const RepartitionGuide = ({
         Filtering, spilling and order preservation are outside this lesson.
       </p>
       <a
-        href="https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/repartition/mod.rs"
+        href="https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs"
         target="_blank"
         rel="noreferrer"
       >
-        DataFusion 55.2 source ↗
+        DataFusion 56 source ↗
       </a>
     </div>
   );

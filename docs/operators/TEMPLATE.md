@@ -13,6 +13,8 @@ asserted contract.
 - Progress: R / S / E / U / C (each pending or completed with evidence):
 - Supported modes, data types, expressions and configurations:
 - Unsupported modes and known approximations:
+- Plan fields, modeled gaps and unknowns without metrics:
+- Which run-specific observations can replace each assumption, and at what scope?
 
 ## User requirements and settings variants
 

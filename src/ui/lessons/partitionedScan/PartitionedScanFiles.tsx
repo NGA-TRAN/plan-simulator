@@ -8,12 +8,14 @@ import { partitionedFileAppearance } from "./partitionedScanPresentation.ts";
  * read markers track progress, and selecting a file opens its batch details.
  */
 export const PartitionedScanFiles = ({
+  order,
   run,
   state,
   files,
   filesPerPartition,
   onInspect,
 }: {
+  order: "Sorted" | "Unsorted";
   run: SourceRun;
   state: RunSnapshot;
   files: Record<number, PartitionedFile>;
@@ -35,7 +37,7 @@ export const PartitionedScanFiles = ({
           return (
             <button
               key={id}
-              aria-label={`Inspect ${run.id} file F${id}`}
+              aria-label={`Inspect ${order.toLowerCase()} file F${id}`}
               data-file-rank={file.rank}
               data-read={state.lanes[partition].completedFiles > index}
               style={{

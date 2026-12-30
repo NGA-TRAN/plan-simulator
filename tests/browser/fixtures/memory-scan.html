@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Host-driven scan</title>
+  </head>
+  <body>
+    <label>Host time <input type="range" min="0" max="6" value="0" /></label>
+    <main></main>
+    <aside></aside>
+    <script type="module">
+      import { createElement } from "react";
+      import { createRoot } from "react-dom/client";
+      import "/src/ui/common/lesson.css";
+      import {
+        prepareMemoryScan,
+        scanFrame,
+      } from "/src/core/memoryScanFrame.ts";
+      import { MemoryScanFlow } from "/src/ui/lessons/source/MemoryScanFlow.tsx";
+
+      const scan = prepareMemoryScan({
+        partitions: 2,
+        partitionSizes: [0, 2],
+        ordering: { scope: "partition", ascending: ["station", "hour"] },
+        batches: [
+          [],
+          [
+            { id: "first", rows: 256 },
+            { id: "tail", rows: 36, lineage: { partition: 7, batchId: "T" } },
+          ],
+        ],
+      });
+      const schedule = [
+        { readAt: [], returns: [], endAt: 1 },
+        {
+          readAt: [1, 2],
+          returns: [
+            { input: 0, at: 1, id: "first", rows: 256 },
+            { input: 1, at: 5, id: "tail", rows: 36 },
+          ],
+          endAt: 6,
+        },
+      ];
+      const root = createRoot(document.querySelector("main"));
+      const inspector = createRoot(document.querySelector("aside"));
+      const slider = document.querySelector("input");
+      const render = () =>
+        root.render(
+          createElement(MemoryScanFlow, {
+            frame: scanFrame(scan, schedule, slider.valueAsNumber),
+            inspect: (content) => inspector.render(content),
+          }),
+        );
+      slider.oninput = render;
+      render();
+    </script>
+  </body>
+</html>

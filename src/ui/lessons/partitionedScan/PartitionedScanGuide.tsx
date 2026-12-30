@@ -2,8 +2,10 @@ export const PartitionedScanGuide = () => (
   <>
     <h2>Color tells you where. Shade tells you order.</h2>
     <p>
-      Each partition has its own color. Within that color, lighter files have
-      smaller keys and darker files have larger keys. Output batches keep their
+      Read upward from input files to output batches. Sorted and Unsorted
+      describe key order within each partition, not across partitions. Each
+      partition has its own color. Within that color, lighter files have smaller
+      keys and darker files have larger keys. Output batches keep their
       file&apos;s shade. The animated queues and the bottom strips show file
       read order. Read each strip from left to right; a light underline marks
       files already read. Select a file for its input and output batches. Long
@@ -26,13 +28,14 @@ export const PartitionedScanGuide = () => (
       count, not DataFusion&apos;s exact hash algorithm.
     </p>
     <p>
-      Choose 1–100 files per partition and 1–8 input batches per file. Apply
-      restarts both scans; Default example restores six files and two batches.
-      With one file per partition, both file orders are identical. Otherwise,
-      Unordered reads the same files in a fixed mixed order. Sorted reads them
-      from low to high, with rows already sorted inside each file and
-      nonoverlapping key ranges between consecutive files. The entire partition
-      stream is therefore sorted, across file and batch boundaries.
+      Choose 1–100 files per partition and 1–8 input batches per file. Valid
+      changes reset both scans immediately. Default example restores six files
+      and two batches. With one file per partition, both file orders are
+      identical. Otherwise, Unsorted reads the same files in a fixed mixed
+      order. Sorted reads them from low to high, with rows already sorted inside
+      each file and nonoverlapping key ranges between consecutive files. The
+      entire partition stream is therefore sorted, across file and batch
+      boundaries.
     </p>
     <h3>The scan does not sort</h3>
     <p>

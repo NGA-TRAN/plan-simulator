@@ -45,6 +45,30 @@ const ScanFile = ({
   );
 };
 
+const OrderLabel = ({
+  order,
+  stage,
+  y,
+}: {
+  order: "Sorted" | "Unsorted" | "Empty";
+  stage: "input" | "output";
+  y: number;
+}) => (
+  <text
+    aria-label={`${order} ${stage}`}
+    textAnchor="middle"
+    fontSize="13"
+    y={y - 3}
+  >
+    <tspan x="40" fill={COLORS.ink} fontWeight="600">
+      {order}
+    </tspan>
+    <tspan x="40" dy="16" fill={COLORS.muted}>
+      {stage}
+    </tspan>
+  </text>
+);
+
 export const ScanDiagram = ({
   comparison,
   run,
@@ -59,6 +83,7 @@ export const ScanDiagram = ({
   fileAppearance,
   laneColors,
   partitioning,
+  order,
 }: {
   comparison: Comparison;
   run: SourceRun;
@@ -73,6 +98,7 @@ export const ScanDiagram = ({
   fileAppearance?: (file: number) => ScanFileAppearance;
   laneColors?: string[];
   partitioning?: "hash" | "range";
+  order?: "Sorted" | "Unsorted";
 }) => {
   const count = state.lanes.length;
   const {
@@ -95,7 +121,10 @@ export const ScanDiagram = ({
     count > 4
       ? [0, 1, null, count - 2, count - 1]
       : state.lanes.map((lane) => lane.partition);
-  const spacing = 360 / slots.length;
+  // Reserve a label column without offsetting the files from their reader or stream.
+  const left = order ? 76 : 20;
+  const spacing = (380 - left) / slots.length;
+  const center = (slot: number) => left + spacing * (slot + 0.5);
   return (
     <svg
       className="scan-diagram"
@@ -110,11 +139,30 @@ export const ScanDiagram = ({
           <rect x="0" y="54" width="400" height={outputHeight} />
         </clipPath>
       </defs>
-      <text className="diagram-label" x="200" y="19" textAnchor="middle">
+      <text
+        className="diagram-label"
+        x={(left + 380) / 2}
+        y="19"
+        textAnchor="middle"
+      >
         RecordBatches ↑
       </text>
+      {order && (
+        <>
+          <OrderLabel
+            order={comparison.totals.outputRows === 0 ? "Empty" : order}
+            stage="output"
+            y={54 + outputHeight / 2}
+          />
+          <OrderLabel
+            order={order}
+            stage="input"
+            y={inputTop + inputHeight / 2}
+          />
+        </>
+      )}
       {slots.map((partition, slot) => {
-        const x = 20 + spacing * (slot + 0.5);
+        const x = center(slot);
         if (partition === null)
           return (
             <g key="omitted" className="omitted-streams">
@@ -400,7 +448,7 @@ export const ScanDiagram = ({
             eventCount,
             time,
           );
-          const x = 20 + spacing * (slot + 0.5);
+          const x = center(slot);
           const fraction =
             lane.status === "reading"
               ? Math.min(1, Math.max(0, time - lane.batchStartedAt))

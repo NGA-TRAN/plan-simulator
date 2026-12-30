@@ -55,7 +55,6 @@ test("operators projection mobile values and parallel partitions", async ({
     fullPage: true,
   });
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "3.3");
   await expect(page).toHaveScreenshot("projection-mobile-partitions.png", {
     fullPage: true,
@@ -89,7 +88,6 @@ test("operators projection Date bin three partitions fit desktop", async ({
   await page.goto("/?lesson=projection-exec");
   await page.getByRole("tab", { name: "Date bin", exact: true }).click();
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "5.7");
   expect(
     await page
@@ -100,7 +98,7 @@ test("operators projection Date bin three partitions fit desktop", async ({
     fullPage: true,
   });
 });
-test("operators projection Date bin fits mobile and keeps parallel lanes scrollable", async ({
+test("operators projection Date bin fits mobile and keeps partitions scrollable", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -116,7 +114,6 @@ test("operators projection Date bin fits mobile and keeps parallel lanes scrolla
     fullPage: true,
   });
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "3.3");
   expect(
     await page
