@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "embeddingApiVersion": 1,
+  "lessons": [
+    {
+      "id": "bike-share-hourly-peak",
+      "sampleVersion": 1,
+      "label": "Peak hour counts · two aggregates",
+      "dataset": { "id": "bike-share", "version": "1" },
+      "presetId": "hourly-peak",
+      "defaultLayout": "ranges",
+      "rideCount": 81920,
+      "settingsProfile": {
+        "id": "hourly-peak-df56-v2",
+        "targetPartitions": 4,
+        "batchSize": 1024,
+        "previewRows": 50,
+        "optimizer": { "subset_repartition_threshold": 0 }
+      },
+      "sql": {
+        "encoding": "utf-8",
+        "bytes": 200,
+        "sha256": "07421d562d401e6c893c5e4421322206ae2fc7613dc56ee24a97789553d9eeaf",
+        "text": "WITH hourly AS (\n  SELECT station_id, start_hour, COUNT(*) AS trips\n  FROM rides\n  GROUP BY station_id, start_hour\n)\nSELECT station_id, MAX(trips) AS busiest_hour_trips\nFROM hourly\nGROUP BY station_id"
+      },
+      "layouts": [
+        {
+          "id": "original",
+          "label": "2 mixed-station partitions",
+          "rangeLayout": false,
+          "sourcePartitions": 2,
+          "sourceBatches": [40, 40],
+          "sourceBatchRows": 1024,
+          "lastBatchRows": [1024, 1024],
+          "scanBatches": [20, 20, 20, 20],
+          "ordering": null,
+          "physicalPlan": "evidence/hourly-peak/original.txt",
+          "physicalPlanSha256": "02459b8aeb4fd9058f3e4d0ad81c61bd3e6ce33de9a71cbf784849a50ab79b35"
+        },
+        {
+          "id": "ranges",
+          "label": "4 sorted station ranges",
+          "rangeLayout": true,
+          "sourcePartitions": 4,
+          "sourceBatches": [23, 18, 21, 20],
+          "sourceBatchRows": 1024,
+          "lastBatchRows": [877, 148, 2, 1021],
+          "scanBatches": [23, 18, 21, 20],
+          "rangeKey": "station_id",
+          "cuts": [3, 9, 16],
+          "ordering": {
+            "scope": "partition",
+            "ascending": ["station_id", "start_hour"]
+          },
+          "physicalPlan": "evidence/hourly-peak/ranges.txt",
+          "physicalPlanSha256": "cdb564d0959c761b02f29b462f297495240539864abd61b348c4b575019f92d2"
+        }
+      ],
+      "result": "evidence/hourly-peak/result.json",
+      "resultSha256": "9a6d1fcb83a7c4b4b6eaf7288efd7cd28dc4c02d2394febc5a76bb1af2a99298",
+      "provenance": {
+        "package": "plan-query-engine",
+        "packageVersion": "0.1.0-alpha.4",
+        "packageSha256": "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc",
+        "commit": "ca0199aabd916732e2d9e8613491d974c640ad2e",
+        "queryApiVersion": 1,
+        "dataFusionVersion": "56.0.0",
+        "runtime": "browser-wasm",
+        "action": "run"
+      }
+    }
+  ]
+}
