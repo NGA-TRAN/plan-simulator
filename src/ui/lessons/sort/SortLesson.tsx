@@ -4,9 +4,7 @@ import { lessonSnapshot } from "../../../core/lessonTrace.ts";
 import {
   buildSortRun,
   DEFAULT_SORT_LESSON,
-  type SortLessonConfig,
 } from "../../../core/sortRecording.ts";
-import { FetchSetting } from "../../common/FetchSetting.tsx";
 import { OperatorFrame } from "../../common/OperatorFrame.tsx";
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
@@ -16,18 +14,12 @@ import { SortSettings } from "./SortSettings.tsx";
 
 export const SortLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState(DEFAULT_SORT_LESSON);
-  const [draft, setDraft] = useState(config);
   const result = useDataFusionRun(config, buildSortRun);
-  const apply = (next: SortLessonConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
       picker={picker}
       operator="SortExec"
       title={
@@ -42,19 +34,8 @@ export const SortLesson = ({ picker }: { picker: ReactNode }) => {
       }
       run={run}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches, ${run.fetch === null ? "illustrative timing and partition overlap" : "inferred candidate decisions and illustrative timing"}`}
-      onDefault={() => apply(DEFAULT_SORT_LESSON)}
-      settings={
-        <SortSettings
-          draft={draft}
-          onChange={setDraft}
-          onApply={() => apply(draft)}
-        >
-          <FetchSetting
-            value={draft.fetch ?? null}
-            onChange={(fetch) => setDraft({ ...draft, fetch })}
-          />
-        </SortSettings>
-      }
+      onDefault={() => setConfig({ ...DEFAULT_SORT_LESSON })}
+      settings={<SortSettings config={config} onChange={setConfig} />}
       guide={<SortGuide fetch={run.fetch} />}
       inspector={(time) => (
         <>

@@ -6,17 +6,35 @@ CoalescePartitions, LocalLimit and GlobalLimit. Native validation
 is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
 For examples, see [what a plan can tell us with and without metrics](../SIMULATION.md).
 
+All twelve operators support shared playback for the cases in their contracts.
+A host can prepare each model once, then request a frame at any point on its
+own timeline. This is separate from which models the Full Plans page uses.
+
+For Filter, Buffer, CoalescePartitions, both Limits, Sort, SortPreservingMerge
+and HashJoin, start with the [shared stream types](../../src/core/planStream.ts).
+Pass the plan alone to inspect it without inventing rows or progress. For a
+bounded run, supply batches with row IDs, cells, optional lineage, availability
+times and explicit partition ends. The host also supplies any operator-specific
+information such as byte costs, demand or delivery order. At a given time,
+`working` previews work; `snapshot.outputs[p]` contains only returned batches.
+`snapshot.ended[p]` describes the output partition. A limit, for example, can
+finish before it reads all its input.
+See [the Filter → Sort → Merge example](../../tests/core/planStream.test.ts).
+
+Standalone controls apply valid changes immediately and pause at zero.
+Incomplete numeric edits leave the last valid example in place.
+
 | Operator | Lesson and input | Key invariant or research question |
 | --- | --- | --- |
 | `DataSourceExec` | Parallel files, partitioning and file order, and [in-memory scan plans](DATASOURCE_EXEC.md) | Supplied vs planned partitions, assigned vs returned batches; DF56 memory fixtures checked, native file conformance pending |
 | `RepartitionExec` | Round-robin/hash comparison with optional skew; [contract and shared playback](REPARTITION_EXEC.md) | Per-input cursors, row conservation and shared assembly. Hosts supply hash destinations; DataFusion 56 exchange checked without assuming portable bucket IDs. |
 | `AggregateExec` | Single/SinglePartitioned and Partial → Hash Repartition → FinalPartitioned, SUM/AVG/COUNT/MAX; [contract and shared playback](AGGREGATE_EXEC.md) | Native values and selected state merges checked; contiguity is declared, timing and pressure are illustrative; spill/skip deferred |
-| `FilterExec` | Local lesson: 12 rows, nullable integer comparisons or IS NULL, 1–2 partitions; [contract](FILTER_EXEC.md) | TRUE passes; FALSE and UNKNOWN do not. Compare matches with recorded DataFusion 56 output batches. |
+| `FilterExec` | 12 rows, nullable integer comparisons or IS NULL, 1–2 partitions; [contract and shared playback](FILTER_EXEC.md) | TRUE passes; FALSE and UNKNOWN do not. Compare matches with recorded DataFusion 56 output batches. |
 | `ProjectionExec` | Arithmetic and fixed-second DATE_BIN; [contract and shared playback](PROJECTION_EXEC.md) | Supplied expressions read the original batch. Rows, partitions and batch boundaries stay intact. Checked a four-partition alias with native and WASM DataFusion 56. |
-| `BufferExec` | Local lesson: eager producer, byte queue and slower consumer; [contract](BUFFER_EXEC.md) | FIFO/backpressure, fetched batch outside queue, oversized/zero capacities; 3 native cases |
-| `CoalescePartitionsExec` | Local lesson: 2–4 input partitions to one, all rows or fetch 4/5; [contract](COALESCE_PARTITIONS_EXEC.md) | Recorded DF56 batches, unordered interleaving, empty input, sliced returns and reads after fetch. Explicit cancellation deferred. |
-| `SortExec` | Local lesson: 1–4 full sorts or TopK, ASC/DESC with NULLs; [contract](SORT_EXEC.md) | Local order is not global order. Inferred candidates and shared cutoff. Already-ordered input and spill pending |
-| `SortPreservingMergeExec` | Local lesson: 2–4 sorted streams to one, ASC/DESC, configurable fetch and connected OFFSET example; [contract](SORT_PRESERVING_MERGE_EXEC.md) | Recorded DataFusion 56 batches, inferred head selection, refill, empty streams and early completion |
-| `HashJoinExec` | Local lesson: Partitioned/CollectLeft, eight join types, duplicate/NULL keys; [contract](HASH_JOIN_EXEC.md) | Build/probe dependencies and shared finalization; 96 native result-multiset cases |
-| `LocalLimitExec` | Local lesson: 1–4 streams, default fetch 2 each; [contract](LIMIT_EXEC.md) | Independent counters and early stops, not a global row cap |
-| `GlobalLimitExec` | Local lesson: one stream, default skip 1/fetch 3; [contract](LIMIT_EXEC.md) | Offset across batches, zero fetch, offset alone and early stop. Also shown above Merge with Skip |
+| `BufferExec` | Eager producer, byte queue and slower consumer; [contract and shared playback](BUFFER_EXEC.md) | FIFO/backpressure, fetched batch outside queue, oversized/zero capacities; 3 native cases |
+| `CoalescePartitionsExec` | 2–4 input partitions to one, all rows or fetch 4/5; [contract and shared playback](COALESCE_PARTITIONS_EXEC.md) | Recorded DF56 batches, unordered interleaving, empty input, sliced returns and reads after fetch. Explicit cancellation deferred. |
+| `SortExec` | 1–4 full sorts or TopK, ASC/DESC with NULLs; [contract and shared playback](SORT_EXEC.md) | Local order is not global order. Inferred candidates and shared cutoff. Already-ordered input and spill pending |
+| `SortPreservingMergeExec` | 2–4 sorted streams to one, ASC/DESC, configurable fetch and connected OFFSET example; [contract and shared playback](SORT_PRESERVING_MERGE_EXEC.md) | Recorded DataFusion 56 batches, inferred head selection, refill, empty streams and early completion |
+| `HashJoinExec` | Partitioned/CollectLeft, eight join types, duplicate/NULL keys; [contract and shared playback](HASH_JOIN_EXEC.md) | Build/probe dependencies and shared finalization; 96 native result-multiset cases |
+| `LocalLimitExec` | 1–4 streams, default fetch 2 each; [contract and shared playback](LIMIT_EXEC.md) | Independent counters and early stops, not a global row cap |
+| `GlobalLimitExec` | One stream, default skip 1/fetch 3; [contract and shared playback](LIMIT_EXEC.md) | Offset across batches, zero fetch, offset alone and early stop. Also shown above Merge with Skip |

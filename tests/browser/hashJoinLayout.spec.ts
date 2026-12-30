@@ -28,7 +28,6 @@ test("open input streams line up with their own build tables and probe lanes in 
     await page.getByRole("tab", { name: example, exact: true }).click();
     for (const count of [1, 2, 3]) {
       await page.getByLabel("Probe partitions").selectOption(String(count));
-      await page.getByRole("button", { name: "Apply", exact: true }).click();
       for (const nextView of ["Compact view", "Detailed view"]) {
         const expected = [example === "CollectLeft" ? 1 : count, count];
         await expect(page.locator("[data-join-input] > rect")).toHaveCount(0);
@@ -203,7 +202,6 @@ test("filter links expose only published keys and explain actual read decisions"
   await expect(page.locator("[data-join-pruned-row]")).toHaveCount(0);
   await expect(gates.nth(1)).not.toContainText("Drop");
   await page.getByLabel("Join mode").selectOption("collect-left");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await seek("9.2");
   await expect(page.locator('[data-filter-from="0"]')).toHaveCount(2);
   await expect(gates).toHaveText([
@@ -211,7 +209,6 @@ test("filter links expose only published keys and explain actual read decisions"
     /Shared.*\{A, B, C\}/,
   ]);
   await page.getByLabel("Probe source accepts filter").uncheck();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.locator("[data-filter-from]")).toHaveCount(0);
   await expect(gates).toHaveCount(0);
 });
@@ -225,7 +222,7 @@ test("disabling pushdown sends the same eight rows and preserves the inner resul
   const input = await rows.allTextContents();
   expect(input).toHaveLength(8);
   await page.getByLabel("Dynamic filter", { exact: true }).selectOption("off");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByLabel("Probe source accepts filter")).toHaveCount(0);
   await expect(rows).toHaveText(input);
   await expect(page.locator("[data-probe-filter]")).toHaveCount(0);
   const slider = page.getByRole("slider", { name: "Simulation time" });
@@ -257,7 +254,6 @@ test("simultaneous join returns keep partition batch boundaries and probe inspec
 }) => {
   await page.goto("/?lesson=hash-join-exec");
   await page.getByLabel("Probe partitions").selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("9.2");
   const batches = page.locator("[data-join-emitting]");
   await expect(batches).toHaveCount(3);
@@ -300,7 +296,6 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page
           .getByLabel("Probe partitions")
           .selectOption(String(partitions));
-        await page.getByRole("button", { name: "Apply", exact: true }).click();
         const lanes = page.locator("[data-join-probe-frame]");
         await expect(lanes).toHaveCount(partitions);
         const boxes = await lanes.evaluateAll((nodes) =>

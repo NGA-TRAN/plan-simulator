@@ -141,7 +141,7 @@ export const SortScene = ({
             Candidate decisions and cutoffs are inferred. Output batches are
             recorded.{" "}
             {run.lanes.length > 1 &&
-              "A shared filter can reject rows before a lane fills. These local outputs are not the global LIMIT."}
+              "A shared filter can reject rows before a partition has K candidates. These local outputs are not the global LIMIT."}
           </>
         )}
       </p>

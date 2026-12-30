@@ -24,7 +24,6 @@ test("gather in flight from the right lane", async ({ page }) => {
 test("gather with one confirmed empty input in dark mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.getByLabel("Partitions", { exact: true }).selectOption("4");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "7.4");
   await expect(page.getByTestId("coalesce-lane").last()).toHaveText(
     "P3 · Empty",
@@ -38,7 +37,6 @@ test("gather stops at a sliced batch on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel("Partitions", { exact: true }).selectOption("2");
   await page.getByLabel("Fetch", { exact: true }).selectOption("4");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "5");
   await expect(page.getByTestId("coalesce-row-count")).toHaveText("4");
   await expect(page).toHaveScreenshot("gather-mobile.png", { fullPage: true });

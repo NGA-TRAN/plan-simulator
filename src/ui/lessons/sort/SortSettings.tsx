@@ -6,60 +6,57 @@ import {
   MAX_SORT_PARTITIONS,
   type SortLessonConfig,
 } from "../../../core/sortRecording.ts";
+import { FetchSetting } from "../../common/FetchSetting.tsx";
 import { SelectSetting } from "../../common/OperatorFrame.tsx";
 import type { ReactNode } from "react";
 
 const upTo = (max: number) => Array.from({ length: max }, (_, i) => i + 1);
 
-export const SortSettings = ({
-  draft,
+export const SortSettings = <Config extends SortLessonConfig>({
+  config,
   onChange,
-  onApply,
   minPartitions = 1,
   children,
 }: {
-  draft: SortLessonConfig;
-  onChange: (draft: SortLessonConfig) => void;
-  onApply: () => void;
+  config: Config;
+  onChange: (config: Config) => void;
   minPartitions?: 1 | 2;
   children?: ReactNode;
 }) => (
-  <form
-    onSubmit={(e) => {
-      e.preventDefault();
-      onApply();
-    }}
-  >
+  <form onSubmit={(e) => e.preventDefault()}>
     <SelectSetting
       label="Partitions"
-      value={draft.partitions}
+      value={config.partitions}
       options={upTo(MAX_SORT_PARTITIONS).slice(minPartitions - 1)}
-      onChange={(v) => onChange({ ...draft, partitions: Number(v) })}
+      onChange={(v) => onChange({ ...config, partitions: Number(v) })}
     />
     <SelectSetting
       label="Direction"
-      value={draft.direction}
+      value={config.direction}
       options={[
         { value: "asc", label: "ASC NULLS LAST" },
         { value: "desc", label: "DESC NULLS FIRST" },
       ]}
       onChange={(v) =>
-        onChange({ ...draft, direction: v as SortLessonConfig["direction"] })
+        onChange({ ...config, direction: v as SortLessonConfig["direction"] })
       }
     />
     <SelectSetting
       label="Input batches (total)"
-      value={draft.inputBatches}
+      value={config.inputBatches}
       options={upTo(MAX_SORT_INPUT_BATCHES)}
-      onChange={(v) => onChange({ ...draft, inputBatches: Number(v) })}
+      onChange={(v) => onChange({ ...config, inputBatches: Number(v) })}
     />
     <SelectSetting
       label="Rows per batch"
-      value={draft.rowsPerBatch}
+      value={config.rowsPerBatch}
       options={upTo(MAX_SORT_ROWS_PER_BATCH)}
-      onChange={(v) => onChange({ ...draft, rowsPerBatch: Number(v) })}
+      onChange={(v) => onChange({ ...config, rowsPerBatch: Number(v) })}
+    />
+    <FetchSetting
+      value={config.fetch ?? null}
+      onChange={(fetch) => onChange({ ...config, fetch })}
     />
     {children}
-    <button className="button secondary">Apply</button>
   </form>
 );

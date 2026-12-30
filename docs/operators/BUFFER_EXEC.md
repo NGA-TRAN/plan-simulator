@@ -1,6 +1,6 @@
 # BufferExec lesson
 
-Status: standalone implementation for individual review, updated November 18, 2026.
+Status: standalone lesson and shared-playhead model, updated December 30, 2026.
 ID: `buffer-exec`. R/S/E/U implemented for this profile; C pending.
 
 ## Evidence and native choices
@@ -10,7 +10,7 @@ Arrow 59.2.0, upstream Cargo.lock.
 [BufferExec / MemoryBufferedStream](https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/buffer.rs)
 starts a producer task when `execute` creates the stream. Byte permits apply
 **per partition**, based on `RecordBatch::get_array_memory_size()`. The producer
-fetches and reserves memory for a batch *before* waiting for queue permits.
+fetches and reserves memory for a batch **before** waiting for queue permits.
 Therefore queue capacity does not bound total memory: one fetched batch can wait
 outside the queue, and downstream can hold returned batches.
 
@@ -19,21 +19,67 @@ the queue alone; it is not rejected merely for exceeding the capacity. Capacity
 zero charges zero permits, removing this throttle (memory-pool enforcement still
 applies). This differs from the
 [hash-join buffering optimizer](https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-optimizer/src/hash_join_buffering.rs)
-configuration zero, which skips buffer insertion. The rule can insert a probe-side
+setting `datafusion.execution.hash_join_buffering_capacity = 0`, which skips
+buffer insertion. The rule can insert a probe-side
 buffer so source work overlaps the join's build phase. Native task errors/panics,
 memory-reservation failure and drop/cancellation differ from normal backpressure.
 [Pinned manifest](../research/operators-55.2-sources.json).
 
-## Settings and execution
+## Shared playback
+
+[`prepareBuffer(plan, stream?)`](../../src/core/bufferPlan.ts) takes the physical
+`partitions` and per-partition `capacity` in bytes. Without a stream it supplies
+only plan facts: no queue fill, counts, timing or completion. The model supports
+capacities from 0 through `u32::MAX` to avoid a truncating native permit cast.
+It does not insert operators or infer schedules from metrics.
+
+The host supplies one [ordered input](../../src/core/planStream.ts) per partition,
+including explicit empty partitions. Each batch has a unique ID, rows with
+unique IDs, optional lineage and a declared `bytes` size. Byte counts are
+nonnegative integers whose sum per partition must be a safe integer. A zero-row
+batch is still a batch. All times are finite, nonnegative host playhead units.
+
+- `at` is earliest upstream readiness. An optional `start` previews the next
+  fetch only when the producer is free. A held batch blocks later fetches and
+  upstream EOF, even past the declared `endAt`.
+- `demandAt[p]` lists nondecreasing readiness times for successive downstream
+  requests, not repeated polls of the same pending request. An early request
+  waits for data. Equal times allow several returns in FIFO order in one frame.
+  A short list, including `[]`, leaves any unrequested data in place. An
+  optional request after the last batch can wait for EOF.
+- `bufferFrame(prepared, time)` includes events through `time` and can rewind.
+  `outputs` preserve batch IDs, rows, bytes and partitions; output `at` is the
+  return time. Returning a batch releases its permits immediately. A waiting
+  producer may need several releases to admit its batch. `inputEnded` means
+  the producer saw EOF. `ended` means the partition is drained and EOF is available,
+  not necessarily polled. `done` requires all partitions drained. `duration` spans
+  supplied input end times and actual returns; it does not force completion.
+
+This is an illustrative schedule of successful finite streams with immediate
+resumption, not a runtime replay. It omits task scheduling, errors, cancellation
+and memory-pool limits. The same [per-partition execution](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/buffer.rs#L198-L249)
+and [eager producer, permit and return steps](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/buffer.rs#L393-L513)
+were checked in DataFusion **56.0.0**, revision
+`7e7ae72a820e2bf87da1205b96639fba334ed2f7` (source only).
+The [model tests](../../tests/core/bufferPlan.test.ts) compare eager reads and
+FIFO order with the **55.2.0** [native fixture generator](../../tools/reference/operators.rs#L100-L151):
+one partition, default task context, six two-row Int32 batches, and capacities
+312, 1 and 0 bytes. The checks do not compare elapsed times.
+
+## Standalone settings and execution
 
 | Control | Kind | Default / supported choices | Effect |
 | --- | --- | --- | --- |
-| Queue capacity (B) | Native operator setting | 192; 0/32/64/128/192/384 | Queued permit ceiling per lane |
+| Queue capacity (B) | Native operator setting | 192; 0/32/64/128/192/384 | Queued permit ceiling per partition |
 | Bytes per batch | Scenario estimate | 64; 64/128/256 | Changes capacity pressure without changing rows |
-| Partitions | Scenario | 1; 1–3 | Independent producer, queue and consumer per lane |
+| Partitions | Scenario | 1; 1–3 | Independent producer, queue and consumer per partition |
 | Producer interval | Scenario timing | 1; 1/2/4 units | Earliest next upstream batch |
-| Consumer interval / start | Scenario demand | 4 / 6 units | Delayed polling exposes eager consumption and backpressure |
+| Consumer interval / start | Scenario demand | 4 (1/2/4/6) / 6 (0/3/6/10) units | Delayed polling exposes eager consumption and backpressure |
 | Speed, seek, Next event | Display | Paused, 1× | Trace remains unchanged |
+
+Changing a setting immediately replaces the run and pauses at zero, keeping
+keyboard focus and playback speed. **Default example** restores the six
+scenario controls. The intervals apply only to the standalone example.
 
 Six batches per partition each hold two synthetic rows. FIFO output preserves
 schema, row order, partition placement and batch boundaries. Producer polls stop
@@ -51,7 +97,7 @@ from the displayed queued/in-flight counters or artificial durations.
 
 ## Presenter and validation
 
-The operator has one shared heading and separate P0/P1/P2 lanes. Inside each lane,
+The operator has one shared heading and separate P0/P1/P2 partitions. Inside each partition,
 read bottom to top: **producer / fetched batch → byte permits → FIFO queue →
 consumer**. The oldest queued batch is at the top with a distinct outline. Each
 token retains its full batch ID and declared bytes; clicking or pressing Enter
@@ -95,7 +141,7 @@ The [presenter](../../src/ui/lessons/buffer/BufferDiagram.tsx) and React-free
 [activity projection](../../src/ui/lessons/buffer/bufferPresentation.ts) consume the existing
 trace. `bufferPermitCost` is shared by the machine and usage accounting so the
 native capped-charge rule has one implementation. The inspector uses the same
-`bufferUsage` selector as the diagram. Mobile lanes scroll locally; the guide,
+`bufferUsage` selector as the diagram. Mobile columns scroll locally; the guide,
 inspector, playback and event stepping remain available. The other standalone
 operators' presenters are unchanged.
 
