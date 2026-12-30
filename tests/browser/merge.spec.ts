@@ -3,8 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/?lesson=sort-preserving-merge-exec";
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
-const apply = (page: Page) =>
-  page.getByRole("button", { name: "Apply", exact: true }).click();
 
 test("picks move only the winning head and are not returned until the batch arrives", async ({
   page,
@@ -76,7 +74,6 @@ test("fetch stops on a partial return; descending and source settings re-record"
 }) => {
   await page.goto(url);
   await page.getByLabel("Fetch", { exact: true }).selectOption("5");
-  await apply(page);
   await slider(page).fill("7.4");
   await expect(page.getByTestId("merge-lane")).toHaveText([
     "P0 · Stopped",
@@ -89,7 +86,6 @@ test("fetch stops on a partial return; descending and source settings re-record"
   await page.getByLabel("Direction").selectOption("desc");
   await page.getByLabel("Input batches").selectOption("6");
   await page.getByLabel("Rows per batch").selectOption("2");
-  await apply(page);
   await expect(slider(page)).toHaveValue("0");
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await page.getByRole("button", { name: "Merged rows" }).click();
@@ -114,14 +110,21 @@ test("fetch alone caps the merge; Skip adds the recorded sort and limit stages",
   const result = page.getByTestId("limit-row-count");
   await expect(skip).toHaveValue("0");
   await fetch.selectOption("3");
-  await apply(page);
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
   await expect(bodies).toHaveCount(1);
   await expect(result).toHaveCount(0);
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(merged).toHaveText("3");
 
+  await page.getByRole("button", { name: "Replay" }).click();
+  await skip.focus();
   await skip.selectOption("2");
-  await apply(page);
+  await expect(skip).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
   await expect(slider(page)).toHaveValue("0");
   await expect(bodies).toHaveCount(3);
   await expect(page.locator(".sort-shared-heading text")).toHaveText([
@@ -185,7 +188,6 @@ test("OFFSET alone can skip every row without a TopK or a result batch", async (
 }) => {
   await page.goto(url);
   await page.getByLabel("Skip", { exact: true }).selectOption("12");
-  await apply(page);
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(page.getByTestId("merge-lesson")).not.toContainText("TopK");
   await expect(page.getByTestId("merge-limit-status")).toHaveText(
@@ -206,7 +208,6 @@ test("embedded four-way merge scrolls together and survives theme and activity c
   await page.goto("/tests/browser/fixtures/local-workspace.html");
   await page.getByRole("button", { name: "Open Merge lesson" }).click();
   await page.getByLabel("Partitions", { exact: true }).selectOption("4");
-  await apply(page);
   await slider(page).fill("1");
   const empty = page.getByTestId("merge-lane").last();
   await expect(empty).toHaveText("P3 · Waiting");

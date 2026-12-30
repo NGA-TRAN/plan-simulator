@@ -29,8 +29,11 @@ export const bufferPermitCost = (batchBytes: number, capacity: number) =>
   Math.min(batchBytes, capacity);
 
 export function bufferUsage(
-  state: BufferState,
-  config: BufferConfig,
+  state: {
+    queues: { bytes: number }[][];
+    inFlight: ({ bytes: number } | null)[];
+  },
+  config: Pick<BufferConfig, "capacity">,
   partition: number,
 ) {
   const queue = state.queues[partition];

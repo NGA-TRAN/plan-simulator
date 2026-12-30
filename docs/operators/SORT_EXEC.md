@@ -35,6 +35,37 @@ followed by a dynamic `filter=[...]` and `sort_prefix=[...]`
 ([DisplayAs, lines 1198–1250][sort.rs]). `PartialSortExec` and
 `PartitionedTopKExec` are separate operators and outside this lesson.
 
+## Shared playback
+
+[`prepareSort(plan, stream?)`](../../src/core/sortPlan.ts) models a small,
+bounded in-memory input with **no declared ordering**. Supply `partitions`,
+`preservePartitioning`, a nullable Int32 `column` and `direction` (`asc` or
+`desc`). `nullsFirst` defaults to true for descending only. Omit `fetch` or
+use `null` for full sort; a positive integer selects TopK. Without partition
+preservation there must already be exactly one input partition. The model
+rejects other plan options. It does not model an ordered prefix, spill, memory
+limits, multiple runs, pushdown into the source or a planner.
+
+`sortFrame(prepared, time)` reads the host playhead in either direction.
+Without a [stream](../../src/core/planStream.ts), work and snapshot are unknown.
+Otherwise supply complete batches, per-partition `endAt` and one `outputBatchSize`.
+`start` previews a batch; `at` admits its rows. The snapshot shows retained
+rows in arrival order, then all output chunks at that partition's EOF, preserving
+row IDs, cells and lineage. This eager drain is illustrative, not measured
+poll timing. Empty partitions emit no batches.
+
+For TopK, nonempty batches in different partitions need distinct `at` times:
+the model rejects ambiguous shared-filter order. The batch sees the preceding
+shared cutoff and can tighten it only after local selection. Stable truncation
+keeps earlier equal keys as one deterministic choice, not a guarantee about
+native tie survivors or heap layout. See DF56
+[small in-memory sort](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/sorts/sort.rs#L685-L730),
+[execution](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/sorts/sort.rs#L1768-L1864)
+and [TopK filtering and emission][topk]. The [model tests](../../tests/core/sortPlan.test.ts)
+check drained WASM TopK batch keys for 1–4 partitions in both directions
+using the recorded input order. See also the
+[native two-partition check](SORT_PRESERVING_MERGE_EXEC.md#shared-playback).
+
 ## Execution contract
 
 `SortExec::execute` ([lines 1367–1453][sort.rs]) chooses one of four streams for
@@ -151,7 +182,7 @@ Learning questions:
    Projection?
 2. What does `preserve_partitioning` change, and why does a parallel plan need a
    merge above the sort?
-3. How does TopK answer `ORDER BY … LIMIT K` with at most K candidates per lane?
+3. How does TopK answer `ORDER BY … LIMIT K` with at most K candidates per partition?
 
 The default input has two partitions with three 4-row batches in total, sorted by
 nullable `k INT ASC NULLS LAST`, with teaching `batch_size = 4`:
@@ -188,9 +219,13 @@ partition polling order could change the shared filter's effect.
 
 ## Standalone controls
 
+Valid changes immediately re-record the example and pause at zero. An empty
+or invalid custom fetch leaves the current run intact. Default example
+restores the controls and starts a fresh paused recording.
+
 Assign whole input batches to partitions in turn, starting at P0. This is
 fixture construction, not a simulated exchange. More partitions than batches
-produce empty lanes. One partition gives `preserve_partitioning=false`.
+produce empty partitions. One partition gives `preserve_partitioning=false`.
 With two to four, the recorded sort preserves partitioning; the separate
 `SortPreservingMergeExec` above it is excluded from the lesson and inspectors.
 
@@ -199,7 +234,7 @@ With two to four, the recorded sort preserves partitioning; the separate
 | Partitions | Scenario and session target | 2; 1–4 | One buffer and sorted output per input stream |
 | Direction | Native sort option | ASC NULLS LAST; DESC NULLS FIRST | Changes output order and NULL placement |
 | Rows per batch | Scenario and teaching `batch_size` | 4; 1–4 | Input batch size and output chunk size |
-| Input batches (total) | Scenario | 3; 1–6 | Changes the number of batches distributed across all lanes |
+| Input batches (total) | Scenario | 3; 1–6 | Changes the number of batches distributed across all partitions |
 | Fetch | Native sort fetch via SQL `LIMIT` | All rows; First 1–24 | Full sort or TopK, with up to K candidates per partition |
 | Playback / seek | Display | 1×, paused | No effect on results or event order |
 
@@ -267,12 +302,12 @@ The earlier model, `src/core/sort.ts` (`SortMachine`), remains as a test
 oracle. It sorts with JavaScript's stable sort. Native ties are unordered, so
 tests compare its tie groups as multisets. For all 192 full-sort UI settings the WASM
 tests check partition membership, local input end before output, batch sizes,
-and ordered keys against the native fixture restricted to each lane's rows.
+and ordered keys against the native fixture restricted to each partition's rows.
 This restriction is a deduction, not a native multi-partition trace.
 
 `src/ui/lessons/sort/SortDiagram.tsx` follows the [shared presentation
 rules](../PRESENTATION.md#operator-layout-and-batch-flow): one box with
-parallel lanes, pending batches below and actual returns above. Partition
+parallel columns, pending batches below and actual returns above. Partition
 bands stay the same on both sides; `From` identifies the original input
 batch, not a third SQL column. Rows reorder in place in a vertical buffer,
 continuing in a second column above 12 rows to bound the height. Reduced

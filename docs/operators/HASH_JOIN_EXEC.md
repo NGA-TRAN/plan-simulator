@@ -1,9 +1,68 @@
 # HashJoinExec lesson
 
-Status: standalone hash-join lesson with DataFusion WASM results, December 20, 2026.
+Status: standalone lesson with DataFusion WASM results and a separate host-driven model.
 ID: `hash-join-exec`. R/S/E/U implemented for the restricted profile; C pending.
 
-## Evidence and native choices
+## Shared playback · DataFusion 56.0.0
+
+[`prepareHashJoin(plan, stream?)`](../../src/core/hashJoinPlan.ts) accepts
+physical `mode`, `type`, probe/output `partitions`, explicit `nullsEqual` and
+`build` (left) and `probe` (right) schemas, each with ordered `columns` and one
+nullable Utf8 `key`. Without the two [streams](../../src/core/planStream.ts),
+`hashJoinFrame(prepared, time)` returns only the plan, output columns and host
+time. Work, rows and completion are unknown. No SQL, planner, fixture assignment,
+metrics or private clock is involved.
+
+- Supply complete, bounded, per-partition batches and `endAt` for both edges.
+  Row and batch IDs must be unique **within each edge**. No missing cells:
+  use explicit NULLs. Payloads are opaque strings, finite numbers or NULL.
+  Pair joins require distinct output names across inputs so neither payload
+  is overwritten. The host owns Arrow type and nullability checks.
+- CollectLeft requires one build stream, shared by all probes. Partitioned
+  requires one build per probe; matchable keys must be colocated. The model
+  rejects observed conflicts but does not certify distribution metadata, hash
+  keys into partitions or move rows. The host must supply compatible distributions.
+- `start` previews work; `at` commits it. The index becomes ready at build
+  EOF. Probe work (including empty-stream EOF) cannot start earlier for that
+  table. A build with no matchable keys skips probing for Inner and both Semi
+  joins; a build with no rows also skips probing for Left and LeftAnti.
+  Such outputs end at build EOF with `skippedProbe`, not a consumed probe EOF.
+- Each committed probe batch records its ID and matching build IDs per probe
+  row. Nonempty results form one illustrative batch at that time. Build-side
+  final rows form a separate batch at local probe EOF, or once at the last
+  shared probe EOF (highest partition on a tie, an illustrative choice).
+  Pair IDs encode `[leftId, rightId]` with NULL for an absent side. Lineage
+  concatenates present sides in that order, falling back to each row's ID.
+  Semi/anti joins retain the selected rows, including their IDs and lineage.
+  Seeking backward only changes which work and returns are visible.
+
+The model assumes an ordinary in-memory build, no dynamic filter or prefetch
+(`execution.hash_join_buffering_capacity = 0`), no residual predicate, projection,
+fetch, mark or null-aware join. Extra plan options are rejected. Neither native
+batch packing, ordering, worker placement nor execution latency is simulated.
+The standalone lesson below shares the relational selection rules, not this
+schedule.
+
+Sources at `7e7ae72a820e2bf87da1205b96639fba334ed2f7` with the
+[locked dependencies](../../datafusion-wasm/Cargo.lock):
+[partition checks and build futures](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/joins/hash_join/exec.rs#L1647-L1770),
+[empty-side policies](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/common/src/join_type.rs#L136-L164),
+[build, probe, visited bitmap and last-finisher emission](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/joins/hash_join/stream.rs#L593-L1125)
+and [join schema and index selection](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/joins/utils.rs)
+(`build_join_schema`, `adjust_indices_by_join_type`, `need_produce_result_in_final`).
+
+[Model tests](../../tests/core/hashJoinPlan.test.ts) verify plan-only state,
+rewind, independent partitions, shared finalization and shortcuts. They compare
+32 result multisets with DataFusion 56 WASM (both modes, eight types, both
+NULL policies; target partitions 2, batch size 3, both
+`datafusion.optimizer.hash_join_single_partition_threshold` and its `_rows`
+counterpart set to zero for Partitioned, otherwise defaults). The locked
+native example with those Partitioned settings and `FULL JOIN ... ON k IS NOT
+DISTINCT FROM fk` returned four A pairs, one NULL pair and three unmatched
+rows. It swapped physical sides and projected back to SQL column order; these
+comparisons validate results, not physical placement or poll times.
+
+## Standalone teaching model · evidence and native choices
 
 Apache DataFusion **55.2.0**, commit `500744d5c25499055e3b2ca46b022bc425989203`,
 Arrow 59.2.0, upstream Cargo.lock.
@@ -65,14 +124,14 @@ matches and do not appear in the lesson's output schema. The adapter checks
 the returned identities, multiplicities and payloads against the model and
 reports discrepancies instead of silently substituting synthetic results.
 It reveals the SQL rows on the [model's timeline](../../src/core/hashJoin.ts).
-In **Teaching steps**, indexing, the last lookup, lane progress, filtering
+In **Teaching steps**, indexing, the last lookup, partition progress, filtering
 and batch grouping are illustrations, not recorded WASM events. Compact and
 detailed views use the same clock and results. **DataFusion replay** switches
 to the physical plan from that same query, including actual input and output
 batches per partition. Changing timelines resets playback, not the query.
-The mode, lane assignment and event order need not match the teaching trace.
+The mode, partition assignment and event order need not match the teaching trace.
 Replay uses the same build
-tables, probe lanes and output arrows as the teaching view.
+tables, probe partitions and output arrows as the teaching view.
 
 ## Settings and execution
 
@@ -89,6 +148,10 @@ Controls expose 1–3 partitions and the eight join types. Duplicates, NULL rows
 null equality and intervals 1/2/4 are under **Input & timing**. The dynamic tab
 also chooses layout mode, filter strategy/off, and whether the probe source
 consumes the filter. Scenario intervals are not native performance knobs.
+Settings immediately replace the run and pause at zero without remounting the
+controls. Removing NULL inputs also clears NULL equality. The consumer toggle
+appears only for an enabled filter and eligible join type. **Default example**
+restores the selected tab's defaults and returns to teaching steps.
 
 The **Dynamic filtering** tab uses a larger probe fixture with interleaved
 misses: A/E/A/B/D/F/A/H by default. The same eight source rows go to WASM
@@ -179,14 +242,14 @@ and unconsumed cases do not create a build accumulator/barrier.
 
 In detailed and compact views, open queues feed one HashJoinExec outline.
 Every build queue sits directly below its table on the left; every probe queue
-feeds its own lane on the right. Solid arrows represent input streams, not
+feeds its own column on the right. Solid arrows represent input streams, not
 workers. CollectLeft shows one build arrow and N probe arrows. Partitioned
 shows N arrows on each side. Both show one output arrow directly above each
-probe lane. Queues preview upcoming inputs; only a scheduled pull advances
+probe partition. Queues preview upcoming inputs; only a scheduled pull advances
 the front batch. They do not measure buffer occupancy or model backpressure.
 Creating a probe stream is distinct from [polling it](https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/joins/hash_join/stream.rs#L685-L691).
 
-Dashed links above the lanes show index dependencies. Once the global filter
+Dashed links above the partitions show index dependencies. Once the global filter
 is published, dashed links below the tables show the relevant keys at each
 probe input. The two sides use compatible placement, so the local index keys
 are exactly the subset of the published union that can match a given probe
@@ -226,14 +289,14 @@ Before composition, validate both schemas, compatible key distribution, build
 boundedness and downstream nullability. Re-audit if build sharing, finalization,
 null semantics or distribution enforcement changes at the selected version.
 
-## Shared presentation and vertical probe lanes
+## Shared presentation and vertical probe partitions
 
 The refinement integrates the shared light/dark surfaces, categorical colors,
 RecordBatch glyphs and stage timings from `src/presentation/`. Probe partitions
-are tall parallel lanes inside one HashJoinExec. Within each lane, the last
+are parallel columns inside one HashJoinExec. Within each partition, the last
 probe row flows upward to logical hash lookup and that row's result. The
 arrow above tracks the partition total. Dashed blue paths express the build-index dependency; amber paths express
-probe data flow. A lane's keyboard/click details retain full matching build rows
+probe data flow. A partition's keyboard/click details retain full matching build rows
 and actual output schemas/values. Partitioned retains one build table per pair;
 CollectLeft retains a single shared table.
 

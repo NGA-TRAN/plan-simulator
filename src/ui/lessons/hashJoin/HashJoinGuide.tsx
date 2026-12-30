@@ -29,18 +29,18 @@ export const HashJoinGuide = () => (
     </p>
     <p>
       Read from the bottom up. Blue input batches feed build tables on the left;
-      amber batches feed probe lanes on the right. Each probe partition has its
-      own output arrow, even when it returns no rows. Arrows represent streams,
-      not workers. Dashed links above the tables show which index each probe
-      uses. Select an output heading to inspect all rows returned by that
+      amber batches feed probe partitions on the right. Each probe partition has
+      its own output arrow, even when it returns no rows. Arrows represent
+      streams, not workers. Dashed links above the tables show which index each
+      probe uses. Select an output heading to inspect all rows returned by that
       partition, or a moving batch to inspect just that batch.
     </p>
     <p>
       First collect the left rows, then build an index after the end of input.
       The index groups keys by matching row IDs, not physical hash buckets. Read
-      each lane from bottom to top: probe row, lookup, rows returned. Select a
-      lane to inspect its most recent lookup or switch to Compact view to see
-      the same step in the plan diagram’s build/probe layout.
+      each partition from bottom to top: probe row, lookup, rows returned.
+      Select a partition to inspect its most recent lookup or switch to Compact
+      view to see the same step in the plan diagram’s build/probe layout.
     </p>
     <h3>Partitioned or CollectLeft</h3>
     <p>

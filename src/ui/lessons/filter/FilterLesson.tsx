@@ -53,12 +53,7 @@ const guide = (
 
 export const FilterLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState(DEFAULT_FILTER);
-  const [draft, setDraft] = useState(config);
   const result = useDataFusionRun(config, buildFilterRun);
-  const apply = (next: FilterConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
@@ -70,44 +65,38 @@ export const FilterLesson = ({ picker }: { picker: ReactNode }) => {
       subtitle="Only TRUE passes. Follow 12 rows through the predicate and see when matches leave as batches."
       run={run}
       modelNote={`DataFusion ${run.version ?? "(version unknown)"} · Synthetic input · Recorded batches, illustrative timing and partition overlap`}
-      onDefault={() => apply(DEFAULT_FILTER)}
+      onDefault={() => setConfig({ ...DEFAULT_FILTER })}
       settings={
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(draft);
-          }}
-        >
+        <form onSubmit={(e) => e.preventDefault()}>
           <SelectSetting
             label="Partitions"
-            value={draft.partitions}
+            value={config.partitions}
             options={[1, 2]}
             onChange={(value) =>
-              setDraft({ ...draft, partitions: Number(value) })
+              setConfig({ ...config, partitions: Number(value) })
             }
           />
           <SelectSetting
             label="Compare amount"
-            value={draft.comparison}
+            value={config.comparison}
             options={COMPARISONS}
             onChange={(value) =>
-              setDraft({
-                ...draft,
+              setConfig({
+                ...config,
                 comparison: value as FilterConfig["comparison"],
               })
             }
           />
-          {draft.comparison !== "IS NULL" && (
+          {config.comparison !== "IS NULL" && (
             <SelectSetting
               label="Threshold"
-              value={draft.threshold}
+              value={config.threshold}
               options={[0, 10, 15, 20, 25, 30, 40, 50, 60]}
               onChange={(value) =>
-                setDraft({ ...draft, threshold: Number(value) })
+                setConfig({ ...config, threshold: Number(value) })
               }
             />
           )}
-          <button className="button secondary">Apply</button>
         </form>
       }
       guide={guide}

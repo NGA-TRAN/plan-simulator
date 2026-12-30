@@ -11,29 +11,21 @@ const NUMERIC_SETTINGS = [
 ] as const;
 
 export const BufferSettings = ({
-  draft,
+  config,
   onChange,
-  onApply,
 }: {
-  draft: BufferConfig;
-  onChange: (draft: BufferConfig) => void;
-  onApply: () => void;
+  config: BufferConfig;
+  onChange: (config: BufferConfig) => void;
 }) => (
-  <form
-    onSubmit={(e) => {
-      e.preventDefault();
-      onApply();
-    }}
-  >
+  <form onSubmit={(e) => e.preventDefault()}>
     {NUMERIC_SETTINGS.map(([key, label, options]) => (
       <SelectSetting
         key={key}
         label={label}
-        value={draft[key]}
+        value={config[key]}
         options={options}
-        onChange={(v) => onChange({ ...draft, [key]: Number(v) })}
+        onChange={(v) => onChange({ ...config, [key]: Number(v) })}
       />
     ))}
-    <button className="button secondary">Apply</button>
   </form>
 );

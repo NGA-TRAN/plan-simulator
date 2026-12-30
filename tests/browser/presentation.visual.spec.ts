@@ -65,13 +65,12 @@ test("dark Aggregate connected stages share their operator surfaces", async ({
   });
 });
 
-test("dark HashJoin has three vertical probe lanes and separate output batches", async ({
+test("dark HashJoin has three vertical probe partitions and separate output batches", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/?lesson=hash-join-exec");
   await page.getByLabel("Probe partitions").selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "9.3");
   await expect(page.locator("[data-join-probe-frame]")).toHaveCount(3);
   await expect(page.locator("[data-join-emitting]")).toHaveCount(3);
@@ -91,7 +90,7 @@ test("dark compact HashJoin shows the shared filter at each source", async ({
   await page.locator(".join-options summary").click();
   await page.getByLabel("Include NULL keys").check();
   await page.getByLabel("NULL equals NULL").check();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await page.locator(".join-options summary").click();
   await page.getByRole("button", { name: "Compact view" }).click();
   await settle(page, "13.1");
   await expect(page.locator('[data-filter-from="0"]')).toHaveCount(3);
