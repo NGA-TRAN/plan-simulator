@@ -8,6 +8,20 @@ async function settle(page: Page, time: string) {
     return document.fonts.ready;
   });
 }
+for (const [fn, theme] of [
+  ["COUNT", "light"],
+  ["MAX", "dark"],
+] as const) {
+  test(`aggregate ${fn} calculation in ${theme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/?lesson=aggregate-exec");
+    await page.getByLabel("Function", { exact: true }).selectOption(fn);
+    await settle(page, "4.2");
+    await expect(
+      page.getByTestId("aggregate-unordered").locator(".aggregate-diagram"),
+    ).toHaveScreenshot(`inline-${fn.toLowerCase()}-${theme}.png`);
+  });
+}
 test("aggregate inline lookup and SUM AVG calculations", async ({ page }) => {
   await page.goto("/?lesson=aggregate-exec");
   await settle(page, "4.2");
@@ -19,7 +33,6 @@ test("aggregate inline lookup and SUM AVG calculations", async ({ page }) => {
   );
   await expect(diagram).toHaveScreenshot("inline-sum-update.png");
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "4.2");
   await expect(diagram.locator("[data-aggregate-count-update]")).toHaveText(
     "n 2 + 2 = 4",
@@ -31,7 +44,6 @@ test("aggregate inline completion and Final merge calculation", async ({
 }) => {
   await page.goto("/?lesson=aggregate-exec");
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "8.2");
   await expect(
     page.getByTestId("aggregate-sorted").locator(".aggregate-diagram"),
@@ -43,7 +55,6 @@ test("aggregate inline completion and Final merge calculation", async ({
     })
     .click();
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "8.2");
   const final = page.locator('[data-pipeline-stage="final"]');
   await expect(final).toHaveScreenshot("inline-final-merge.png");
@@ -112,7 +123,6 @@ test("sorted pipeline compares ordinary hash with ordered waiting and early fina
     .click();
   const card = page.getByTestId("aggregate-pipeline");
   await page.getByLabel("Simulate memory pressure").uncheck();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "7");
   await expect(
     card.locator('[data-pipeline-stage="partial"] [data-group-key]'),
@@ -153,7 +163,6 @@ test("ordered pipeline mobile with three inputs and AVG keeps scenario controls 
     .click();
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "10.5");
   await expect(page).toHaveScreenshot("mobile-pipeline-ordered.png", {
     fullPage: true,
@@ -167,14 +176,12 @@ test("aggregate SinglePartitioned uses three disjoint inputs", async ({
     .getByRole("button", { name: "SinglePartitioned", exact: true })
     .click();
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "8.5");
   await expect(page).toHaveScreenshot("single-partitioned.png", {
     fullPage: true,
   });
   await page.setViewportSize({ width: 1200, height: 1080 });
   await page.getByLabel("Input partitions", { exact: true }).selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "0");
   await expect(page.locator(".aggregate-grid")).toHaveScreenshot(
     "single-partitioned-wrapped-headings.png",
@@ -211,7 +218,6 @@ test("aggregate pipeline mobile controls and optional pressure", async ({
     })
     .click();
   await page.getByLabel("Simulate memory pressure").check();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "8.5");
   await expect(page).toHaveScreenshot("mobile-pipeline.png", {
     fullPage: true,

@@ -32,7 +32,7 @@ export const AggregateGuide = () => (
     <p>
       The teaching hash mapping is A/D/G → P0, B/E/H → P1, C/F/I → P2. These
       bucket numbers are illustrative, not DataFusion’s exact hashes.
-      Repartition preserves sum/count fields and may assemble states into new
+      Repartition preserves state fields and may assemble states into new
       batches; it does not aggregate them. Ordinary hash mixes arrival order, so
       Final waits until input ends. Preserve order keeps a separate queue for
       each input/output pair and merges the smallest head key. It must wait when
@@ -67,12 +67,12 @@ export const AggregateGuide = () => (
       the count. AVG divides sum by count only when producing a final value.
     </p>
     <p>
-      Inside the operator, values follow their key to its group. The calculation
-      explains the consumed batch: previous sum plus this batch’s contribution,
-      and the count update for AVG. Final merges partial states; Partial emits
-      states without division. Dashed rows mark groups just emitted. These
-      highlights add no processing time; DataFusion updates accumulators in
-      batches. Click a value chip to inspect its source rows.
+      Inside the operator, values follow their key to its group. COUNT counts
+      input rows; Final adds the partial counts. MAX keeps the largest value
+      seen for each key, including when merging partial maxima. SUM adds values
+      and AVG tracks both sum and count. Dashed rows mark groups just emitted.
+      These highlights add no processing time; DataFusion updates accumulators
+      in batches. Click a value chip to inspect its source rows.
     </p>
     <h3>Sorted and clustered groups can finish early</h3>
     <p>

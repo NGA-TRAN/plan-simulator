@@ -1,6 +1,6 @@
 # AggregateExec: groups, state and streaming
 
-Status: implemented Aggregate lesson, updated November 18, 2026. It has three explicit
+Status: implemented Aggregate lesson. It has three explicit
 example tabs:
 
 1. **Single**: exactly one input partition; Unordered / Sorted / Clustered comparisons.
@@ -32,6 +32,37 @@ AVG states contain **sum and count**; Final divides the combined sum by the comb
 count, never averages independent averages. SUM states contain **sum only**.
 Lineage/count information retained for teaching does not add fields to SUM's native
 state schema. Partial output remains state even when a local group is complete.
+
+COUNT counts non-null rows, not distinct values or lineage IDs. Final adds
+the partial counts: states of 9 and 1 give 10, not 2. MAX keeps a single
+maximum and merges by taking the larger value. It starts at the first value,
+not zero: `max(-8, -3)` is `-3`. Each simulation models one function.
+
+## Using a shared plan playhead
+
+[`prepareAggregate(plan, input?)`](../../src/core/aggregatePlan.ts) accepts one
+physical node: the exact mode above, function, grouping column names, partition
+count (1–4) and declared order. It does not plan an exchange, rebalance inputs
+or sort them. This is a host API; the standalone tabs keep their small fixtures.
+
+- **Plan only:** `aggregateFrame(prepared, time)` returns the plan, with
+  `snapshot` and `working` unknown. It does not start the standalone example.
+- **Plan and data:** supply batches per partition, `endAt` per partition and
+  `outputBatchSize` (1–8192, a model limit). A batch has a unique ID, partition,
+  rows and commit time `at`. Optional `start` makes the batch visible as work
+  during `[start, at)`. Optional `pressureAt` flushes an unordered Partial after
+  that batch; no automatic pressure threshold applies. The host owns timing,
+  transfers, and any mapping from local output IDs to graph IDs.
+- Give each row a unique ID, lineage, and a stable nonempty string encoding the
+  full key tuple. For `sorted`, the encoding must preserve ascending string
+  order. Use `clustered` for declared complete-key contiguity without that
+  assumption. A compressed non-null COUNT input can supply a positive integer
+  `multiplicity`; otherwise each raw row counts once. Final reads typed states.
+- Prepare once and call `aggregateFrame` with the shared time, including on
+  rewind. `snapshot` contains open groups, outputs so far and per-partition
+  completion. `prepared.run.events` retains batch boundaries. This is a
+  deterministic model on a supplied schedule, not a recording of native polls.
+  See [the host examples](../../tests/core/aggregatePlan.test.ts).
 
 ## Three ordering contracts
 
@@ -122,7 +153,7 @@ must not be mistaken for an ended input.
 - Unordered Partial shows a separate hash table per input. Sorted Partial uses
   the existing completed-group path and active-group teaching view.
 - Every emitted Partial state enters Repartition. Hash selects by **group key**;
-  sum/count fields remain unchanged. The existing router and scalar batch
+  state fields remain unchanged. The existing router and scalar batch
   assembler are reused for ordinary exchange; a state-ID adapter carries the
   full typed payload. Ordered exchange uses separate per-input queues and a
   sorted merge with full target-sized batches plus an EOF tail. It does not use
@@ -230,9 +261,10 @@ the full queue. Equal-key tie order is deterministic, not native scheduling.
   Connected hash routing uses the standalone Repartition
   presenter's row interpolation: colored state rows split into output lanes, and
   retained fragments appear as vertical rows in the output assembly buffers.
-- Controls: example, AVG/SUM, allowed input count, 1–4 rows per batch, optional
-  Partial pressure in the connected example. Shared playback, seek, reset and
-  inspection remain available. Only Single/SinglePartitioned have focused
+- Controls: changing the function, input partition count, rows per batch (1–4)
+  or Partial pressure immediately rebuilds the example and pauses it at zero.
+  The timeline slider is the playhead for all views and stages in the lesson.
+  Changing playback speed preserves the position. Only Single/SinglePartitioned have focused
   ordering views. Wide multiple-input diagrams scroll inside their card on mobile.
 - The old standalone Final and Partial fixtures remain available in the headless
   model for native-reference checks; they are no longer separate UI tabs.
@@ -270,6 +302,23 @@ existing manifest on November 18. Supported lesson modes and synthetic timing
 remain those specified above; no new native execution is claimed.
 
 ## Evidence and validation
+
+**DataFusion 56.0.0**, commit `7e7ae72a820e2bf87da1205b96639fba334ed2f7`:
+[physical modes](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/mod.rs#L274-L324),
+[COUNT update and merge](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/functions-aggregate/src/count.rs#L610-L754),
+[MAX](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/functions-aggregate/src/min_max.rs#L93-L126),
+[contiguous groups](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/clustered_single_stream.rs)
+and [unordered Partial pressure](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/hash_stream.rs#L292-L343).
+
+The [four-partition test](../../tests/core/aggregateRecording.test.ts) uses
+non-null Utf8 keys and Float64 values, target partitions 4, batch size 1024,
+one batch per partition, otherwise recorder defaults. The same query and
+fixture ran in `datafusion-wasm/examples/native.rs` and WASM: Partial → hash
+exchange → FinalPartitioned, returning `(a, 3, -3)` and `(b, 2, 0)` for
+`key, COUNT(val), MAX(val)`. The test feeds the recorded exchange states to
+the model separately for each function and compares unordered results.
+Standalone lessons use DataFusion 56 WASM for final values; their ordering
+comparisons, early emissions, pressure triggers and timing remain modeled.
 
 Existing native reference: **DataFusion 55.2.0**, commit
 `500744d5c25499055e3b2ca46b022bc425989203`, Arrow 59.2.0. The

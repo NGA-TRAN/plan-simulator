@@ -14,7 +14,7 @@ import {
   aggregateRowLabel,
   aggregateFlights,
   aggregateInputQueue,
-  numberLabel,
+  stateLabel,
   AGGREGATE_ROW_STEP,
   AGGREGATE_OUTPUT_TRAVEL,
   AGGREGATE_OUTPUT_FLIGHT,
@@ -48,13 +48,13 @@ const Batch = ({
           key: row.key,
           text:
             row.kind === "state"
-              ? `${row.key} · Σ ${numberLabel(row.sum)}`
+              ? `${row.key} · ${stateLabel(row)}`
               : aggregateRowLabel(row),
           note:
             row.kind === "state"
               ? row.fn === "AVG"
                 ? `count ${row.count}`
-                : "sum state"
+                : `${row.fn.toLowerCase()} state`
               : undefined,
           color: color.fill,
           textColor: color.text,

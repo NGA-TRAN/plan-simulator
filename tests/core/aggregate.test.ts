@@ -109,7 +109,11 @@ test("lesson partitions contain several disjoint groups; Partial shares group ke
         rows
           .map((r) => [
             r.key,
-            r.kind === "value" ? r.value : r.kind === "state" ? r.sum : r.value,
+            r.kind === "state"
+              ? "sum" in r
+                ? r.sum
+                : assert.fail("Expected SUM/AVG state")
+              : r.value,
             r.kind === "state" && r.fn === "AVG" ? r.count : null,
           ])
           .sort();
@@ -189,7 +193,10 @@ test("matches 36 native AggregateExec cases, including input progress at early o
             r.kind === "state"
               ? {
                   key: r.key,
-                  sum: r.sum,
+                  sum:
+                    "sum" in r
+                      ? r.sum
+                      : assert.fail("Expected native SUM/AVG state"),
                   ...(r.fn === "AVG" ? { count: r.count } : {}),
                 }
               : { key: r.key, value: r.kind === "value" ? r.value : null },

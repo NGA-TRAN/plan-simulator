@@ -10,6 +10,7 @@ import type {
 import {
   aggregateOrderName,
   aggregateRowLabel,
+  groupLabel,
 } from "./aggregatePresentation.ts";
 
 const RunData = ({
@@ -39,10 +40,7 @@ const RunData = ({
           <p>
             Active:{" "}
             {state.groups[p]
-              .map(
-                (g) =>
-                  `${g.key}: sum ${g.sum}${fn === "AVG" ? `, count ${g.count}` : ""}`,
-              )
+              .map((g) => `${g.key}: ${groupLabel(g, fn, true)}`)
               .join("; ") || "none"}
           </p>
           <p>
