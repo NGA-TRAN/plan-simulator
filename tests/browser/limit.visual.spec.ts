@@ -32,7 +32,6 @@ test("TopK retains three candidates at replacement", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/?lesson=sort-exec");
   await page.getByLabel("Fetch", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "6");
   await expect(page.getByTestId("sort-buffered-count")).toHaveText("3");
   await expect(page.getByTestId("sort-row-count")).toHaveText("0");
@@ -45,7 +44,6 @@ test("connected ordered limit skips two of five merged rows", async ({
   await page.goto("/?lesson=sort-preserving-merge-exec");
   await page.getByLabel("Fetch", { exact: true }).selectOption("3");
   await page.getByLabel("Skip", { exact: true }).selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page);
   await expect(page.getByTestId("limit-row-count")).toHaveText("3");
   await expect(page.getByTestId("merge-row-count")).toHaveText("5");

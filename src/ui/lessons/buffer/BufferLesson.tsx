@@ -5,7 +5,6 @@ import {
   DEFAULT_BUFFER,
   bufferUsage,
 } from "../../../core/buffer.ts";
-import type { BufferConfig } from "../../../core/buffer.ts";
 import { lessonSnapshot, runLesson } from "../../../core/lessonTrace.ts";
 import { MOTION, presentationEnd } from "../../../presentation/motion.ts";
 import { DataTable, OperatorFrame } from "../../common/OperatorFrame.tsx";
@@ -15,29 +14,17 @@ import { BufferSettings } from "./BufferSettings.tsx";
 
 export const BufferLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState(DEFAULT_BUFFER);
-  const [draft, setDraft] = useState(config);
   const run = useMemo(() => runLesson(new BufferMachine(config)), [config]);
-  const apply = (next: BufferConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
       picker={picker}
       operator="BufferExec"
       title="Let the producer work ahead."
       subtitle="Watch a byte-limited queue fill, pause its producer, and drain when the consumer is ready."
       playbackEnd={presentationEnd(run.time, ...Object.values(MOTION.buffer))}
       run={run}
-      onDefault={() => apply(DEFAULT_BUFFER)}
-      settings={
-        <BufferSettings
-          draft={draft}
-          onChange={setDraft}
-          onApply={() => apply(draft)}
-        />
-      }
+      onDefault={() => setConfig({ ...DEFAULT_BUFFER })}
+      settings={<BufferSettings config={config} onChange={setConfig} />}
       guide={<BufferGuide />}
       inspector={(time) => {
         const s = lessonSnapshot(run, time);

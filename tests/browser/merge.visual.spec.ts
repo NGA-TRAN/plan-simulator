@@ -27,7 +27,6 @@ test("merge shows all four inputs including confirmed empty in dark mode", async
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.getByLabel("Partitions", { exact: true }).selectOption("4");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "5.2");
   await expect(page.getByTestId("merge-lane").last()).toHaveText("P3 · Empty");
   await expect(page.getByTestId("merge-lesson")).toHaveScreenshot(
@@ -48,7 +47,6 @@ test("fetch returns a short batch without draining the inputs", async ({
   page,
 }) => {
   await page.getByLabel("Fetch", { exact: true }).selectOption("5");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "7.4");
   await expect(page.getByTestId("merge-row-count")).toHaveText("5");
   await expect(

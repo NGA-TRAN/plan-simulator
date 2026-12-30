@@ -3,8 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/?lesson=coalesce-partitions-exec";
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
-const apply = (page: Page) =>
-  page.getByRole("button", { name: "Apply", exact: true }).click();
 
 test("one gather forwards intact batches with source identity, history and rewind", async ({
   page,
@@ -75,10 +73,19 @@ test("a sliced batch and an extra read are different fetch stops", async ({
   page,
 }) => {
   await page.goto(url);
+  const control = page.getByLabel("Fetch", { exact: true });
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   for (const fetch of ["4", "5"]) {
-    await page.getByLabel("Fetch", { exact: true }).selectOption(fetch);
-    await apply(page);
+    await control.focus();
+    await control.selectOption(fetch);
+    await expect(control).toBeFocused();
     await expect(slider(page)).toHaveValue("0");
+    await expect(
+      page.getByRole("button", { name: "Play", exact: true }),
+    ).toBeVisible();
     await slider(page).fill((await slider(page).getAttribute("max"))!);
     await expect(page.getByTestId("coalesce-row-count")).toHaveText(fetch);
     await expect(page.getByTestId("coalesce-lane").last()).toHaveText(
@@ -94,7 +101,8 @@ test("a sliced batch and an extra read are different fetch stops", async ({
     await page.keyboard.press("Escape");
   }
   await page.getByRole("button", { name: "Default example" }).click();
-  await expect(page.getByLabel("Fetch", { exact: true })).toHaveValue("all");
+  await expect(control).toHaveValue("all");
+  await expect(slider(page)).toHaveValue("0");
 });
 
 test("embedded lanes scroll together and only an observed end confirms empty", async ({
@@ -104,7 +112,6 @@ test("embedded lanes scroll together and only an observed end confirms empty", a
   await page.goto("/tests/browser/fixtures/local-workspace.html");
   await page.getByRole("button", { name: "Open Coalesce lesson" }).click();
   await page.getByLabel("Partitions", { exact: true }).selectOption("4");
-  await apply(page);
   const empty = page.getByTestId("coalesce-lane").last();
   await slider(page).fill("6");
   await expect(empty).toHaveText("P3 · Waiting");
@@ -131,7 +138,6 @@ test("the received batch travels toward the output and reduced motion snaps", as
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(url);
   await page.getByLabel("Partitions", { exact: true }).selectOption("2");
-  await apply(page);
   const batch = page.locator("[data-flow-received]");
   await slider(page).fill("1");
   const start = (await batch.boundingBox())!;

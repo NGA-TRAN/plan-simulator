@@ -13,8 +13,39 @@ const chipKeys = (page: Page) =>
 
 async function partitions(page: Page, count: string) {
   await page.getByLabel("Partitions", { exact: true }).selectOption(count);
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
 }
+
+test("live TopK edits preserve focus, ignore invalid drafts and restart paused", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=sort-exec");
+  const fetch = page.getByLabel("Fetch", { exact: true });
+  await fetch.selectOption("custom");
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  const rows = page.getByLabel("Rows to fetch");
+  await seek(page, "2");
+  for (const draft of ["", "0", "25", "1.5"]) {
+    await rows.fill(draft);
+    await expect(rows).toHaveValue(draft);
+    await expect(
+      page.getByRole("slider", { name: "Simulation time" }),
+    ).toHaveValue("2");
+    await expect(page.getByTestId("sort-lesson")).toContainText("TopK · K = 3");
+  }
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await rows.fill("7");
+  await expect(rows).toBeFocused();
+  await expect(page.getByTestId("sort-lesson")).toContainText("TopK · K = 7");
+  await expect(page.getByTestId("operator-status")).toHaveText("Ready");
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Default example" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(fetch).toHaveValue("all");
+});
 
 test("one SortExec holds two independent vertical buffers and returns locally sorted rows", async ({
   page,
