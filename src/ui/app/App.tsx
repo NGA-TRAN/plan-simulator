@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { LESSONS } from "../../catalog.ts";
 import type { LessonId } from "../../catalog.ts";
 import { LessonPicker } from "./LessonPicker.tsx";
 import { lessonViews } from "../lessons/views.ts";
+
+const PeakHourPage = lazy(() => import("./PeakHourPage.tsx"));
 
 export const App = () => {
   const [lesson, setLesson] = useState(
@@ -16,6 +18,12 @@ export const App = () => {
     url.searchParams.set("lesson", id);
     window.history.replaceState(null, "", url);
   };
+  if (lesson === "bike-share-hourly-peak")
+    return (
+      <Suspense fallback={<main>Loading Peak hour counts…</main>}>
+        <PeakHourPage />
+      </Suspense>
+    );
   if (!LESSONS.some((entry) => entry.id === lesson))
     return (
       <main>

@@ -9,7 +9,6 @@ export const MOTION = {
     scanFrameMs: 32,
   },
   flow: { input: 1, output: 1.8 },
-  plan: { transfer: 0.85 },
   scan: {
     activity: 0.85,
     readFraction: 0.3,
