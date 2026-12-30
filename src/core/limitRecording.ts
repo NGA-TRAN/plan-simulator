@@ -10,13 +10,9 @@ import {
   type LessonEvent,
   type LessonState,
 } from "./lessonTrace.ts";
+import { limitSlice, type LimitPlan } from "./limitPlan.ts";
 
-export type LimitConfig = {
-  kind: "local" | "global";
-  partitions: number;
-  skip: number;
-  fetch: number | null;
-};
+export type LimitConfig = LimitPlan;
 export const DEFAULT_LOCAL_LIMIT: LimitConfig = {
   kind: "local",
   partitions: 3,
@@ -181,15 +177,18 @@ export function buildLimitRun(engine: DataFusion, config: LimitConfig) {
 
         // Inferred from LimitStream::poll_and_skip and stream_limit. Even
         // fetch=0 can poll the child before checking the remaining fetch.
-        const skipped = ids.slice(0, lane.skip);
-        const rest = ids.slice(skipped.length);
+        const {
+          skipped,
+          selected,
+          excluded,
+          stopped: stop,
+        } = limitSlice(ids, lane.skip, lane.remaining);
         lane.skip -= skipped.length;
-        pending = rest.slice(0, lane.remaining ?? rest.length);
-        const excluded = rest.slice(pending.length);
+        pending = selected;
         for (const id of skipped) lane.rows[id] = "Skipped";
         for (const id of pending) lane.rows[id] = "Selected";
         for (const id of excluded) lane.rows[id] = "Excluded";
-        stopped = rest.length > 0 && pending.length === lane.remaining;
+        stopped = stop;
         record(
           8,
           `skip ${skipped.length}, select ${pending.length}, exclude ${excluded.length}`,
