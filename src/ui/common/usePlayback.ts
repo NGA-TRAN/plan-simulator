@@ -21,14 +21,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
  *   playback from 0. Playback pauses automatically when it reaches `end`.
  */
 export function usePlayback(end: number, run?: object) {
-  // A tick already queued in React can commit after a settings change, even
-  // after cancelAnimationFrame. Only display positions from the current run.
-  const [position, setPosition] = useState({ run, time: 0 });
-  const time = position.run === run ? position.time : 0;
-  const setTime = useCallback(
-    (time: number) => setPosition({ run, time }),
-    [run],
+  // Seeks are explicit positions. Animation ticks may already be queued in
+  // React when settings change, so only accept ticks for the current run.
+  const [position, setTime] = useState<number | { run: object; time: number }>(
+    0,
   );
+  const time =
+    typeof position === "number"
+      ? position
+      : position.run === run
+        ? position.time
+        : 0;
   const timeRef = useRef(time);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -50,22 +53,19 @@ export function usePlayback(end: number, run?: object) {
         initial +
           ((now - start) / 1000) * MOTION.playback.unitsPerSecond * speed,
       );
-      setTime(next);
+      setTime(run ? { run, time: next } : next);
       if (next >= end) setPlaying(false);
       else frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame);
-  }, [playing, speed, end, setTime]);
+  }, [playing, speed, end, run]);
 
   const pause = () => setPlaying(false);
-  const seek = useCallback(
-    (next: number) => {
-      setPlaying(false);
-      setTime(next);
-    },
-    [setTime],
-  );
+  const seek = useCallback((next: number) => {
+    setPlaying(false);
+    setTime(next);
+  }, []);
   const togglePlay = () => {
     if (finished) setTime(0);
     setPlaying(!playing);
