@@ -21,11 +21,11 @@ the limited variant adds `: fetch=4` or `: fetch=5` here. No aliases.
 The [fixture and adapter](../../src/core/coalescePartitionsRecording.ts)
 use a synthetic memory table `t(id Int32 NOT NULL, amount Int32 NOT NULL)`.
 IDs are unique and `amount = id × 10`. The batches below list IDs.
-There is no declared source sort, even though each lane's IDs increase.
+There is no declared source sort, even though each partition's IDs increase.
 
 - **Partitions** (scenario and session target): 2–4, default 3. P0 supplies
   `[1 2 3] [4 5]`, P1 `[6 7] [8 9 10]`. Add P2 `[11]` at three. At four,
-  also add P3 with no batches. One input lane per supplied partition.
+  also add P3 with no batches. One input stream per supplied partition.
 - **Fetch** (SQL/native): All rows by default. `SELECT id, amount, row_number()
   OVER () AS r FROM t` needs one stream for the window. Stop at the output
   of the gather, before `BoundedWindowAggExec` and `ProjectionExec`.
@@ -33,8 +33,9 @@ There is no declared source sort, even though each lane's IDs increase.
   The gather is then the root; the source also receives fetch pushdown.
   Re-record rather than truncate an earlier run.
 - **Runtime:** batch size 4, default optimizer settings and unbounded memory
-  pool. **Display:** paused at 1×. Apply starts at zero. Seek, speed, theme
-  and reduced motion do not change the recording.
+  pool. **Display:** initially paused at 1×. Changing either setting records
+  the new query immediately and pauses at zero. Seek, speed, theme and reduced
+  motion do not change the recording.
 
 In the default browser run, output P0 returns `[1 2 3] [6 7] [11] [4 5]
 [8 9 10]`. The first batch leaves before the other inputs have supplied
@@ -77,12 +78,42 @@ Baseline metrics on output P0 include `output_rows` (rows), `output_batches`
 timestamps. The lesson counts completed polls, not aggregated metrics.
 It does not estimate memory, timings, task placement or queue depth.
 
+## Host-scheduled physical plan
+
+[`prepareCoalescePartitions({ partitions, fetch }, stream?)`](../../src/core/coalescePartitionsPlan.ts)
+models the supplied node, without running SQL or pushing fetch into its child.
+Use a positive input count (including one), and a nonnegative safe integer
+fetch or `null` for no cap. Without a stream, `coalescePartitionsFrame(prepared,
+time)` has no snapshot or work estimate. The recorded lesson stays separate.
+
+The host supplies a complete [PlanStream](../../src/core/planStream.ts).
+`at` determines delivery; `start` only previews it. For simultaneous batches
+from different inputs supply `order`, a list of **all** batch IDs, including
+any unread suffix. Missing, repeated, backwards or out-of-order deliveries within a partition
+are errors. `reads` and `inputEnded` are per source. `outputs[0]` retains the
+source partition, batch and row IDs, cells and lineage, including on slices.
+An empty batch is forwarded; an empty partition contributes only its end.
+
+The illustrative consumer drains ready batches before same-time EOFs. It
+polls immediately after an exact fetch (at time zero for fetch zero), so only
+an already-ready batch can count as an extra read. A slice releases the
+stream immediately. Unobserved ends stay unobserved after release. This
+models demand at the gather, not producer read-ahead, channel contention,
+worker placement, elapsed time or cancellation.
+
+[Model tests](../../tests/core/coalescePartitionsPlan.test.ts) use the WASM
+delivery order to check slices and reads, and compare complete outputs as
+multisets with the pinned native cases. A separate native DF56 check with
+the same table schema, batch size 4, target 3, inputs `[1 2 3]`, `[4 5]`,
+empty and `LIMIT 4` returned `[1 2 3] [4]`. All three producers reported
+EOF, which need not happen under a different schedule.
+
 ## Reading and checking playback
 
 The [diagram](../../src/ui/lessons/coalescePartitions/CoalesceDiagram.tsx)
 shows one box, aligned pending previews below, separate input states inside
 and one returned stream above. Previews come from upcoming recorded reads,
-not the entire supplied table. Only input EOF confirms an empty lane. The
+not the entire supplied table. Only input EOF confirms an empty partition. The
 From label and color trace a batch to its source by checked row identity;
 they are not columns or recorded routing events. The browser adapter checks
 the engine version, typed plan shape, schema values, batch boundaries and

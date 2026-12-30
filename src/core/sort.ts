@@ -58,10 +58,12 @@ export function compareSortKeys(
   a: number | null,
   b: number | null,
   direction: SortConfig["direction"],
+  nullsFirst = direction === "desc",
 ) {
   if (a === b) return 0;
-  const ascending =
-    a === null ? 1 : b === null ? -1 : a < b ? -1 : a > b ? 1 : 0;
+  if (a === null) return nullsFirst ? -1 : 1;
+  if (b === null) return nullsFirst ? 1 : -1;
+  const ascending = a < b ? -1 : a > b ? 1 : 0;
   return direction === "asc" ? ascending : -ascending;
 }
 

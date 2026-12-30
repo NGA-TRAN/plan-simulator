@@ -158,22 +158,25 @@ test("batch movement follows the playhead and respects reduced motion", async ({
   expect((await input.boundingBox())!.y).toBe(initial);
 });
 
-test("Apply changes the predicate and layout, including no matches and IS NULL", async ({
+test("filter settings change immediately, including no matches and IS NULL", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?lesson=filter-exec");
   const clock = page.getByRole("slider");
+  await clock.fill("3");
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  await play.click();
   await page.getByLabel("Partitions", { exact: true }).selectOption("1");
+  await expect(clock).toHaveValue("0");
+  await expect(play).toBeVisible();
+  await expect(page.getByRole("button", { name: "Apply" })).toHaveCount(0);
   await page.getByLabel("Threshold").selectOption("60");
-  const apply = page.getByRole("button", { name: "Apply" });
-  await apply.click();
   await expect(page.locator('[data-surface="activity"]')).toHaveCount(1);
   await expect(page.getByTestId("flow-operator")).toHaveCount(1);
   await clock.fill((await clock.getAttribute("max"))!);
   await expect(page.getByText("No rows passed")).toBeVisible();
   await page.getByLabel("Compare amount").selectOption("IS NULL");
-  await apply.click();
   await expect(clock).toHaveValue("0");
   await clock.fill((await clock.getAttribute("max"))!);
   await expect(page.getByRole("article")).toContainText(

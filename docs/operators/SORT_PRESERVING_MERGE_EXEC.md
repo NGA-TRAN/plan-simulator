@@ -26,6 +26,43 @@ edges, partition counts, sort key, fetches and skip, not these strings.
   [GlobalLimitExec](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/limit.rs#L146-L272)
   and [LimitStream skipping and slicing](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/limit.rs#L634-L749)
 
+## Shared playback
+
+[`prepareSortPreservingMerge(plan, stream?)`](../../src/core/sortPreservingMergePlan.ts)
+accepts at least two bounded, already ordered partitions. Use the
+[Sort key and fetch fields](SORT_EXEC.md#shared-playback) without
+`preservePartitioning`. There is one output; `fetch` caps the global prefix.
+Zero fetch, one-input forwarding, skip, multiple keys and other plan options
+are outside this model. No implicit sort or limit node is added.
+
+`sortPreservingMergeFrame(prepared, time)` returns unknown work and snapshot
+without a [stream](../../src/core/planStream.ts). A supplied stream specifies
+`outputBatchSize`, all batches and input end times. The model validates local
+order across batches, skips empty batches and preserves row IDs, cells and
+lineage. `start` is preview only. At each supplied boundary it eagerly picks
+while every input has a head or observed EOF. Only the winner advances.
+The unfinished batch waits for refill, returning on size, fetch or exhaustion.
+`inputEnded` tracks observed input ends. The single output (`ended[0]`)
+can finish before all input ends are observed when fetch is reached.
+Rewinding uses the same decisions and never invents a poll duration.
+
+For equal heads the model favors fewer picks of that key, then lower input
+index. This is an illustrative tie policy, not a reproduction of the DF56
+loser tree or a prediction of tied identities at a fetch boundary. The
+standalone lesson below uses the actual recording instead.
+
+[Model checks](../../tests/core/sortPlan.test.ts) compare batch keys and
+complete tie groups against DF56 WASM for both directions, both NULL placements
+and full or limited output. With the same synthetic memory table
+`t(score Int32 nullable, label Utf8)`, target partitions 2, `batch_size=2`,
+default memory pool, P0 `[NULL,3] [1,3]` and P1 `[4,2]`, the locked
+[native recorder](../../datafusion-wasm/examples/native.rs) gave:
+
+- `ORDER BY score ASC NULLS LAST LIMIT 4`: local TopK P0 `[1,3] [3,NULL]`,
+  P1 `[2,4]`; merge `[1,2] [3,3]`.
+- `ORDER BY score DESC NULLS LAST`: local sort P0 `[3,3] [1,NULL]`,
+  P1 `[4,2]`; merge `[4,3] [3,2] [1,NULL]`.
+
 ## Scenario and controls
 
 How can the first globally ordered batch leave before all inputs end?
@@ -38,13 +75,17 @@ Use the default unbounded memory pool and no declared source ordering.
 
 | Setting | Kind and default | Effect |
 | --- | --- | --- |
-| Partitions | Scenario and session target, 2 (2–4) | Assign whole source batches cyclically, starting at P0. One independently sorted input lane per partition, always one merge output. Four partitions at defaults leave P3 empty. |
+| Partitions | Scenario and session target, 2 (2–4) | Assign whole source batches cyclically, starting at P0. One independently sorted stream per partition, always one merge output. Four partitions at defaults leave P3 empty. |
 | Direction | SQL, ASC NULLS LAST or DESC NULLS FIRST | Change both local sort and merge order. |
 | Input batches (total) | Scenario, 3 (1–6) | Source batch count, not the number of child returns. Repeat Sort's key sequence with fresh identities. |
 | Rows per batch | Scenario and session `batch_size`, 4 (1–4) | Change source packing and output target together. |
 | Fetch | SQL, all rows (default) or first 1–24 | `LIMIT n` selects `SortExec(TopK)` and a bounded merge. Re-record, do not truncate a previous run. |
 | Skip | SQL, 0 (0–24) | Positive `OFFSET s` adds `GlobalLimitExec` and shows the connected example, starting with the source batches consumed by each sort. |
-| Playback | Display, paused at 1× | Apply resets the run. Speed, seek, stepping, theme and reduced motion preserve event order. |
+| Playback | Display, paused at 1× | Speed, seek, stepping, theme and reduced motion preserve event order. |
+
+Valid setting changes immediately re-record and pause at zero. Invalid or
+empty custom fetch edits leave the current run intact. Default example
+restores all settings, including Skip.
 
 In the default run P0 supplies `[3b 3k 4i 5d]`, then `[6l 7a 8j NULL-c]`.
 P1 supplies `[1e 2h 5f 9g]`. Output P0 returns `[1e 2h 3b 3k]` **before**
@@ -56,12 +97,12 @@ Tie order is an observation, not a SQL guarantee.
 
 ## Connected example: Skip 2, Fetch 3
 
-Apply **First 3** and **Skip 2** with the other defaults. The recorded
+Select **First 3** and **Skip 2** with the other defaults. The recorded
 DataFusion 56 SQL plan for `ORDER BY k ASC LIMIT 3 OFFSET 2` has:
 
 1. `DataSourceExec` with two partitions. The lesson shows its returns as
    Sort inputs. The first partition reads eight rows, the second four.
-2. One `SortExec(TopK)` with two partition lanes, each capped at **5**, not
+2. One `SortExec(TopK)` with two partitions, each capped at **5**, not
    necessarily returning five. In this recording the merge receives
    `[3b 3k 4i 5d]` and `[1e 2h 5f]`. Shared TopK filters can prune candidates,
    and demand may stop before another return. Do not infer discarded rows,
@@ -138,7 +179,7 @@ top. Previews below are upcoming recorded batches, not a measured queue.
 Each input has one cursor. The shared dashed batch is unfinished, never
 counted as output. `From` identifies the input partition and source batch.
 **Merged rows** shows the merge history before skipping. **Result rows** shows
-the distinct limit returns. In the connected example each sort lane shows its
+the distinct limit returns. In the connected example each SortExec partition shows its
 latest complete return separately from the advancing cursor. Use **Next event** or
 the text inspector to follow choices, Enter/Space to inspect a batch and
 Escape to close. Reduced motion removes travel; narrow layouts scroll together.

@@ -35,17 +35,12 @@ export const HashJoinLesson = ({ picker }: { picker: ReactNode }) => {
     scenario("collect-left", DEFAULT_JOIN),
   );
   const example = config.dynamicFilter === undefined ? config.mode : "dynamic";
-  const [draft, setDraft] = useState(config);
   const [replay, setReplay] = useState(false);
   const result = useDataFusionRun(config, hashJoinRunFromDataFusion);
-  const apply = (next: JoinConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   const selectExample = (next: Example) => {
     focusTab.current = true;
     setReplay(false);
-    apply(scenario(next, config));
+    setConfig(scenario(next, config));
   };
   useEffect(() => {
     if (focusTab.current) {
@@ -59,7 +54,6 @@ export const HashJoinLesson = ({ picker }: { picker: ReactNode }) => {
   const { plan, join } = run;
   return (
     <OperatorFrame
-      key={JSON.stringify([config, replay])}
       picker={picker}
       operator="HashJoinExec"
       title="Build a table. Stream the other side."
@@ -104,15 +98,9 @@ export const HashJoinLesson = ({ picker }: { picker: ReactNode }) => {
       }
       onDefault={() => {
         setReplay(false);
-        apply(scenario(example, DEFAULT_JOIN));
+        setConfig(scenario(example, DEFAULT_JOIN));
       }}
-      settings={
-        <HashJoinSettings
-          draft={draft}
-          onChange={setDraft}
-          onApply={() => apply(draft)}
-        />
-      }
+      settings={<HashJoinSettings config={config} onChange={setConfig} />}
       guide={<HashJoinGuide />}
       inspector={(time) =>
         replay ? (

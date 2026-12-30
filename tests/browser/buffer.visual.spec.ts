@@ -9,10 +9,6 @@ async function settle(page: Page, time: string) {
     return document.fonts.ready;
   });
 }
-async function apply(page: Page) {
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(page.getByTestId("time")).toContainText("0.0");
-}
 
 test("Buffer inline return releases permits and resumes the held batch", async ({
   page,
@@ -37,7 +33,6 @@ test("Buffer distinguishes oversized memory from permits and zero capacity", asy
   await page.goto("/?lesson=buffer-exec");
   await page.getByLabel("Queue capacity (B)").selectOption("32");
   await page.getByLabel("Bytes per batch").selectOption("256");
-  await apply(page);
   await settle(page, "4");
   await expect(page.locator("[data-buffer-resident]")).toHaveText(
     "= 512 B here",
@@ -47,7 +42,6 @@ test("Buffer distinguishes oversized memory from permits and zero capacity", asy
   );
   await page.getByLabel("Queue capacity (B)").selectOption("0");
   await page.getByLabel("Consumer starts at").selectOption("10");
-  await apply(page);
   await settle(page, "7");
   await expect(page.getByTestId("buffer-queued")).toHaveText("6");
   await expect(page.locator("[data-buffer-permits]")).toHaveText(
@@ -64,7 +58,6 @@ test("Buffer shows an early consumer waiting without any returned batch", async 
   await page.goto("/?lesson=buffer-exec");
   await page.getByLabel("Producer interval").selectOption("4");
   await page.getByLabel("Consumer starts at").selectOption("0");
-  await apply(page);
   await settle(page, "3.9");
   await expect(page.locator("[data-buffer-consumer]")).toHaveText(
     "Waiting for data",

@@ -12,8 +12,31 @@ See [`FilterExec` and `FilterExecStream`](https://github.com/apache/datafusion/b
 (`try_new`, `compute_properties`, `maintains_input_order`, `execute`,
 `poll_next`) and the [batch coalescer](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/coalesce/mod.rs).
 R/S/E/U: scoped to the source, executable fixture, adapter and presenter below.
-C: no new full-plan support. The lesson does not parse arbitrary SQL or infer
-row identity from plan text, timings or metrics.
+The lesson does not parse arbitrary SQL or infer row identity from plan text,
+timings or metrics.
+
+## Shared playback
+
+[`prepareFilter(plan, stream?)`](../../src/core/filterPlan.ts) accepts a named
+nullable Int32 column, one of the comparisons below and the partition count.
+The plan alone gives no decisions, counts or completion state. The optional
+[stream](../../src/core/planStream.ts) supplies batches per partition, unique
+batch and row IDs, cells, optional lineage, an output batch target and each
+input's end time. An empty partition must be explicit.
+
+`filterFrame(prepared, time)` previews work from `start` until `at`. At `at`
+the model evaluates the batch, retains whole matching rows and drains ready
+batches; EOF flushes any tail. The model uses the same scalar batch assembler
+as Repartition, independently per partition. This is an illustrative eager
+drain, not a measurement of downstream polls. The standalone lesson continues
+to use actual recorded returns.
+
+See [DataFusion 56 filtering](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/filter.rs#L1722-L1798),
+[the half-target threshold](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/coalesce/mod.rs#L44-L55)
+and [Arrow 60.2 filtered coalescing](https://github.com/apache/arrow-rs/blob/60.2.0/arrow-select/src/coalesce.rs#L883-L944).
+Native DataFusion 56, target partitions 1, batch size 3 and the default
+predicate returned `[2, 7, 8]` then `[9, 11]`. [Model checks](../../tests/core/filterPlan.test.ts)
+compare both layouts and six predicate choices against the WASM recordings.
 
 ## Fixture and controls
 
@@ -28,7 +51,7 @@ nullable Int32. Four ordered batches contain rows 1–12:
 It also sets the session target partition count. The batch size target is 3.
 These are scenario choices, not engine defaults. The SQL comparison is `>=`,
 `>`, `=`, `<` with a preset integer threshold, or `IS NULL` with no threshold.
-Apply runs the new query and starts paused. Playback speed and seeking only
+Settings run the new query immediately and pause at zero. Playback speed and seeking only
 change the display.
 
 ## Execution and interpretation
@@ -64,7 +87,7 @@ column reads bottom to top. The pending input tables move up until consumed;
 the work area retains the latest batch and its decisions. A count of matches
 awaiting return is **not** another output batch. Only recorded returns emerge
 above the operator. New batches push older ones up; **Inspect data** retains
-their full history. On narrow displays, scroll the lanes sideways together.
+their full history. On narrow displays, scroll the partitions sideways together.
 
 ## Validation
 

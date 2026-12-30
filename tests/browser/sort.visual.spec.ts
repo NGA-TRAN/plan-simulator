@@ -13,7 +13,6 @@ async function settle(page: Page, time: string) {
 test("sort buffering in one vertical column", async ({ page }) => {
   await page.goto("/?lesson=sort-exec");
   await page.getByLabel("Partitions", { exact: true }).selectOption("1");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const card = page.getByTestId("sort-lesson");
   await settle(page, "6");
   await expect(page.getByTestId("sort-buffered-count")).toHaveText("12");

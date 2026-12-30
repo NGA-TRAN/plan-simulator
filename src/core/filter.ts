@@ -18,10 +18,11 @@ export const DEFAULT_FILTER: FilterConfig = {
 export type FilterRow = { id: number; amount: number | null };
 export type Truth = "TRUE" | "FALSE" | "UNKNOWN";
 
-// This explanation is checked against the returned rows; it never supplies output.
+// The lesson checks these decisions against recorded outputs. A host-supplied
+// stream can also use the same predicate without a recording.
 export function filterResult(
   value: number | null,
-  config: FilterConfig,
+  config: FilterConfig | { comparison: "IS NULL"; threshold?: never },
 ): Truth {
   const { comparison, threshold } = config;
   if (comparison === "IS NULL") return value === null ? "TRUE" : "FALSE";
