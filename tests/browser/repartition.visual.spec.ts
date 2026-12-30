@@ -38,7 +38,6 @@ test("repartition mobile cues distinguish whole pieces and EOF tails", async ({
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("2");
   await page.getByLabel("Key distribution").selectOption("mostly-a");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("button", { name: "Hash by key", exact: true }).click();
   const diagram = page
     .getByTestId("repartition-hash")
@@ -90,7 +89,6 @@ test("repartition skew exposes output imbalance and partial batches", async ({
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("2");
   await page.getByLabel("Key distribution").selectOption("mostly-a");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("13.1");
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
@@ -109,7 +107,6 @@ test("repartition three inputs keep dense batches and controls readable", async 
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("3");
   await page.getByLabel("Rows per batch", { exact: true }).fill("12");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("4.5");
   const flights = page
     .getByTestId("repartition-hash")
