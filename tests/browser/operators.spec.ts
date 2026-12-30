@@ -20,6 +20,38 @@ async function finish(page: Page) {
 async function apply(page: Page) {
   await page.getByRole("button", { name: "Apply", exact: true }).click();
 }
+test("projection settings update immediately and pause at zero without losing focus", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=projection-exec");
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const partitions = page.getByLabel("Partitions", { exact: true });
+  await slider.fill("3");
+  await play.click();
+  await partitions.focus();
+  await partitions.selectOption("2");
+  await expect(slider).toHaveValue("0");
+  await expect(play).toBeVisible();
+  await expect(partitions).toBeFocused();
+  await expect(page.locator(".projection-partition-title")).toHaveText([
+    "P0",
+    "P1",
+  ]);
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("tab", { name: "Date bin", exact: true }).click();
+  await slider.fill("3");
+  await page.getByLabel("Bin width (s)").selectOption("30");
+  await expect(slider).toHaveValue("0");
+  await slider.fill("3");
+  await expect(
+    page.locator('[data-flow-output] [data-projection-row="R1"] text'),
+  ).toHaveText(["A", "-30", "10"]);
+  await page.getByLabel("Origin offset (s)").selectOption("15");
+  await expect(slider).toHaveValue("0");
+});
 test("projection shows numeric inputs and matching expressions in one streaming panel", async ({
   page,
 }) => {
@@ -66,7 +98,6 @@ test("projection shows numeric inputs and matching expressions in one streaming 
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
   await page.getByLabel("Rows per batch").selectOption("1");
   await page.getByLabel("Input batches per partition").selectOption("6");
-  await apply(page);
   await expect(page.getByTestId("time")).toContainText("0.0");
   await finish(page);
   await expect(page.getByTestId("projection-row-count")).toHaveText("18");
@@ -155,7 +186,6 @@ test("projection Date bin tab preserves key/value and opens projected rows only 
   ).toHaveText(["C", "NULL", "60"]);
   await page.getByLabel("Bin width (s)").selectOption("30");
   await page.getByLabel("Origin offset (s)").selectOption("15");
-  await apply(page);
   await finish(page);
   await page
     .getByRole("button", { name: "Projected rows", exact: true })
@@ -281,7 +311,6 @@ test("projection inside explains reused/computed arrays and assembly without adv
     page.getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await apply(page);
   await seek(page, "3.3");
   await page
     .getByRole("button", { name: "Inspect inside", exact: true })
@@ -307,7 +336,6 @@ test("projection inside Date bin shows only timestamp dependencies and retains N
   await page.getByRole("tab", { name: "Date bin", exact: true }).click();
   await page.getByLabel("Bin width (s)").selectOption("30");
   await page.getByLabel("Origin offset (s)").selectOption("15");
-  await apply(page);
   await seek(page, "6.5");
   await page
     .getByRole("button", { name: "Inspect inside", exact: true })
@@ -373,7 +401,6 @@ test("projection Date bin shows all three partitions on desktop and reaches the 
   await page.goto("/?lesson=projection-exec");
   await page.getByRole("tab", { name: "Date bin", exact: true }).click();
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await apply(page);
   await seek(page, "5.7");
   const flow = page.locator(".operator-flow-scroll");
   await expect(
@@ -752,7 +779,7 @@ test("HashJoin input movement is smooth, reversible and contained on three-parti
     .click();
   await expect(page.getByRole("dialog").locator("tbody tr")).toHaveCount(7);
 });
-test("new lessons keep help optional, support keyboard inspection, and reset on apply", async ({
+test("new lessons keep help optional and support keyboard inspection and reset", async ({
   page,
 }) => {
   await page.goto("/?lesson=projection-exec");
@@ -784,7 +811,7 @@ test("new lessons keep help optional, support keyboard inspection, and reset on 
       .locator("td"),
   ).toHaveText(["1", "3", "2"]);
   await page.keyboard.press("Escape");
-  await apply(page);
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("0.0");
   for (const id of ids) {
     await page.getByLabel("Basic operators").selectOption(id);

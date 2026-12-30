@@ -4,7 +4,10 @@ import type {
 } from "../../../core/partitionedScan.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { PartitionedScanFileDetails } from "./PartitionedScanFileDetails.tsx";
-import { partitionedKeySummary } from "./partitionedScanPresentation.ts";
+import {
+  fileOrder,
+  partitionedKeySummary,
+} from "./partitionedScanPresentation.ts";
 
 export type PartitionedScan = ReturnType<typeof createPartitionedScan>;
 
@@ -59,9 +62,9 @@ export const PartitionInspector = ({
       {comparison.runs.map((r) => (
         <section key={r.id}>
           <h3>
-            {r.id === "sorted"
+            {fileOrder(r.id, config.filesPerPartition) === "Sorted"
               ? "Sorted: low to high"
-              : "Unordered: mixed file order"}
+              : "Unsorted: mixed file order"}
           </h3>
           <DataTable
             columns={[

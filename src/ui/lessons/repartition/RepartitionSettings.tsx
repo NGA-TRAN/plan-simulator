@@ -1,9 +1,7 @@
 import { DEFAULT_REPARTITION } from "../../../core/repartition.ts";
 import type { RepartitionInput } from "../../../core/repartition.ts";
 
-/** The form's values. Number inputs stay text until Apply, so a field can be
- * cleared while typing.
- */
+/** Keep number fields editable even when temporarily blank or invalid. */
 export type RepartitionDraft = ReturnType<typeof toDraft>;
 
 export const toDraft = (input: RepartitionInput) => ({
@@ -13,7 +11,7 @@ export const toDraft = (input: RepartitionInput) => ({
   distribution: input.distribution,
 });
 
-const toInput = (draft: RepartitionDraft): RepartitionInput => ({
+export const toInput = (draft: RepartitionDraft): RepartitionInput => ({
   inputs: Number(draft.inputs),
   outputs: DEFAULT_REPARTITION.outputs,
   batchesPerInput: Number(draft.batchesPerInput),
@@ -30,21 +28,16 @@ export const RepartitionSettings = ({
   draft,
   error,
   onChange,
-  onApply,
 }: {
   draft: RepartitionDraft;
   error: string;
   onChange: (draft: RepartitionDraft) => void;
-  onApply: (input: RepartitionInput) => void;
 }) => (
   <>
     <form
       className="repartition-settings"
       noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        onApply(toInput(draft));
-      }}
+      onSubmit={(e) => e.preventDefault()}
     >
       <label>
         Input partitions
@@ -90,13 +83,10 @@ export const RepartitionSettings = ({
           <option value="mostly-a">Mostly A (75%)</option>
         </select>
       </label>
-      <button className="button secondary" type="submit">
-        Apply
-      </button>
     </form>
     {error && (
       <p className="error" role="alert">
-        {error}
+        {error} Showing the last valid settings.
       </p>
     )}
   </>

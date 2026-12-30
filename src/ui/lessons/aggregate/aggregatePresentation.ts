@@ -2,6 +2,7 @@ import { MOTION } from "../../../presentation/motion.ts";
 import { shadedDataAppearance } from "../../../presentation/colors.ts";
 import type {
   AggregateConfig,
+  AggregateGroup,
   AggregateOrder,
   AggregateRow,
   AggregateRun,
@@ -61,9 +62,35 @@ export function aggregatePartitionLabel(config: AggregateConfig, p: number) {
 }
 export const numberLabel = (value: number) =>
   Number.isInteger(value) ? String(value) : Number(value.toFixed(3)).toString();
+export function stateLabel(
+  row: Extract<AggregateRow, { kind: "state" }>,
+  space = " ",
+) {
+  switch (row.fn) {
+    case "COUNT":
+      return `n${space}${row.count}`;
+    case "MAX":
+      return `max${space}${numberLabel(row.max)}`;
+    case "SUM":
+    case "AVG":
+      return `Σ${space}${numberLabel(row.sum)}`;
+  }
+}
+export function groupLabel(
+  group: AggregateGroup,
+  fn: AggregateConfig["fn"],
+  verbose = false,
+) {
+  if (fn === "MAX") return `max ${numberLabel(group.max!)}`;
+  if (fn === "COUNT") return `${verbose ? "count" : "n"} ${group.count}`;
+  const sum = verbose ? `sum ${group.sum}` : `Σ ${numberLabel(group.sum)}`;
+  return fn === "AVG"
+    ? `${sum}${verbose ? ", count" : " · n"} ${group.count}`
+    : sum;
+}
 export function aggregateRowLabel(row: AggregateRow) {
   return row.kind === "state"
-    ? `${row.key} · Σ ${numberLabel(row.sum)}${row.fn === "AVG" ? ` · n ${row.count}` : ""}`
+    ? `${row.key} · ${stateLabel(row)}${row.fn === "AVG" ? ` · n ${row.count}` : ""}`
     : `${row.key} · ${numberLabel(row.value)}`;
 }
 export function aggregateFlights(run: AggregateRun) {

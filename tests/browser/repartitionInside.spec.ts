@@ -9,7 +9,6 @@ test("Repartition explains per-input round-robin and retained Hash rows on the s
   await page
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Simulation time" });
   const rr = page.getByTestId("repartition-round-robin");
   const hash = page.getByTestId("repartition-hash");
@@ -81,7 +80,6 @@ test("Repartition distinguishes hot whole pieces and EOF tails on mobile", async
     .getByRole("combobox", { name: "Input partitions", exact: true })
     .selectOption("2");
   await page.getByLabel("Key distribution").selectOption("mostly-a");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("button", { name: "Hash by key", exact: true }).click();
   const card = page.getByTestId("repartition-hash");
   const slider = page.getByRole("slider", { name: "Simulation time" });

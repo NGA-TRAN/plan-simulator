@@ -12,7 +12,7 @@ export type QuerySampleReference = Readonly<{
   datasetId: "bike-share";
   datasetVersion: "1";
   presetId: "hourly-peak";
-  settingsProfileId: "hourly-peak-df56-v1";
+  settingsProfileId: "hourly-peak-df56-v2";
   layout: FullPlanLayout;
 }>;
 
@@ -43,7 +43,7 @@ export interface FullPlanLessonProps {
   onOpenInQueryEngine?: (reference: QuerySampleReference) => void;
 }
 
-/** Shape of the future lazy React entry point, not a runtime export here. */
+/** Runtime exports of the lazy React entry point in src/embed/fullPlans.tsx. */
 export interface FullPlansModule {
   FullPlanLesson: ComponentType<FullPlanLessonProps>;
 }
@@ -70,7 +70,8 @@ export interface FullPlanMetadata {
     targetPartitions: number;
     batchSize: number;
     previewRows: number;
-    optimizer: Record<string, never>;
+    /** Explicit Query Engine overrides only, identical for both layouts. */
+    optimizer: { subset_repartition_threshold: 0 };
   };
   sql: { text: string; encoding: "utf-8"; bytes: number; sha256: string };
   layouts: readonly FullPlanLayoutMetadata[];

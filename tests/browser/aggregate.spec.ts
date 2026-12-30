@@ -8,6 +8,90 @@ async function finish(page: Page) {
   const slider = page.getByRole("slider", { name: "Simulation time" });
   await slider.fill((await slider.getAttribute("max"))!);
 }
+test("aggregate settings immediately replace the run and pause at zero", async ({
+  page,
+}) => {
+  await open(page);
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const card = page.getByTestId("aggregate-unordered");
+  await slider.fill("4.2");
+  await play.click();
+  await page.getByLabel("Function", { exact: true }).selectOption("MAX");
+  await expect(slider).toHaveValue("0");
+  await expect(play).toBeVisible();
+  await expect(card).toContainText("MAX(value)");
+  await expect(card.getByTestId("rows-consumed")).toHaveText("0/28");
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  await slider.fill("4.2");
+  await page.getByLabel("Rows per batch", { exact: true }).selectOption("2");
+  await expect(slider).toHaveValue("0");
+  await slider.fill("2");
+  await expect(card.getByTestId("rows-consumed")).toHaveText("2/28");
+  await page
+    .getByRole("button", { name: "SinglePartitioned", exact: true })
+    .click();
+  await slider.fill("4.2");
+  await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
+  await expect(slider).toHaveValue("0");
+  await expect(card.locator("[data-aggregate-partition]")).toHaveCount(3);
+  await page
+    .getByRole("button", {
+      name: "Partial + Repartition + FinalPartitioned",
+      exact: true,
+    })
+    .click();
+  await slider.fill("3");
+  await page.getByLabel("Simulate memory pressure").uncheck();
+  await expect(slider).toHaveValue("0");
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  await slider.fill("3");
+  await expect(
+    page.locator('[data-pipeline-stage="partial"] [data-group-key]'),
+  ).toHaveCount(6);
+});
+test("COUNT and MAX explain raw inputs, partial states and final values", async ({
+  page,
+}) => {
+  await open(page);
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  for (const fn of ["COUNT", "MAX"]) {
+    await page.getByLabel("Function", { exact: true }).selectOption(fn);
+    await slider.fill("4.2");
+    const card = page.getByTestId("aggregate-unordered");
+    await expect(card.locator("[data-aggregate-calculation]")).toContainText(
+      fn === "COUNT" ? "n 2 + 2 = 4" : "max(30, 50, 10) = 50",
+    );
+    await slider.fill("8.1");
+    await expect(
+      page.getByTestId("aggregate-sorted").locator("[data-aggregate-finalize]"),
+    ).toHaveText(fn === "COUNT" ? "A: final count = 13" : "A: final max = 50");
+  }
+  await page
+    .getByRole("button", {
+      name: "Partial + Repartition + FinalPartitioned",
+      exact: true,
+    })
+    .click();
+  for (const fn of ["COUNT", "MAX"]) {
+    await page.getByLabel("Function", { exact: true }).selectOption(fn);
+    await slider.fill("8.2");
+    const final = page.locator(
+      '[data-pipeline-stage="final"] [data-state-partition="0"]',
+    );
+    await expect(final.locator("[data-aggregate-calculation]")).toContainText(
+      fn === "COUNT" ? "n 0 + 2 = 2" : "max(10, 20) = 20",
+    );
+    await slider.fill("25.3");
+    await expect(final.locator("[data-aggregate-finalize]")).toHaveText(
+      fn === "COUNT" ? "A: final count = 10" : "A: final max = 27",
+    );
+  }
+});
 test("aggregate key lookup explains SUM and AVG updates and group completion", async ({
   page,
 }) => {
@@ -40,7 +124,6 @@ test("aggregate key lookup explains SUM and AVG updates and group completion", a
   await slider.fill("5.3");
   await expect(card.locator("[data-aggregate-source]")).toHaveCount(0);
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await slider.fill("4.2");
   await expect(card.locator("[data-aggregate-count-update]")).toHaveText(
     "n 2 + 2 = 4",
@@ -82,7 +165,6 @@ test("connected Aggregate shows Partial state emission and Final merging on mobi
     })
     .click();
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Simulation time" });
   const partial = page.locator(
     '[data-pipeline-stage="partial"] [data-state-partition="0"]',
@@ -224,7 +306,6 @@ test("ordering shades and partition ownership remain explicit across stages", as
     .getByRole("button", { name: "SinglePartitioned", exact: true })
     .click();
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const sorted = page.getByTestId("aggregate-sorted");
   await expect(sorted).toContainText("SinglePartitioned");
   const families = await sorted
@@ -270,7 +351,6 @@ test("explicit single modes enforce partition counts and preserve final answers"
       await page
         .getByLabel("Rows per batch", { exact: true })
         .selectOption("4");
-      await page.getByRole("button", { name: "Apply", exact: true }).click();
       for (const order of ["unordered", "sorted", "clustered"])
         await expect(
           page
@@ -300,7 +380,6 @@ test("connected plan uses overlapping raw keys, actual states and disjoint hash 
   ).toHaveCount(0);
   await page.getByLabel("Simulate memory pressure").uncheck();
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const card = page.getByTestId("aggregate-pipeline");
   await expect(card.locator("[data-pipeline-stage]")).toHaveCount(3);
   const input = card.locator("[data-input-partition]");
@@ -390,7 +469,6 @@ test("Partial pressure still completes one final value per key and SUM preserves
     })
     .click();
   await page.getByLabel("Simulate memory pressure").check();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await page.getByRole("slider", { name: "Simulation time" }).fill("2.1");
   const card = page.getByTestId("aggregate-pipeline");
   const slider = page.getByRole("slider", { name: "Simulation time" });
@@ -426,7 +504,6 @@ test("Partial pressure still completes one final value per key and SUM preserves
   );
   await page.getByLabel("Function", { exact: true }).selectOption("SUM");
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await finish(page);
   await expect(card.getByTestId("pipeline-results")).toContainText(
     "A · 335 / D · 177 / G · 332",
@@ -503,7 +580,6 @@ test("pipeline scenarios show ordered merge waits, early final values and identi
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
   await page.getByLabel("Rows per batch", { exact: true }).selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(card.locator("[data-merge-input]")).toHaveCount(9);
   await finish(page);
   await expect(card.getByTestId("pipeline-results-out")).toHaveText("9");
@@ -634,7 +710,6 @@ test("comparison boxes align when headings wrap and mobile stacks without overfl
     .click();
   await page.getByRole("button", { name: "Sorted", exact: true }).click();
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -764,7 +839,6 @@ test("new defaults briefly pause input queues between batches and route individu
   expect(later.x).toBeGreaterThan(start.x + 20);
   expect(later.y).toBeLessThan(start.y);
   await page.getByLabel("Simulate memory pressure").uncheck();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(page.getByLabel("Simulate memory pressure")).not.toBeChecked();
   await page.getByRole("button", { name: "Default example" }).click();
   await expect(page.getByLabel("Simulate memory pressure")).toBeChecked();

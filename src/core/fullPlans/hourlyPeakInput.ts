@@ -12,7 +12,7 @@ export type RideBatch = {
 
 // Bike share v1's public synthetic keys, indexed from zero. Only the two
 // GROUP BY columns are needed. Never build a table of rides or load a worker.
-// Source: plan-query-engine 0.1.0-alpha.3, src/datasets/bikeShare.ts.
+// Source: plan-query-engine v0.1.0-alpha.4, src/datasets/bikeShare.ts.
 function summarize(start: number, rows: number) {
   const counts = new Map<number, HourCount>();
   for (let i = start; i < start + rows; i++) {
@@ -70,6 +70,12 @@ export function hourlyPeakInput(layout: FullPlanLayout) {
     for (let i = 0; i < count; i++) {
       const rows =
         i + 1 === count ? data.lastBatchRows[source] : data.sourceBatchRows;
+      if (
+        !Number.isSafeInteger(rows) ||
+        rows < 1 ||
+        rows > data.sourceBatchRows
+      )
+        throw new Error(`Invalid batch size for input partition ${source}`);
       const values = data.rangeLayout
         ? takeRange(source, rows)
         : summarize(offset, rows);
@@ -79,7 +85,7 @@ export function hourlyPeakInput(layout: FullPlanLayout) {
   }
 
   // DF56 memory source: equal-sized unordered batches remain in stable order.
-  // Range lanes retain their supplied ownership. Neither case is an exchange.
+  // Ranges retain their supplied ownership. Neither case is an exchange.
   let cursor = 0;
   const scan = data.scanBatches.map((count, p) => {
     const lane = supplied.slice(cursor, cursor + count);
@@ -97,6 +103,7 @@ export function hourlyPeakInput(layout: FullPlanLayout) {
   return {
     scan,
     data,
+    batchSize: sample.settingsProfile.batchSize,
     engineVersion: sample.provenance.dataFusionVersion,
     sampleVersion: sample.sampleVersion,
   };

@@ -34,14 +34,9 @@ export const ProjectionLesson = ({ picker }: { picker: ReactNode }) => {
   const id = useId();
   const root = useContext(LessonHost)?.root ?? document;
   const [config, setConfig] = useState(DEFAULT_PROJECTION);
-  const [draft, setDraft] = useState(config);
   const result = useDataFusionRun(config, buildProjectionRun);
   const example = projectionExample(config.preset);
   const isDateBin = example.preset === "date-bin";
-  const apply = (next: ProjectionConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   // Switching examples remounts the frame, so the lesson restores tab focus.
   const focusTab = useRef<string | null>(null);
   useEffect(() => {
@@ -52,14 +47,14 @@ export const ProjectionLesson = ({ picker }: { picker: ReactNode }) => {
   }, [example.preset, id, root]);
   const selectExample = (preset: ProjectionExample["preset"]) => {
     focusTab.current = preset;
-    apply({ ...config, preset });
+    setConfig({ ...config, preset });
   };
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
+      key={example.preset}
       picker={picker}
       operator="ProjectionExec"
       title="New columns. Same rows."
@@ -74,7 +69,9 @@ export const ProjectionLesson = ({ picker }: { picker: ReactNode }) => {
         MOTION.projection.output,
       )}
       run={run}
-      onDefault={() => apply({ ...DEFAULT_PROJECTION, preset: example.preset })}
+      onDefault={() =>
+        setConfig({ ...DEFAULT_PROJECTION, preset: example.preset })
+      }
       navigation={
         <ProjectionTabs
           id={id}
@@ -84,10 +81,9 @@ export const ProjectionLesson = ({ picker }: { picker: ReactNode }) => {
       }
       settings={
         <ProjectionSettings
-          draft={draft}
+          config={config}
           isDateBin={isDateBin}
-          onChange={setDraft}
-          onApply={() => apply(draft)}
+          onChange={setConfig}
         />
       }
       guide={<ProjectionGuide isDateBin={isDateBin} />}

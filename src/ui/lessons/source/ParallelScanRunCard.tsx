@@ -4,6 +4,7 @@ import type {
   SourceRun,
 } from "../../../core/source.ts";
 import { ScanDiagram } from "./ScanDiagram.tsx";
+import { ScanStats } from "./ScanStats.tsx";
 import type { BatchFlight } from "./sourcePresentation.ts";
 
 /**
@@ -32,7 +33,6 @@ export const ParallelScanRunCard = ({
   const status = state.done
     ? "Complete"
     : `${state.completedFiles} / ${comparison.input.fileCount} files`;
-  const speedup = comparison.runs[0].duration / run.duration;
   const progress = state.readBatches / comparison.totals.readBatches;
 
   return (
@@ -44,6 +44,7 @@ export const ParallelScanRunCard = ({
         run={run}
         fileCount={comparison.input.fileCount}
         status={status}
+        speedup={comparison.runs[0].duration / run.duration}
       />
       <ScanDiagram
         comparison={comparison}
@@ -57,13 +58,19 @@ export const ParallelScanRunCard = ({
         selected={null}
         onSelect={onSelect}
       />
-      <ParallelScanRunStats
-        completedFiles={state.completedFiles}
-        fileCount={comparison.input.fileCount}
-        outputBatches={state.outputBatches}
+      <ScanStats
+        profile="parallel"
+        counts={{ ...state, partitions: run.groups.length }}
         totalBatches={comparison.totals.outputBatches}
-        speedup={speedup}
-        isBaseline={run.target === 1}
+        extra={
+          <div>
+            <strong data-testid="files">
+              {state.completedFiles}
+              <small>/{comparison.input.fileCount}</small>
+            </strong>
+            <span>files read</span>
+          </div>
+        }
       />
       <ParallelScanRunProgress target={run.target} progress={progress} />
     </article>
@@ -74,10 +81,12 @@ const ParallelScanRunHeader = ({
   run,
   fileCount,
   status,
+  speedup,
 }: {
   run: SourceRun;
   fileCount: number;
   status: string;
+  speedup: number;
 }) => {
   const partitionLabel = run.target === 1 ? "partition" : "partitions";
   const subtitle =
@@ -89,9 +98,14 @@ const ParallelScanRunHeader = ({
     <div className="run-title">
       <div>
         <h2>
+          {run.groups.length !== run.target ? "Target: " : ""}
           {run.target} {partitionLabel}
         </h2>
         <span className="run-subtitle">{subtitle}</span>
+        <span className="run-subtitle speedup">
+          <strong>{Number(speedup.toFixed(2))}×</strong>{" "}
+          {run.target === 1 ? "baseline" : "ideal speedup"}
+        </span>
       </div>
       <span className={`run-status ${status === "Complete" ? "done" : ""}`}>
         {status}
@@ -99,43 +113,6 @@ const ParallelScanRunHeader = ({
     </div>
   );
 };
-
-const ParallelScanRunStats = ({
-  completedFiles,
-  fileCount,
-  outputBatches,
-  totalBatches,
-  speedup,
-  isBaseline,
-}: {
-  completedFiles: number;
-  fileCount: number;
-  outputBatches: number;
-  totalBatches: number;
-  speedup: number;
-  isBaseline: boolean;
-}) => (
-  <div className="run-stats">
-    <div>
-      <strong data-testid="files">
-        {completedFiles}
-        <small>/{fileCount}</small>
-      </strong>
-      <span>files read</span>
-    </div>
-    <div>
-      <strong data-testid="batches">
-        {outputBatches}
-        <small>/{totalBatches}</small>
-      </strong>
-      <span>batches out</span>
-    </div>
-    <div className="speedup">
-      <strong>{Number(speedup.toFixed(2))}×</strong>
-      <span>{isBaseline ? "baseline" : "ideal speedup"}</span>
-    </div>
-  </div>
-);
 
 const ParallelScanRunProgress = ({
   target,

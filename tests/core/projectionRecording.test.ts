@@ -12,6 +12,10 @@ import {
   projectionRunFromRecording,
 } from "../../src/core/projectionRecording.ts";
 import { runDataFusion } from "./dataFusion.ts";
+import {
+  completedPolls,
+  nodeNamed,
+} from "../../src/core/datafusionRecording.ts";
 
 const cases: ProjectionConfig[] = [
   DEFAULT_PROJECTION,
@@ -47,6 +51,22 @@ const cases: ProjectionConfig[] = [
     origin: -10,
   },
 ];
+
+test("a missing recorded output column is not a SQL NULL", () => {
+  const recording = runDataFusion(
+    projectionQuery(DEFAULT_PROJECTION),
+    projectionRecordingOptions(DEFAULT_PROJECTION),
+  );
+  const projection = nodeNamed(recording, "ProjectionExec");
+  const batch = completedPolls(recording).find(
+    (poll) => poll.node === projection && poll.result === "batch",
+  )!;
+  delete batch.rows![0]["a + b"];
+  assert.throws(
+    () => projectionRunFromRecording(DEFAULT_PROJECTION, recording),
+    /missing recorded column a \+ b/i,
+  );
+});
 
 test("DataFusion projection runs match ProjectionMachine events and projected cells", () => {
   for (const config of cases) {

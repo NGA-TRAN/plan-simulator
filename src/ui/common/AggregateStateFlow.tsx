@@ -98,7 +98,7 @@ export const AggregateStateFlow = ({
     output?.kind === "value" && state
       ? run.config.fn === "AVG"
         ? `${focus}: ${numberLabel(state.sum)} ÷ ${state.count} = ${numberLabel(output.value)}`
-        : `${focus}: final sum = ${numberLabel(output.value)}`
+        : `${focus}: final ${run.config.fn.toLowerCase()} = ${numberLabel(output.value)}`
       : undefined;
 
   return (

@@ -1,4 +1,6 @@
 import type { FullPlanLayout } from "../../fullPlans/contract.ts";
+import type { AggregateRow } from "../aggregate.ts";
+import { BatchAssembler } from "../repartition.ts";
 import { hourlyPeakInput, type HourCount } from "./hourlyPeakInput.ts";
 
 // These unary pipelines are the reviewed typed counterparts of the two
@@ -64,7 +66,34 @@ function hourOf(row: Value) {
   return row.hour;
 }
 
-/** An update to a single lane, not a recorded DataFusion poll. At exchanges,
+export const peakGroupKey = (row: Value) =>
+  row.hour === undefined
+    ? `${row.station}`
+    : `${row.station}@${String(row.hour).padStart(2, "0")}`;
+
+/** Adapt one contribution to the Basic AggregateExec contract. Final merges
+ * typed states; only a scan contribution represents multiple raw rides. */
+export function peakAggregateInput(
+  node: Extract<PeakNode, { op: "AggregateExec" }>,
+  input: Batch,
+  index: number,
+): AggregateRow {
+  const row = input.values[index];
+  const identity = {
+    key: peakGroupKey(row),
+    id: `${input.id} · ${index + 1}`,
+    lineage: [input.id],
+  };
+  if (node.mode === "FinalPartitioned")
+    return node.fn === "COUNT"
+      ? { ...identity, kind: "state", fn: "COUNT", count: row.trips }
+      : { ...identity, kind: "state", fn: "MAX", max: row.trips };
+  return node.fn === "COUNT"
+    ? { ...identity, kind: "raw", value: row.trips, multiplicity: row.trips }
+    : { ...identity, kind: "raw", value: row.trips };
+}
+
+/** An update to a single partition, not a recorded DataFusion poll. At exchanges,
  * inputs and outputs are numbered independently; routes connect the two. */
 export type PeakEvent = {
   node: NodeId;
@@ -74,6 +103,8 @@ export type PeakEvent = {
   output?: Batch;
   open?: Value[];
   routes?: Route[];
+  pressureFlush?: boolean;
+  bufferedRows?: number;
   ended: boolean;
 };
 
@@ -107,6 +138,7 @@ function aggregate(
   node: Extract<PeakNode, { op: "AggregateExec" }>,
   upstream: PeakEvent[],
   partitions: number,
+  pressure: boolean,
 ) {
   const groups = Array.from(
     { length: partitions },
@@ -150,6 +182,20 @@ function aggregate(
       output: batch(node.id, partition, step + delay, closed),
       open: [...open.values()],
     });
+    // Teaching exercise: assume the Partial COUNT reservation cannot grow
+    // after each input batch. These states are mergeable, not final counts.
+    if (pressure && node.id === "partial-count" && input && !ended) {
+      events.push({
+        node: node.id,
+        partition,
+        step,
+        pressureFlush: true,
+        ended: false,
+        output: batch(node.id, partition, step, [...open.values()]),
+        open: [],
+      });
+      open.clear();
+    }
   }
   return events;
 }
@@ -175,47 +221,79 @@ function project(
   return events;
 }
 
-/** In this no-spill model each Partial emits only at EOF. Inspect a single
- * round of transfers once every producer is accounted for, not a native barrier. */
+/** The four mixed producers advance in lockstep in this lesson. Route each
+ * round's fragments through one persistent assembler per output, including
+ * rounds with no ready output. Only the last sender closing drains the tail. */
 function exchange(
   node: Extract<PeakNode, { op: "RepartitionExec" }>,
   upstream: PeakEvent[],
   partitions: number,
+  batchSize: number,
 ) {
-  const producers = upstream.filter((e) => e.ended);
-  if (
-    producers.length !== partitions ||
-    upstream.some((e) => e.output && !e.ended)
-  )
-    throw new Error("Expected one completed partial reduction per lane");
-  const step = Math.max(...producers.map((e) => e.step)) + 1;
-  const incoming = Array.from({ length: partitions }, () => [] as Value[]);
-  const outgoing = producers.map(({ partition: from, output }) => {
-    const routes = new Map<number, Route>();
-    for (const row of output?.values ?? []) {
-      // Deterministic example buckets. Only equal-key colocation is required.
-      const to =
-        (row.station + (node.id === "hash-count" ? hourOf(row) : 0)) %
-        partitions;
-      const route = routes.get(to) ?? { from, to, values: [] };
-      route.values.push(row);
-      routes.set(to, route);
-      incoming[to].push(row);
+  const assemblers = Array.from(
+    { length: partitions },
+    () => new BatchAssembler<Value>(batchSize),
+  );
+  const rounds = new Map<number, PeakEvent[]>();
+  for (const event of upstream) {
+    if (!event.output && !event.ended) continue;
+    const round = rounds.get(event.step) ?? [];
+    round.push(event);
+    rounds.set(event.step, round);
+  }
+  const events: PeakEvent[] = [];
+  for (const [round, producers] of rounds) {
+    const ended = producers.every((e) => e.ended);
+    if (
+      producers.length !== partitions ||
+      producers.some((e, i) => e.partition !== i || e.ended !== ended)
+    )
+      throw new Error("Expected synchronized mixed partial producers");
+    const step = round + 1;
+    const ready = assemblers.map(() => [] as Value[][]);
+    const outgoing = producers.map(({ partition: from, output }) => {
+      if (!output) return undefined;
+      const routes = new Map<number, Route>();
+      for (const row of output.values) {
+        // Deterministic example buckets. Only equal-key colocation is required.
+        const to =
+          (row.station + (node.id === "hash-count" ? hourOf(row) : 0)) %
+          partitions;
+        const route = routes.get(to) ?? { from, to, values: [] };
+        route.values.push(row);
+        routes.set(to, route);
+      }
+      for (const { to, values } of routes.values())
+        ready[to].push(...assemblers[to].push(values));
+      return [...routes.values()];
+    });
+    for (const { partition, output: input } of producers) {
+      const assembler = assemblers[partition];
+      if (ended) ready[partition].push(...assembler.finish());
+      // Both pinned exchanges produce at most one batch per output per round.
+      if (ready[partition].length > 1)
+        throw new Error("Unsupported mixed exchange batch schedule");
+      events.push({
+        node: node.id,
+        partition,
+        step,
+        input,
+        ended,
+        routes: outgoing[partition],
+        bufferedRows: assembler.buffered.length,
+        output: batch(node.id, partition, step, ready[partition][0] ?? []),
+      });
     }
-    return [...routes.values()];
-  });
-  return producers.map(({ partition, output: input }, i) => ({
-    node: node.id,
-    partition,
-    step,
-    input,
-    ended: true,
-    routes: outgoing[i],
-    output: batch(node.id, partition, step, incoming[partition]),
-  }));
+  }
+  return events;
 }
 
-export function simulateHourlyPeak(layout: FullPlanLayout) {
+export function simulateHourlyPeak(
+  layout: FullPlanLayout,
+  { pressure = false }: { pressure?: boolean } = {},
+) {
+  if (pressure && layout !== "original")
+    throw new Error("Memory pressure requires the mixed layout");
   const input = hourlyPeakInput(layout);
   const nodes = plans[layout];
   const partitions = input.scan.length;
@@ -227,13 +305,13 @@ export function simulateHourlyPeak(layout: FullPlanLayout) {
         stream = scanEvents(input.scan);
         break;
       case "AggregateExec":
-        stream = aggregate(node, stream, partitions);
+        stream = aggregate(node, stream, partitions, pressure);
         break;
       case "ProjectionExec":
         stream = project(node, stream);
         break;
       case "RepartitionExec":
-        stream = exchange(node, stream, partitions);
+        stream = exchange(node, stream, partitions, input.batchSize);
         break;
       default:
         throw new Error("Unsupported Peak hour operator");
@@ -261,11 +339,12 @@ export function simulateHourlyPeak(layout: FullPlanLayout) {
   return {
     ...input,
     layout,
+    pressure,
     nodes,
     events,
     hourly,
     results,
-    modelVersion: 1,
+    modelVersion: 2,
     scheduler: "lane-rounds-v1",
     evidence: "modeled",
     milestones: {
@@ -281,7 +360,10 @@ export type PeakRun = ReturnType<typeof simulateHourlyPeak>;
 
 /** Memory Scan's externally driven presentation input. These two plans return
  * each assigned batch intact. Use the actual scan events, not another clock. */
-export function peakScanPlayback(run: PeakRun) {
+export function peakScanPlayback(
+  run: PeakRun,
+  timeline: readonly (PeakEvent & { at?: number })[] = run.events,
+) {
   const plan = {
     partitions: run.scan.length,
     partitionSizes: run.data.scanBatches,
@@ -298,16 +380,19 @@ export function peakScanPlayback(run: PeakRun) {
     ),
   };
   const schedule = run.scan.map((_, p) => {
-    const events = run.events.filter(
+    const events = timeline.filter(
       (e) => e.node === "scan" && e.partition === p,
     );
-    const returns = events.flatMap(({ step, output }, input) =>
-      output ? [{ at: step, input, id: output.id, rows: output.rows }] : [],
+    const returns = events.flatMap(({ at, step, output }, input) =>
+      output
+        ? [{ at: at ?? step, input, id: output.id, rows: output.rows }]
+        : [],
     );
+    const end = events.find((e) => e.ended);
     return {
       readAt: returns.map((r) => r.at),
       returns,
-      endAt: events.find((e) => e.ended)?.step,
+      endAt: end?.at ?? end?.step,
     };
   });
   return { plan, schedule };
@@ -315,6 +400,8 @@ export function peakScanPlayback(run: PeakRun) {
 
 type Lane = {
   inputRows: number;
+  bufferedRows: number;
+  pressureFlush: boolean;
   outputRows: number;
   returned: number;
   ended: boolean;
@@ -334,6 +421,8 @@ export function peakSnapshot(run: PeakRun, step: number) {
   for (const node of run.nodes)
     nodes[node.id] = run.scan.map(() => ({
       inputRows: 0,
+      bufferedRows: 0,
+      pressureFlush: false,
       outputRows: 0,
       returned: 0,
       ended: false,
@@ -349,6 +438,8 @@ export function peakSnapshot(run: PeakRun, step: number) {
       lane.latest = e.output;
     }
     lane.ended = e.ended;
+    lane.bufferedRows = e.bufferedRows ?? 0;
+    lane.pressureFlush = !!e.pressureFlush;
     lane.open = e.open ?? [];
   }
   const total = (id: NodeId) =>

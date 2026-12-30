@@ -1,16 +1,16 @@
 # RepartitionExec: same rows, different destinations
 
-Status: **implemented local teaching lesson**, November 9, 2026. Select
+Status: **implemented local teaching lesson**. Select
 Repartition in the demo's Basic operators menu, or use `?lesson=repartition-exec`.
 DataSourceExec remains available as its own lesson. The contract below describes
-the implemented finite, unordered profile; later extensions are explicitly named.
+the finite standalone comparison and the host-driven exchange model.
 
 The headless model is in `src/core/repartition.ts`; React/SVG presentation lives
-in `src/ui/lessons/repartition/`. A native DataFusion 55.2.0 program now verifies
+in `src/ui/lessons/repartition/`. A native DataFusion 55.2.0 program verifies
 round-robin batch routing and scalar coalescing. Its [fixture and reproduction
-instructions](../../tools/reference/README.md) are checked in. Exact native hash
-buckets, concurrent query schedules, spilling and preserved ordering remain
-outside this profile; no end-to-end native query was executed.
+instructions](../../tools/reference/README.md) are checked in. DataFusion 56
+evidence below covers an additional four-partition hash exchange. The model
+does not calculate native hash values, reproduce concurrent scheduling or spill.
 
 November 11 extension: the shared headless machine also supports finite
 order-preserving **hash** exchange for the [connected Aggregate scenarios](AGGREGATE_EXEC.md#sorted-input-through-the-connected-plan).
@@ -20,6 +20,39 @@ per input/output pair, waits for a head or EOF from every live input, and merges
 smallest keys into target-sized batches plus an EOF tail. It does not apply the
 ordinary coalescer's bypass rule. Source evidence is pinned in the Aggregate
 manifest; no new native ordered-exchange conformance claim is made.
+
+## Shared plan playback
+
+[`prepareRepartition(plan, stream?)`](../../src/core/repartitionPlan.ts)
+models **one** supplied physical exchange. Give it the input and output
+partition counts (1–8 each in this profile) and either `round-robin` or
+`hash` with the grouping key names. There is no second comparison run.
+
+- **Plan only:** `repartitionFrame(prepared, time)` exposes the plan.
+  Without a stream, working batches, input completion and output state are
+  unknown. The standalone A/B/C example is never substituted.
+- **Plan and inputs:** supply `batches` by input partition, `endAt` for each
+  input (even empty ones) and an `outputBatchSize` target. Each batch has a
+  unique ID, a commit time `at`, and any number of rows with stable IDs, string
+  keys and optional lineage. Use row IDs to look up original payloads. Input
+  array positions define partition assignments; ties use input index, then
+  supplied batch order. Empty batches do not advance a round-robin cursor.
+- **Hash:** the host encodes each complete key tuple and supplies `destinations`,
+  a map from key to output partition. Equal keys share an output, but different
+  keys may collide. Missing or out-of-range destinations are errors. Label
+  illustrative assignments separately from those observed in a specific run.
+  `preserveOrder: true` supports multi-input hash merge only, with each input
+  declared ascending by the encoded key and checked across batches. This
+  profile does not implement ordered round-robin or unrelated sort expressions.
+- **Playback:** prepare once. Optional `start` makes the batch and its routes
+  visible during `[start, at)`; rows do not enter assembly until `at`.
+  Pass the same playhead to each node, including on rewind. The frame reports
+  working batches, ended inputs, buffered rows, merge waits and returned output
+  history. `prepared.run.events` retains individual output batch IDs and
+  boundaries. The host owns downstream transfers and any mapping to graph IDs.
+  The standalone animation delays below are not applied to this interface.
+
+See the [executable examples](../../tests/core/repartitionPlan.test.ts).
 
 ## Lesson: compare first, allow focus
 
@@ -106,6 +139,9 @@ the audited implementation can pass larger pieces through unchanged.
 
 The input choices and fixed output count constrain this lesson's UI; the
 headless routing model still supports other counts for reference tests.
+Valid changes take effect immediately, pausing the new run at zero. Blank
+or invalid edits leave the last valid run intact. Restoring the same value
+does not reset playback.
 
 Use fixed, non-null A/B/C keys first, with unique row IDs. For other row totals,
 define deterministic allocation and rounding before implementation and show the
@@ -277,6 +313,29 @@ finalization and unchanged-large-piece paths support the teaching cues. No new
 native execution, concurrency, hashing or timing validation is claimed.
 
 ## Pinned source findings
+
+**DataFusion 56.0.0** (`7e7ae72a820e2bf87da1205b96639fba334ed2f7`):
+the [per-input cursor](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L1053-L1069)
+still starts at `floor(input × outputs / inputs)`. The
+[pull loop skips empty batches](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L2291-L2337)
+before [whole-batch round-robin or per-row hash routing](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L1235-L1281).
+[Bounded ordinary inputs](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L461-L478)
+[share assembly per output until the last sender closes](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L254-L307).
+The [half-target setting](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/coalesce/mod.rs#L43-L53)
+and [Arrow 60.2.0 bypass](https://github.com/apache/arrow-rs/blob/60.2.0/arrow-select/src/coalesce.rs#L708-L733)
+match the scalar cases below. [Preserved-order merge](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L2242-L2252)
+requires ordered input and more than one input partition.
+
+The four-partition test above uses `SELECT key, COUNT(val) AS n FROM t GROUP BY key`,
+non-null Utf8/Float64 columns, four single-batch inputs, `targetPartitions=4`,
+`batchSize=1024` and otherwise default recorder settings. In one run via
+`datafusion-wasm/examples/native.rs`, the three `a` states went to P0 and
+the two `b` states to P3. In a separate WASM run `a` went to P0 and `b`
+to P1. These are observations, **not** a portable bucket mapping. The test
+uses destinations from the same recording as its upstream batches, then
+checks the key multiset and batch count per output. Poll sequences establish
+order, not elapsed time. This checks assembly and conservation, not the hash
+algorithm, scheduler or precise return times.
 
 Reference: **Apache DataFusion 55.2.0**, commit
 `500744d5c25499055e3b2ca46b022bc425989203`; its tracked Cargo.lock resolves Arrow
