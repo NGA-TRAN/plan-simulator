@@ -23,19 +23,21 @@ operator. This example does not claim SQL would produce these exact plans.
 
 ## Controls and teaching data
 
-Each Apply records a fresh run over a bounded memory table with non-null Int32
-`id` and `amount = id × 10`, session batch size 4 and default memory pool.
+Each valid change records a fresh run and pauses at zero. Invalid custom fetch
+text leaves the last valid run intact. Default example clears the draft.
+The bounded memory table has non-null Int32 `id` and `amount = id × 10`,
+session batch size 4 and default memory pool.
 The supplied partitions are a scenario choice, not a measured distribution.
 The session target matches their count. No declared ordering.
 
 - Local: select 1–4 partitions (default 3) and native Fetch 0–24 (default 2).
-  Each lane has its own counter, with no skip and no shared row allowance.
+  Each partition has its own counter, with no skip and no shared row allowance.
 - Global: one input and output. Native Skip 0–24 (default 1), Fetch 0–24
   (default 3) or All rows (no cap). Skip counts across input batches.
 - Speed, stepping, seeking, layout and theme affect presentation only.
 
 P0 supplies `[7,3,5] [9,1,8] [4,6]`. P1 supplies `[11] [12,13,14]`,
-P2 `[21,22,23,24]` and P3 is empty. Take the first N lanes.
+P2 `[21,22,23,24]` and P3 is empty. Take the first N partitions.
 The default local outputs are `[7,3]`, `[11] [12]` and `[21,22]`: six rows,
 not two. Global uses P0 alone: skip 7, return `[3,5] [9]`, exclude 1 and 8
 from the last read and leave `[4,6]` unrequested.
@@ -46,7 +48,7 @@ Both preserve schema and input order and neither sorts. Local preserves the
 partition count; global requires a single partition and is not itself a gather.
 Each stream can emit immediately after skipping, without draining input.
 For n input rows it returns `max(0, n - skip)` rows capped by fetch if set.
-An exhausted short input does not transfer its allowance to another lane.
+An exhausted short input does not transfer its allowance to another partition.
 
 While skipping, consume whole batches and slice the first batch that crosses
 the offset. Forward the selected portion without combining adjacent batches.
@@ -60,11 +62,38 @@ outside the fixture. Baseline `output_rows` and `elapsed_compute` are per
 partition (rows and time); display counts use actual poll results, not aggregate
 metrics or predicted runtime.
 
+## Host-scheduled physical plans
+
+[`prepareLimit({ kind, partitions, skip, fetch }, stream?)`](../../src/core/limitPlan.ts)
+uses the same slice rules as the recorder. Counts are nonnegative safe integers.
+`local` requires one or more partitions, zero skip and a finite fetch.
+`global` requires one partition and allows `fetch: null` for no cap. The model
+does not insert an exchange or optimize the plan. Without a stream,
+`limitFrame(prepared, time)` leaves the snapshot and work unknown.
+
+The host supplies a complete [PlanStream](../../src/core/planStream.ts)
+including per-partition end times. `start` is a preview only. In this
+illustrative schedule each partition polls all ready batches at `at`, committing
+reads and any returns together. `reads` retains whole batches; `skipped`
+counts rows per partition. `outputs` keeps source batch IDs, row IDs, cells
+and lineage. `ended` includes early stops; `inputEnded` requires an actual
+child EOF. An empty partition waits for its own end. There is no timer, simulated
+read-ahead, spill or injected error.
+
+An empty batch can pass through when not skipping. Within `poll_and_skip`,
+even an exact skip keeps polling past empty batches until a nonempty result,
+EOF or pending. A later host time means a new poll. In additional DF56 native
+checks using the above schema and batch size, local fetch 1 on P0 `[] [1 2]`
+and empty P1 returned `[] [1]` on P0 only. Global skip 3 fetch 1 on a single
+ready stream `[1 2 3] [] [4 5]` returned only `[4]`.
+[Model tests](../../tests/core/limitPlan.test.ts) compare per-partition reads,
+ends and slices against WASM and the pinned native fixtures.
+
 ## Playback and checks
 
 [The adapter](../../src/core/limitRecording.ts) verifies the typed plan,
 partition IDs, input rows, output slices and ends. Each completed poll stays
-in per-lane order. A read, inferred row classification, return and end take
+in per-partition order. A read, inferred row classification, return and end take
 1.2, 0.8, 0.8 and 0.4 teaching units respectively. A 0.1-unit stagger per
 partition separates steps; overlap is illustrative. Selected rows are not
 counted as returned until the recorded output. The supplied batches below
@@ -72,7 +101,7 @@ the box are previews, including any left unrequested. From is a source batch
 label, not a third column. Inspect data lists all row decisions; Enter/Space
 opens a batch and Escape closes it. Reduced motion keeps the same snapshots.
 
-Compare exact slices **within each lane**, not interleaving or timing, using
+Compare exact slices **within each partition**, not interleaving or timing, using
 the [native harness](../../tools/reference/README.md) and [DF56 cases](../../fixtures/limit/datafusion-56.0.json).
 See [native checks](../../tests/core/limitNative.test.ts), [adapter tests](../../tests/core/limitRecording.test.ts),
 [browser behavior](../../tests/browser/limit.spec.ts) and [visual cases](../../tests/browser/limit.visual.spec.ts).

@@ -182,14 +182,9 @@ const LimitLesson = ({
   defaults,
 }: Props & { defaults: LimitConfig }) => {
   const [config, setConfig] = useState(defaults);
-  const [draft, setDraft] = useState(config);
-  // Reset any unsubmitted custom text, even when the applied count is unchanged.
+  // Clear invalid custom text on Default, even if the count is unchanged.
   const [reset, setReset] = useState(0);
   const result = useDataFusionRun(config, buildLimitRun);
-  const apply = (next: LimitConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
@@ -208,51 +203,45 @@ const LimitLesson = ({
       }
       subtitle={
         local
-          ? "Each partition has its own row count. Follow the lanes to see when each stops reading."
+          ? "Each partition counts rows independently. Watch when each one stops reading."
           : "One stream skips rows first, then returns up to the requested count in input order."
       }
       modelNote={`DataFusion ${run.version} · Explicit physical operator · Recorded batches and stream ends · Inferred row decisions · Illustrative timing`}
       onDefault={() => {
         setReset((n) => n + 1);
-        apply(defaults);
+        setConfig({ ...defaults });
       }}
       settings={
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(draft);
-          }}
-        >
+        <form onSubmit={(e) => e.preventDefault()}>
           {local ? (
             <SelectSetting
               label="Partitions"
-              value={draft.partitions}
+              value={config.partitions}
               options={[1, 2, 3, 4]}
-              onChange={(v) => setDraft({ ...draft, partitions: Number(v) })}
+              onChange={(v) => setConfig({ ...config, partitions: Number(v) })}
             />
           ) : (
             <SelectSetting
               label="Skip (OFFSET)"
-              value={draft.skip}
+              value={config.skip}
               options={Array.from({ length: 25 }, (_, i) => i)}
-              onChange={(v) => setDraft({ ...draft, skip: Number(v) })}
+              onChange={(v) => setConfig({ ...config, skip: Number(v) })}
             />
           )}
           <FetchSetting
             key={reset}
-            value={draft.fetch}
+            value={config.fetch}
             allowAll={!local}
             allowZero
-            onChange={(fetch) => setDraft({ ...draft, fetch })}
+            onChange={(fetch) => setConfig({ ...config, fetch })}
           />
-          <button className="button secondary">Apply</button>
         </form>
       }
       guide={
         <>
           <h2>
             {local
-              ? "A separate limit in every lane"
+              ? "A separate limit in every partition"
               : "One limit for the entire result"}
           </h2>
           <p>
@@ -276,7 +265,7 @@ const LimitLesson = ({
           </p>
           <h3>What was recorded?</h3>
           <p>
-            Apply runs an explicit {run.operator} over a synthetic memory table.
+            Each valid change runs {run.operator} over a synthetic memory table.
             SQL LIMIT alone could be pushed into a different operator or
             optimized away. Batch reads, returns and ends are recorded. Row
             decisions and counter changes explain those polls. Lane spacing is

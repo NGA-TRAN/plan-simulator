@@ -4,10 +4,40 @@ import type { Page } from "@playwright/test";
 async function seek(page: Page, time: string) {
   await page.getByRole("slider", { name: "Simulation time" }).fill(time);
 }
-async function apply(page: Page) {
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(page.getByTestId("time")).toContainText("0.0");
-}
+
+test("Buffer settings replace a playing run at zero without losing focus or speed", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=buffer-exec");
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  const speed = page.getByLabel("Playback speed");
+  const interval = page.getByLabel("Consumer interval");
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const slider = page.getByRole("slider", { name: "Simulation time" });
+  await speed.selectOption("2");
+  await seek(page, "7");
+  await expect(page.getByTestId("buffer-output")).toHaveText("1");
+  await play.click();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  await interval.focus();
+  await interval.selectOption("1");
+  await expect(interval).toBeFocused();
+  await expect(slider).toHaveValue("0");
+  await expect(play).toBeVisible();
+  await expect(speed).toHaveValue("2");
+  await expect(page.getByTestId("buffer-output")).toHaveText("0");
+  await seek(page, "7");
+  await expect(page.getByTestId("buffer-output")).toHaveText("2");
+  await page.getByRole("button", { name: /Default example/ }).click();
+  await expect(interval).toHaveValue("4");
+  await expect(slider).toHaveValue("0");
+  await seek(page, "7");
+  await expect(page.getByTestId("buffer-output")).toHaveText("1");
+});
 
 test("Buffer shows permits, held memory and dequeue-to-producer resumption without changing counts", async ({
   page,
@@ -103,7 +133,6 @@ test("Buffer keeps per-partition oversized and zero-capacity accounting readable
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
   await page.getByLabel("Queue capacity (B)").selectOption("32");
   await page.getByLabel("Bytes per batch").selectOption("256");
-  await apply(page);
   await seek(page, "4");
   await expect(page.locator("[data-buffer-permits]")).toHaveText(
     Array(3).fill("32/32 B permits"),
@@ -128,7 +157,6 @@ test("Buffer keeps per-partition oversized and zero-capacity accounting readable
   await expect(held).toBeInViewport();
   await page.getByLabel("Queue capacity (B)").selectOption("0");
   await page.getByLabel("Consumer starts at").selectOption("10");
-  await apply(page);
   await seek(page, "7");
   await expect(page.locator("[data-buffer-permits]")).toHaveText(
     Array(3).fill("0 B permits · unthrottled"),
@@ -165,7 +193,6 @@ test("Buffer consumer waits for real data and input batches move continuously at
   await page.goto("/?lesson=buffer-exec");
   await page.getByLabel("Producer interval").selectOption("4");
   await page.getByLabel("Consumer starts at").selectOption("0");
-  await apply(page);
   const lane = page.locator('[data-buffer-partition="0"]');
   await seek(page, "3.9");
   await expect(lane.locator("[data-buffer-consumer]")).toHaveText(

@@ -17,9 +17,6 @@ async function finish(page: Page) {
   const s = page.getByRole("slider", { name: "Simulation time" });
   await s.fill((await s.getAttribute("max"))!);
 }
-async function apply(page: Page) {
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
-}
 test("projection settings update immediately and pause at zero without losing focus", async ({
   page,
 }) => {
@@ -586,7 +583,7 @@ test("Buffer reveals the extra in-flight batch then drains in order", async ({
   await finish(page);
   await expect(page.getByTestId("buffer-output")).toHaveText("6");
   await page.getByLabel("Queue capacity (B)").selectOption("0");
-  await apply(page);
+  await expect(page.getByTestId("buffer-output")).toHaveText("0");
   await seek(page, "5");
   await expect(page.getByTestId("buffer-queued")).toHaveText("5");
   await expect(page.getByTestId("buffer-inflight")).toHaveText("0");
@@ -615,13 +612,11 @@ test("HashJoin multiplicity, shared build and unmatched rows change with control
   await page.getByLabel("Join type").selectOption("full");
   await page.locator(".join-options summary").click();
   await page.getByLabel("Include NULL keys").check();
-  await apply(page);
+  await expect(page.getByTestId("join-output")).toHaveText("0");
   await finish(page);
   await expect(page.getByTestId("join-output")).toHaveText("11");
   await expect(page.locator("[data-join-table]")).toHaveCount(1);
-  await page.locator(".join-options summary").click();
   await page.getByLabel("NULL equals NULL").check();
-  await apply(page);
   await finish(page);
   await expect(page.getByTestId("join-output")).toHaveText("10");
 });
@@ -715,14 +710,12 @@ test("HashJoin filter waits for complete builds and prunes upstream without chan
   await page
     .getByLabel("Dynamic filter", { exact: true })
     .selectOption("hash-lookup");
-  await apply(page);
   await finish(page);
   await expect(page.getByTestId("join-filter-status")).toContainText(
     "Hash membership",
   );
   await expect(page.getByTestId("join-output")).toHaveText("7");
   await page.getByLabel("Probe source accepts filter").uncheck();
-  await apply(page);
   await seek(page, "4.7");
   await expect(page.getByTestId("join-output")).toHaveText("1");
   await expect(page.getByTestId("join-filter-status")).toContainText(
@@ -733,7 +726,6 @@ test("HashJoin filter waits for complete builds and prunes upstream without chan
   await expect(page.getByTestId("join-output")).toHaveText("7");
   await page.getByLabel("Probe source accepts filter").check();
   await page.getByLabel("Join type").selectOption("full");
-  await apply(page);
   await finish(page);
   await expect(page.getByTestId("join-pruned")).toHaveText("0");
   await expect(page.getByTestId("join-output")).toHaveText("12");
@@ -758,7 +750,6 @@ test("HashJoin input movement is smooth, reversible and contained on three-parti
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "Partitioned", exact: true }).click();
   await page.getByLabel("Probe partitions").selectOption("3");
-  await apply(page);
   await finish(page);
   await expect(page.locator("[data-join-table]")).toHaveCount(3);
   await expect(page.locator("[data-join-probe]")).toHaveCount(3);
@@ -884,7 +875,6 @@ test("all new lessons fit mobile and keep dense streams locally scrollable", asy
   }
   await page.goto("/?lesson=buffer-exec");
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await apply(page);
   await seek(page, "4");
   expect(
     await page.evaluate(

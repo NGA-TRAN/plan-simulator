@@ -103,6 +103,32 @@ export function joinFixture(config: JoinConfig) {
 export function keyPartition(key: string | null, partitions: number) {
   return key === null ? 0 : (key.charCodeAt(0) - 65) % partitions;
 }
+
+/** Relational selection is independent of how the caller supplies matches. */
+export function probeRows<R>(type: JoinType, matches: readonly R[], right: R) {
+  if (type === "right-semi" || type === "right-anti") {
+    const include =
+      type === "right-semi" ? matches.length > 0 : matches.length === 0;
+    return include ? [{ left: null, right }] : [];
+  }
+  if (type === "left-semi" || type === "left-anti") return [];
+  if (!matches.length && (type === "right" || type === "full"))
+    return [{ left: null, right }];
+  return matches.map((left) => ({ left, right }));
+}
+
+export function buildRemainder<R extends { id: string }>(
+  type: JoinType,
+  rows: readonly R[],
+  matched: ReadonlySet<string>,
+) {
+  return rows.filter((left) =>
+    type === "left-semi"
+      ? matched.has(left.id)
+      : ["left", "full", "left-anti"].includes(type) && !matched.has(left.id),
+  );
+}
+
 export class HashJoinMachine extends LessonMachine<JoinState> {
   readonly config: JoinConfig;
   readonly left: JoinRow[][];
@@ -281,17 +307,7 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
     matches.forEach((l) => this.matched.add(l.id));
     this.state.matchedLeft = [...this.matched];
     this.state.probed[p].push(row);
-    const type = this.config.type;
-    const batch: Omit<JoinedRow, "id">[] = [];
-    if (type === "right-semi" || type === "right-anti") {
-      const include =
-        type === "right-semi" ? matches.length > 0 : matches.length === 0;
-      if (include) batch.push({ left: null, right: row });
-    } else if (type !== "left-semi" && type !== "left-anti") {
-      for (const left of matches) batch.push({ left, right: row });
-      if (!matches.length && (type === "right" || type === "full"))
-        batch.push({ left: null, right: row });
-    }
+    const batch = probeRows(this.config.type, matches, row);
     this.state.lookups[p] = {
       row,
       buildIds: [...ids],
@@ -312,13 +328,7 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
     if (this.config.mode === "partitioned" || all) {
       const table =
         this.state.tables[this.config.mode === "collect-left" ? 0 : p];
-      const type = this.config.type;
-      const rows = table.filter((l) =>
-        type === "left-semi"
-          ? this.matched.has(l.id)
-          : ["left", "full", "left-anti"].includes(type) &&
-            !this.matched.has(l.id),
-      );
+      const rows = buildRemainder(this.config.type, table, this.matched);
       this.output(
         p,
         rows.map((left) => ({ left, right: null })),
