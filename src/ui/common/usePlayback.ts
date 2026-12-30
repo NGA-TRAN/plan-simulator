@@ -61,7 +61,7 @@ export function usePlayback(end: number, run?: object) {
     return () => cancelAnimationFrame(frame);
   }, [playing, speed, end, run]);
 
-  const pause = () => setPlaying(false);
+  const pause = useCallback(() => setPlaying(false), []);
   const seek = useCallback((next: number) => {
     setPlaying(false);
     setTime(next);

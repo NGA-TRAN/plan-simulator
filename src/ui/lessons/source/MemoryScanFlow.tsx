@@ -6,6 +6,7 @@ import type {
 import {
   inputPositions,
   outputPositions,
+  transferPositions,
 } from "../../../presentation/batchFlow.ts";
 import { COLORS, PARTITION_COLORS } from "../../../presentation/colors.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
@@ -33,8 +34,21 @@ function visibleReturns(
   time: number,
   reduced: boolean,
   consumer?: RideFilter["partitions"][number],
+  transferDuration?: number,
 ) {
   if (!consumer) {
+    // Full Plans can have overlapping returns on the same edge. Use the
+    // plan's transfer window and the compact scan token's actual geometry.
+    if (transferDuration !== undefined)
+      return transferPositions(
+        outputs,
+        time,
+        transferDuration,
+        top,
+        top - outputStart,
+        () => tokenHeight,
+        reduced,
+      );
     return outputPositions(
       outputs,
       time,
@@ -89,10 +103,13 @@ export const MemoryScanFlow = ({
   frame,
   inspect,
   filter,
+  transferDuration,
 }: {
   frame: MemoryScanFrame;
   inspect: (content: ReactNode) => void;
   filter?: RideFilter;
+  /** When connected to a downstream consumer, do not park output history. */
+  transferDuration?: number;
 }) => {
   const clip = useId().replace(/:/g, "");
   const [media] = useState(() =>
@@ -331,7 +348,9 @@ export const MemoryScanFlow = ({
                           <p>
                             {stage === "input"
                               ? "Not yet read."
-                              : `Returned at step ${batch.at}.`}
+                              : transferDuration === undefined
+                                ? `Returned at step ${batch.at}.`
+                                : `Returned in scan round ${batch.at}.`}
                           </p>
                         </>,
                       )
@@ -354,6 +373,7 @@ export const MemoryScanFlow = ({
                       time,
                       reduced,
                       filter?.partitions[p],
+                      transferDuration,
                     ).map(({ batch, y }) => token(batch, y, "output"))}
                   </g>
                   <rect

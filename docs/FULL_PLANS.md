@@ -7,8 +7,101 @@ verify both browser plans before enabling navigation.
 
 The [standalone manifest](../src/fullPlans/full-plans.manifest.json) and
 [TypeScript declarations](../src/fullPlans/contract.ts) describe the first
-lesson. Discovery needs only the JSON, not React, the Basic Operators bundle
-or a SQL runtime. The interactive workspace and embedding entry follow separately.
+lesson. The standalone preview runs without a SQL runtime. The embedded React entry follows separately.
+
+## Try the single-plan preview
+
+Run `npm run dev` and append `?lesson=bike-share-hourly-peak` to the server URL.
+In **Single plan**, read the summary above playback from left to right. Each
+step corresponds to one physical operator in the selected layout. **View SQL
+& plan** shows the SQL, settings and full native plan, with the root first.
+
+Read the animated diagram from the bottom. Both layouts start with in-memory RecordBatches, not
+files. Below `DataSourceExec`, pending batches approach their scan partition
+in read order. Each color band identifies the original input partition. Above the
+top `ProjectionExec`, output streams show the returned result batches. Each
+operator shows cumulative rows returned per partition. `#` numbers batches in
+that operator's output stream. A projection can return an earlier batch while
+the aggregate below it emits a later one. An open count such as `S1 00:00`
+refers to station 1 at midnight, not the total for the partition.
+
+**Data layout** changes how the same 81,920 rides arrive. Mixed has 80 batches
+of 1,024 rows, 20 per scan partition. Sorted has 82 batches, distributed as
+23, 18, 21 and 20. The last batches hold 877, 148, **2** and 1,021 rows.
+Inspect `DataSourceExec` and watch B62 in P2: it adds only two rides, bringing
+that partition to 20,482. The totals for P0, P1 and P3 are 23,405, 17,556
+and 20,477 respectively. No batch crosses a range boundary.
+
+On **2 mixed-station partitions**, choose **How did two input partitions
+become four?** to trace a scan partition back to its original batches. For
+example, input P1 supplies B41–B60 to scan P2 and B61–B80 to scan P3.
+This is a planning assignment, not either of the two runtime hash exchanges.
+Opening the explanation pauses playback; selecting a partition never seeks it.
+
+**What if? → Simulate memory pressure** is off by default. DataFusion can
+[emit partial states when a memory reservation fails](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/hash_stream.rs#L292-L343).
+The exercise assumes this after every Partial COUNT input batch. It is not
+a Query Engine setting or evidence of a spill. Changing it pauses and
+resets just the mixed simulation. The
+sorted layout keeps its own playhead and has no unordered Partial COUNT.
+With the exercise on, choose **First flush** and step back once to inspect
+the populated hash table. Choose **First full batch** to see the first
+exchange release 1,024 rows per output while retaining the remainder.
+
+The [playback timeline](../src/core/fullPlans/peakPlayback.ts) schedules each
+input from its producer's return, then gives the operator time to work before
+committing the next update. These intervals are teaching assumptions, not
+native polling or elapsed time. Transfers overlap and cross step boundaries
+without stopping. A batch leaves both views of its stream on arrival. After
+the last batch leaves, the totals remain but the stream is empty.
+
+In experimental playback v3, a full scan batch takes one display unit.
+Each partition leaves room for the previous COUNT update (0.875 units)
+and scales the remaining 0.125 by actual rows / 1,024. EOF is a separate
+stop in the input schedule. Focus and overview use the same return times.
+Short batches therefore change the ordering of some checkpoints. The row
+totals, COUNT contributions and inspection data are exact; the display
+intervals are not a DataFusion cost model.
+
+**Follow flow** starts on for the taller mixed plan and off for sorted ranges.
+It tracks the furthest operator reached even if earlier operators are still
+working. Pan, scroll or select an operator to take control of the viewport.
+Re-enable **Follow flow** to catch up without seeking the simulation.
+
+Double-click an operator, tap it, press Enter or Space, or select it and
+choose **Inspect operator**. Use **Jump to operator** in details to switch
+directly to another stage. Entering focus, switching operators and returning
+via **Back to plan** or Escape keep the same playhead running or paused.
+Opening a batch or the SQL dialog pauses playback for reading.
+
+- `DataSourceExec` uses the Basic Operators memory scan with the plan's own
+  assignments and timestamps. In the mixed layout, expand the planning
+  explanation to trace the same 80 batches from two input partitions to four
+  scan partitions.
+- `ProjectionExec` animates the first three rows using the Basic Operators
+  column view. Select a batch for all values.
+- `AggregateExec` uses the shared group lookup paths and incoming chips to
+  explain a COUNT or MAX update per partition. A scan chip represents a
+  station/hour contribution within the batch, not a single ride. Final
+  chips represent typed partial states. The [parity tests](../tests/core/peakAggregate.test.ts)
+  feed the same inputs and clock to Basic Operators' `prepareAggregate`,
+  checking open groups, returned values and completion across both layouts
+  and the pressure exercise without building a second trace in the browser.
+- In the overview, `RepartitionExec` routes fragments above the exchange,
+  where they meet by destination before flowing up to `FinalPartitioned`.
+  Muted paths show connections, not moving data. Focus animates one example
+  key per modeled route with the Basic Operators routing geometry. `1@00`
+  means station 1 at midnight.
+  Neither aggregate nor exchange runs a second standalone example.
+
+Choose **Follow a station** for the optional chart and milestone shortcuts.
+Select **00:00 ready** to inspect station 1's finished midnight count in
+either layout; the shortcut follows the selected hour and station.
+The bars show completed hours only; the scale follows the largest count seen
+so far. Use Left/Right on a bar to inspect adjacent hours.
+
+Switching layouts pauses playback and restores that layout's step, operator
+focus, zoom and scroll position. The station and hour are shared.
 
 ## Host integration contract
 
@@ -53,7 +146,8 @@ DataFusion 56.0.0, target 4, batch size 1024, preview 50 and one shared override
 Only `settings.rangeLayout` differs. `previewRows` is a request
 field, not an optimizer setting.
 
-DataFusion defaults to a threshold of 4. The [distribution rule](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-optimizer/src/ensure_requirements/enforce_distribution.rs#L1675-L1687)
+**View SQL & plan → Settings** distinguishes the override from DataFusion's
+default of 4. The [distribution rule](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-optimizer/src/ensure_requirements/enforce_distribution.rs#L1675-L1687)
 compares the current partition count to the threshold, not the requested
 target. Zero removes that minimum; it does not establish [key locality](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/partitioning.rs#L838-L861)
 or disable repartitioning. The override has no effect on the mixed plan:
@@ -62,7 +156,7 @@ In these four ranges, partitioning by `station_id`
 already keeps each `(station_id, start_hour)` group together, and four meets
 the default. Changing the target requires checking a new physical plan.
 
-See the [optimizer catalog defaults](../src/fullPlans/evidence/hourly-peak/optimizer-defaults.json).
+**Other optimizer defaults** lists the remaining [catalog values](../src/fullPlans/evidence/hourly-peak/optimizer-defaults.json).
 The [reference check](../tools/reference/fullPlans.mjs) compares `listOptimizerSettings()`
 to `SHOW datafusion.optimizer.<name>` without overrides, then verifies the
 effective threshold with each layout's lesson settings. It also checks that

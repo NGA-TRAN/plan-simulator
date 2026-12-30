@@ -1,0 +1,571 @@
+.fp-header > span {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.fp-header > span span {
+  margin: 0 8px;
+}
+.fp-main {
+  max-width: none;
+  padding: 0;
+}
+.fp-shell {
+  container: lesson / inline-size;
+}
+.fp-page {
+  margin: auto;
+  width: min(1280px, 94%);
+  padding: 26px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.fp-plans {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.fp-pane {
+  min-width: 0;
+  container: plan / inline-size;
+}
+.fp-plan-line,
+.fp-query-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.fp-plan-line {
+  justify-content: space-between;
+  margin: 0 2px 8px;
+  line-height: 1.7;
+}
+.fp-sequence span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.fp-sequence span:not(:first-child) {
+  margin-left: 0.3em;
+}
+.fp-sequence br {
+  display: none;
+}
+.fp-plan-line strong,
+.fp-query-actions .text-button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.fp-query-actions .text-button:hover {
+  text-decoration: underline;
+}
+.fp-intro p + p {
+  font-size: 12px;
+}
+.fp-page h2 {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.fp-page p {
+  line-height: 1.55;
+  color: var(--muted);
+}
+.fp-intro,
+.fp-heading,
+.fp-readout,
+.fp-seek,
+.fp-transport,
+.fp-jumps,
+.fp-layout-choice,
+.fp-follow,
+.fp-layout,
+.fp-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fp-intro,
+.fp-readout,
+.fp-heading {
+  justify-content: space-between;
+}
+.fp-intro {
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.fp-intro p {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.fp-panel,
+.fp-page dialog {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 14px;
+  min-width: 0;
+}
+.fp-layout-choice {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fp-follow {
+  flex-direction: row;
+  gap: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.fp-follow input {
+  accent-color: var(--accent);
+}
+.fp-switch-operator {
+  width: 165px;
+  max-width: 100%;
+}
+.fp-layout {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 4px;
+  gap: 2px;
+}
+.fp-layout label {
+  cursor: pointer;
+  position: relative;
+  padding: 10px 13px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+.fp-layout label:has(:checked) {
+  background: var(--accent-surface);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+.fp-layout input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fp-layout label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.fp-transport {
+  padding: 12px 16px;
+  gap: 10px;
+}
+.fp-transport .primary {
+  min-width: 82px;
+}
+.fp-seek {
+  flex: 1;
+  margin: 0 12px;
+}
+.fp-seek output {
+  white-space: nowrap;
+  font-weight: 600;
+  min-width: 80px;
+}
+.fp-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 4px;
+  gap: 8px;
+  color: var(--muted);
+}
+.fp-summary strong {
+  color: var(--ink);
+}
+.fp-summary section {
+  line-height: 1.6;
+}
+.fp-open-groups {
+  display: block;
+}
+.fp-what-if {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.fp-what-if summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 6px 7px;
+}
+.fp-what-if[open] {
+  flex-basis: 100%;
+}
+.fp-what-if p {
+  max-width: 74ch;
+  padding: 0 7px;
+}
+.fp-summary button {
+  padding: 7px;
+}
+.fp-pressure {
+  color: var(--ink);
+  padding: 5px 7px;
+}
+.fp-assignments,
+.fp-assignments > div > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.fp-assignments {
+  text-align: center;
+  margin: 18px 0;
+  gap: 16px;
+}
+.fp-assignments button {
+  display: grid;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 12px 0;
+}
+.fp-assignments button[aria-pressed="true"] {
+  background: var(--accent-surface);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fp-assignments button[aria-pressed="true"] span[aria-hidden] {
+    animation: fp-assign 450ms ease-out;
+  }
+}
+@keyframes fp-assign {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.fp-exercise {
+  padding: 0 4px 10px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.fp-exercise span {
+  margin-right: auto;
+}
+.fp-pane:has(.fp-exercise) .fp-viewport {
+  max-height: clamp(440px, calc(100vh - 410px), 1020px);
+}
+.fp-workspace:has(.fp-tracker) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 32%);
+  gap: 16px;
+  align-items: start;
+}
+.fp-plan {
+  overflow: hidden;
+}
+.fp-heading {
+  padding: 10px 18px;
+  min-height: 57px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.fp-direction {
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: auto;
+}
+.fp-zoom {
+  gap: 5px;
+}
+.fp-zoom button,
+.fp-jumps button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 9px;
+  min-height: 31px;
+}
+.fp-zoom button:not(:last-child) {
+  font-size: 18px;
+  padding: 3px;
+  width: 32px;
+}
+.fp-zoom output {
+  text-align: center;
+  min-width: 46px;
+  font-size: 12px;
+}
+.fp-viewport {
+  overflow: auto;
+  max-height: clamp(440px, calc(100vh - 365px), 1020px);
+  padding: 0 16px 10px;
+  user-select: none;
+  cursor: grab;
+  background: radial-gradient(var(--border) 0.7px, transparent 0.8px) 0 0/16px
+    16px;
+}
+.fp-viewport:active {
+  cursor: grabbing;
+}
+.fp-viewport:focus-visible {
+  outline-offset: -3px;
+}
+.fp-viewport svg,
+.fp-streams {
+  display: block;
+  margin: auto;
+  font-size: 13px;
+  fill: var(--ink);
+}
+.fp-streams {
+  width: 100%;
+}
+.fp-node,
+.fp-batch {
+  cursor: pointer;
+}
+.fp-node:hover > rect,
+.fp-node:focus-visible > rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.fp-batch:focus-visible [data-batch-frame] {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.fp-focus {
+  padding-bottom: 18px;
+  overflow: hidden;
+}
+.fp-focus .fp-heading {
+  justify-content: flex-start;
+}
+.fp-explanation,
+.fp-source {
+  margin: 14px 18px;
+  text-align: center;
+}
+.fp-focus details {
+  margin: 12px 18px 0;
+}
+.fp-focus summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.fp-tracker-body,
+.fp-dialog-body {
+  padding: 18px;
+}
+.fp-tracker-body {
+  display: grid;
+  gap: 12px;
+}
+.fp-readout {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fp-readout strong {
+  color: var(--warning);
+  background: var(--warning-surface);
+  padding: 5px 9px;
+  border-radius: 6px;
+}
+.fp-readout .fp-ready {
+  color: var(--success);
+  background: var(--success-surface);
+}
+.fp-bars {
+  height: 75px;
+  display: flex;
+  gap: 3px;
+}
+.fp-bars button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: var(--operator-surface);
+  display: flex;
+  align-items: flex-end;
+  border-radius: 3px;
+}
+.fp-bars button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.fp-bars button:focus-visible {
+  outline-offset: 3px;
+}
+.fp-bars button:hover {
+  background: var(--border);
+}
+.fp-bars span {
+  width: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+.fp-ticks {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: -5px;
+}
+.fp-hour {
+  background: var(--accent-surface);
+  padding: 10px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.fp-hour b {
+  margin-right: 8px;
+  color: var(--accent);
+}
+.fp-jumps {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fp-jumps:empty {
+  display: none;
+}
+.fp-jumps button:hover,
+.fp-zoom button:hover {
+  background: var(--accent-surface);
+}
+.fp-note {
+  margin-top: 15px;
+  text-align: center;
+  font-size: 12px;
+}
+.fp-page dialog {
+  padding: 0;
+  width: min(750px, 94vw);
+  max-height: 84vh;
+}
+.fp-page dialog::backdrop {
+  background: var(--backdrop);
+}
+.fp-page dialog .fp-heading {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.fp-dialog-body pre {
+  padding: 16px;
+  overflow: auto;
+  background: var(--lane);
+  line-height: 1.6;
+}
+.fp-dialog-body h3 {
+  margin: 16px 0 6px;
+}
+.fp-optimizer {
+  margin-top: 6px;
+}
+.fp-optimizer code,
+.fp-defaults code {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.fp-defaults {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+}
+.fp-defaults summary {
+  color: var(--accent);
+  padding: 4px 0;
+}
+.fp-defaults tbody th {
+  font-weight: 400;
+}
+.fp-dialog-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  text-align: left;
+}
+.fp-dialog-body td,
+.fp-dialog-body th {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+@container plan (max-width: 1040px) {
+  .fp-workspace:has(.fp-tracker) {
+    grid-template-columns: 1fr;
+  }
+  .fp-tracker {
+    grid-row: 1;
+  }
+}
+@container lesson (max-width: 680px) {
+  .fp-assignments {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fp-page {
+    padding-top: 16px;
+  }
+  .fp-page h1 {
+    font-size: 26px;
+  }
+  .fp-layout label {
+    font-size: 12px;
+    padding: 9px 5px;
+  }
+}
+@container plan (max-width: 595px) {
+  .fp-direction {
+    display: none;
+  }
+  .fp-transport {
+    gap: 6px;
+    padding: 10px;
+    flex-wrap: wrap;
+  }
+  .fp-transport .button {
+    padding: 6px 9px;
+  }
+  .fp-transport .primary {
+    min-width: 60px;
+  }
+  .fp-transport select {
+    padding: 3px;
+    margin-left: auto;
+  }
+  .fp-seek {
+    flex-basis: 100%;
+    order: 2;
+    margin: 8px;
+  }
+  .fp-heading {
+    padding: 12px;
+    gap: 6px;
+  }
+  .fp-summary {
+    font-size: 12px;
+  }
+  .fp-viewport {
+    padding: 0 8px 10px;
+  }
+  .fp-tracker-body {
+    padding: 14px;
+  }
+}

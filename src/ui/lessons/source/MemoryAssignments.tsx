@@ -81,8 +81,8 @@ export const MemoryAssignments = ({
         {layout(input)}
       </section>
       <p>
-        ↓ Planning assigns the same 16 batches to {batches.length} scan
-        partitions. No RepartitionExec is needed.
+        ↓ Planning assigns the same {destinations.size} batches to{" "}
+        {batches.length} scan partitions. No RepartitionExec is needed.
       </p>
       <section aria-label="Physical plan">
         <h3>Physical plan</h3>
