@@ -37,8 +37,9 @@ export const ProjectionGuide = ({ isDateBin }: { isDateBin: boolean }) => (
     <p>
       Click Projected rows to see all rows returned at the current point in the
       simulation. Inspect data includes the full input fixture and the returned
-      outputs. Changing example tabs resets playback and keeps applied settings;
-      Default example resets the selected tab.
+      outputs. Changing a setting immediately pauses playback at the start.
+      Switching tabs keeps your settings. Default example resets the selected
+      tab.
     </p>
     <h3>Inspect inside</h3>
     <p>
