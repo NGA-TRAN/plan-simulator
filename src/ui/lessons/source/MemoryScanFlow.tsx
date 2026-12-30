@@ -14,15 +14,17 @@ import type { RideFilter } from "../../../core/memoryScan.ts";
 
 const tokenWidth = 84;
 const tokenHeight = 32;
+const gap = 12;
+const tokenPitch = tokenHeight + gap;
 const trackWidth = tokenWidth + 18;
 // Leave space for three scan batches and two filter returns at rest.
 const outputStart = 26;
-const top = 138;
+const top = outputStart + 3 * tokenPitch + gap;
 const bottom = top + 148;
-const queueEnd = bottom + 136;
-const filterBottom = -6;
+const queueEnd = bottom + 3 * tokenPitch + gap;
+const filterBottom = top - 144;
 const filterTop = filterBottom - 120;
-const filterStart = filterTop - 76;
+const filterStart = filterTop - 2 * tokenPitch - gap;
 const pitch = 184;
 const center = (p: number) => 8 + pitch * (p + 0.5);
 
@@ -40,6 +42,7 @@ function visibleReturns(
       MOTION.scan.outputMin,
       reduced,
       tokenHeight,
+      gap,
     ).filter(({ y, height }) => y + height > outputStart);
   }
 
@@ -48,7 +51,7 @@ function visibleReturns(
   const batch = outputs.at(-1);
   const transfer = consumer.inFlight;
   if (!batch || !transfer || batch.id !== transfer.id) return [];
-  const start = top - tokenHeight - 4;
+  const start = top - tokenPitch;
   const end = filterBottom - tokenHeight;
   const progress = reduced
     ? 0.4
@@ -193,8 +196,9 @@ export const MemoryScanFlow = ({
                           time,
                           filterTop,
                           MOTION.scan.outputMin,
-                          reduced,
+                          reduced || lanes[p].ended,
                           tokenHeight,
+                          gap,
                         )
                           .filter(({ y, height }) => y + height > filterStart)
                           .map(({ batch, index, y }) => (
@@ -213,7 +217,7 @@ export const MemoryScanFlow = ({
                                   <>
                                     <h2>FilterExec · Partition {p}</h2>
                                     <p>
-                                      {batch.rows} even ride IDs from{" "}
+                                      {batch.rows} matching rides from{" "}
                                       {batch.from.join(" and ")}. Returned at
                                       step {batch.at}.
                                     </p>
@@ -222,7 +226,11 @@ export const MemoryScanFlow = ({
                               }
                             >
                               <TokenText
-                                id={batch.from.join("+")}
+                                id={
+                                  batch.from.length > 2
+                                    ? `${batch.from[0]}–${batch.from.at(-1)}`
+                                    : batch.from.join("+")
+                                }
                                 rows={`${batch.rows.toLocaleString("en-US")} rows`}
                               />
                             </DataBatch>
@@ -230,24 +238,24 @@ export const MemoryScanFlow = ({
                       </g>
                       <rect
                         x="-85"
-                        y="-91"
+                        y={filterTop + 35}
                         width="170"
                         height="76"
                         rx="8"
                         data-surface="activity"
                         fill={COLORS.activitySurface}
                       />
-                      <text y="-70" fontWeight="600">
+                      <text y={filterTop + 56} fontWeight="600">
                         P{p} · {batches.length} returned
                       </text>
-                      <text y="-49" fill={COLORS.muted}>
+                      <text y={filterTop + 77} fill={COLORS.muted}>
                         {lanes[p].ended
                           ? "End of stream"
                           : lastRead
                             ? `${lastRead.id} · ${lastRead.kept} kept`
                             : "Await input"}
                       </text>
-                      <text y="-27" fontWeight={held ? 600 : 400}>
+                      <text y={filterTop + 99} fontWeight={held ? 600 : 400}>
                         {held} rows held
                       </text>
                     </g>
@@ -373,6 +381,7 @@ export const MemoryScanFlow = ({
                       reduced || inputs[lane.read]?.at === Infinity,
                       MOTION.flow.input,
                       tokenHeight,
+                      gap,
                     )
                       .filter(({ batch, y }) => batch.at > time && y < queueEnd)
                       .map(({ batch, y }) => token(batch, y, "input"))}

@@ -15,8 +15,8 @@ export function inputPositions<T extends Batch>(
   reducedMotion = false,
   maxApproach = Infinity,
   tokenHeight?: number,
+  gap = 10,
 ) {
-  const gap = 10;
   let offset = 0;
   let previousAt = 0;
   for (const batch of batches) {
@@ -50,6 +50,7 @@ export function outputPositions<T extends Batch>(
   duration: number,
   reducedMotion = false,
   tokenHeight?: number,
+  gap = 4,
 ) {
   let y = top;
   const positions = [];
@@ -59,7 +60,7 @@ export function outputPositions<T extends Batch>(
     const progress = reducedMotion
       ? 1
       : progressWithin(time, batch.at, duration);
-    y -= (height + 4) * progress;
+    y -= (height + gap) * progress;
     positions.push({ batch, index, height, y });
   }
   return positions.reverse();

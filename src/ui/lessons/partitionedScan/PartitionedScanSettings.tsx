@@ -1,7 +1,7 @@
 import { PARTITIONED_SCAN_LIMITS } from "../../../core/partitionedScan.ts";
 import type { PartitionedScanConfig } from "../../../core/partitionedScan.ts";
 import { SelectSetting } from "../../common/OperatorFrame.tsx";
-import { FileFilterSettings } from "../source/FileFilterSettings.tsx";
+import { ScanFilterSettings } from "../source/ScanFilterSettings.tsx";
 
 export type PartitionedScanDraft = Omit<
   PartitionedScanConfig,
@@ -76,7 +76,7 @@ export const PartitionedScanSettings = ({
           />
         </label>
       ))}
-      <FileFilterSettings
+      <ScanFilterSettings
         draft={draft}
         onChange={(change) => onChange({ ...draft, ...change })}
       />

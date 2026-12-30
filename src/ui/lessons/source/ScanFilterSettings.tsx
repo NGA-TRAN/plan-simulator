@@ -1,11 +1,13 @@
 type FilterDraft = { filterEnabled: boolean; keepPercent: string };
 
-export const FileFilterSettings = ({
+export const ScanFilterSettings = ({
   draft,
   onChange,
+  stage = "reader",
 }: {
   draft: FilterDraft;
   onChange: (change: Partial<FilterDraft>) => void;
+  stage?: "reader" | "after";
 }) => {
   return (
     <div className="filter-settings">
@@ -17,7 +19,7 @@ export const FileFilterSettings = ({
             onChange({ filterEnabled: event.target.checked })
           }
         />
-        Filter while reading
+        {stage === "after" ? "Filter after scan" : "Filter while reading"}
       </label>
       {draft.filterEnabled && (
         <>
@@ -35,7 +37,11 @@ export const FileFilterSettings = ({
               }
             />
           </label>
-          <small>Modeled inside the file reader</small>
+          <small>
+            {stage === "after"
+              ? "Separate FilterExec"
+              : "Modeled inside the file reader"}
+          </small>
         </>
       )}
     </div>

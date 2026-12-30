@@ -22,7 +22,9 @@ executed. The number of streams does not establish the number of workers.
 With **Physical plan and input data**, input partition 0 contains B1–B8 and
 input partition 1 contains B9–B16. Each batch holds 1,024 consecutive non-null
 Int32 ride IDs, starting at zero, with no declared ordering. At time zero,
-compare both groupings by batch ID and color. **Next event** shows the planned
+compare both groupings by batch ID and color. The input partitions sit outside
+the operator; one `DataSourceExec` encloses all planned scan partitions.
+**Next event** shows the planned
 scan partitions ready for polling. No batch has moved. Changing the example
 selects a different checked configuration and resets playback.
 
@@ -42,10 +44,24 @@ after a read of unknown size, the row totals are unknown.
 
 **Filter after scan** selects a plan with a separate `FilterExec` above
 `DataSourceExec`. This option requires the ride fixture. It is not reader
-pushdown or a generic SQL interpreter. For `ride_id % 2 = 0`, exactly half
-of each checked scan batch matches. The scan returns all 16,384 rides.
-Within each partition, the filter combines matches into session-sized batches
-and returns any remainder at end of stream. The filter returns 8,192 rides:
+pushdown or a generic SQL interpreter. **Rows kept (%)** accepts whole numbers
+from 0 to 100. Valid changes reset playback immediately; invalid edits leave
+the last valid run visible. The scan still returns all 16,384 rides.
+
+The default **50%** keeps even IDs (`ride_id % 2 = 0`). For other values,
+the lesson selects `ride_id % size < floor(size × percent / 100)`, where
+`size` is the scan return size (1,024 or 512). Each fixture return starts at
+a multiple of `size`, so this keeps the first matching rows in that return.
+The percentage chooses a teaching predicate, not a DataFusion setting or an
+estimate of selectivity inferred from a plan.
+
+For these uniform returns, DataFusion 56 bypasses coalescing when more than
+half the target size matches. Otherwise, FilterExec combines matches within
+each partition, emitting full batches and any nonempty remainder at EOF.
+At 30%, four 1,024-row batches each contribute 307 matches: 1,024 rows are
+returned together and another 204 from the fourth batch at EOF. At 75% each
+returns 768 rows separately. At 0% the filter emits no batches.
+At the default 50% the filter returns 8,192 rides:
 8 batches for the default example, 9 for the uneven example (P1 and P2 end
 with 512 rows each), and 16 for the split example. The inspector lists each
 return and the scan batches that contributed to it.
@@ -110,7 +126,9 @@ Run `node --test tests/core/memoryScan.test.ts` after building WASM.
 The [test](../../tests/core/memoryScan.test.ts) runs `SELECT ride_id FROM rides`
 with and without `WHERE ride_id % 2 = 0` on a MemTable with the settings above
 and no optimizer overrides. Compare the plan, per-partition batch membership
-and lengths, and all IDs as a multiset.
+and lengths, and all IDs as a multiset. The WASM tests also compare predicates,
+batch lengths and contributing scan IDs at 0, 1, 30, 49, 51, 75 and 100%
+across all three examples.
 The same three cases were checked with the [native example](../../datafusion-wasm/examples/native.rs)
 using a single Int32 column `i` and `SELECT i FROM rides` with and without
 `WHERE i % 2 = 0`. These reference runs validate the fixtures; the UI never

@@ -7,7 +7,7 @@ import {
 import { OperatorFrame } from "../../common/OperatorFrame.tsx";
 import type { FrameRun } from "../../common/OperatorFrame.tsx";
 import { prepareSourcePresentation } from "../source/sourcePresentation.ts";
-import { useFileScanSettings } from "../source/useFileScanSettings.ts";
+import { useScanSettings } from "../source/useScanSettings.ts";
 import { PartitionInspector } from "./PartitionInspector.tsx";
 import { PartitionedScanGuide } from "./PartitionedScanGuide.tsx";
 import { PartitionedScanScene } from "./PartitionedScanScene.tsx";
@@ -28,7 +28,7 @@ export const PartitionedScanLesson = ({
     run: lesson,
     settings,
     onDefault,
-  } = useFileScanSettings(
+  } = useScanSettings(
     DEFAULT_PARTITIONED_SCAN,
     toDraft,
     toConfig,

@@ -1,5 +1,5 @@
 import type { SourceInput } from "../../../core/source.ts";
-import { FileFilterSettings } from "./FileFilterSettings.tsx";
+import { ScanFilterSettings } from "./ScanFilterSettings.tsx";
 
 export type ParallelScanDraft = ReturnType<typeof toDraft>;
 
@@ -84,7 +84,7 @@ export const ParallelScanSettings = ({
           }
         />
       </label>
-      <FileFilterSettings
+      <ScanFilterSettings
         draft={draft}
         onChange={(change) => onChange({ ...draft, ...change })}
       />

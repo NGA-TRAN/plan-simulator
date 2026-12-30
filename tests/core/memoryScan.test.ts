@@ -202,28 +202,105 @@ test("the planning step returns nothing; FilterExec holds matches until a full b
   assert.equal(lessonSnapshot(run, 0).filter?.rows, 0);
 });
 
+test("FilterExec splits a contribution across outputs and never emits empty batches", () => {
+  const run = (keepPercent: number) =>
+    scanLesson({
+      example: "four",
+      information: "data",
+      filter: true,
+      keepPercent,
+    });
+  const thirty = run(30);
+  const part = lessonSnapshot(thirty, 5.7).filter!.partitions[0];
+  assert.equal(part.held, 204);
+  assert.deepEqual(part.pending, ["B4"]);
+  assert.deepEqual(thirty.state.filter!.partitions[0].batches, [
+    { at: 5.7, rows: 1024, from: ["B1", "B2", "B3", "B4"] },
+    { at: 6, rows: 204, from: ["B4"] },
+  ]);
+  assert.equal(run(0).state.filter!.returned, 0);
+  assert.equal(run(100).state.filter!.rows, 16384);
+  for (const invalid of [-1, 0.5, 101, NaN])
+    assert.throws(() => run(invalid), /Rows kept/);
+});
+
+const partitions = Array.from({ length: 2 }, (_, p) =>
+  Array.from({ length: 8 }, (_, b) =>
+    Array.from({ length: 1024 }, (_, i) => ({
+      ride_id: 8192 * p + 1024 * b + i,
+    })),
+  ),
+);
+function fixture(
+  plan: (typeof memoryScanExamples)[keyof typeof memoryScanExamples],
+) {
+  return {
+    targetPartitions: plan.targetPartitions,
+    batchSize: plan.batchSize,
+    tables: {
+      rides: {
+        columns: [{ name: "ride_id", type: "int32" as const, nullable: false }],
+        partitions,
+      },
+    },
+  };
+}
+
+test("DF56 matches custom retention, including coalescing and large filtered batches", () => {
+  for (const example of ["four", "three", "split"] as const) {
+    const plan = memoryScanExamples[example];
+    for (const keepPercent of [0, 1, 30, 49, 51, 75, 100]) {
+      const threshold = Math.floor((plan.batchSize * keepPercent) / 100);
+      const recorded = runDataFusion(
+        `SELECT ride_id FROM rides WHERE ride_id % ${plan.batchSize} < ${threshold}`,
+        fixture(plan),
+      );
+      const run = scanLesson({
+        example,
+        information: "data",
+        filter: true,
+        keepPercent,
+      });
+      const filter = run.state.filter!;
+      assert.equal(
+        recorded.plan.trim().split("\n")[0],
+        `FilterExec: ${filter.predicate}`,
+      );
+      assert.equal(filter.rows, (threshold * 16384) / plan.batchSize);
+      const polls = completedPolls(recorded).filter(
+        (e) => e.result === "batch" && e.node === recorded.nodes[1].node,
+      );
+      for (const [p, part] of filter.partitions.entries()) {
+        const native = polls.filter((e) => e.partition === p);
+        assert.deepEqual(
+          part.batches.map((b) => b.rows),
+          native.map((e) => e.rows!.length),
+        );
+        assert.deepEqual(
+          part.batches.map((b) => b.from),
+          native.map((e) => [
+            ...new Set(
+              e.rows!.map((row) => {
+                const n = Number(row.ride_id);
+                const id = `B${Math.floor(n / 1024) + 1}`;
+                return example === "split"
+                  ? `${id}.${Math.floor((n % 1024) / 512) + 1}`
+                  : id;
+              }),
+            ),
+          ]),
+        );
+        assert.equal(part.held, 0);
+        assert.deepEqual(part.pending, []);
+      }
+    }
+  }
+});
+
 test("DF56 memory fixtures match the plan, batch lineage, split boundaries and every ride ID", () => {
-  const partitions = Array.from({ length: 2 }, (_, p) =>
-    Array.from({ length: 8 }, (_, b) =>
-      Array.from({ length: 1024 }, (_, i) => ({
-        ride_id: 8192 * p + 1024 * b + i,
-      })),
-    ),
-  );
   for (const key of ["four", "three", "split"] as const) {
     const plan = memoryScanExamples[key];
-    const options = {
-      targetPartitions: plan.targetPartitions,
-      batchSize: plan.batchSize,
-      tables: {
-        rides: {
-          columns: [
-            { name: "ride_id", type: "int32" as const, nullable: false },
-          ],
-          partitions,
-        },
-      },
-    };
+    const options = fixture(plan);
     const recording = runDataFusion("SELECT ride_id FROM rides", options);
     const filtered = runDataFusion(
       "SELECT ride_id FROM rides WHERE ride_id % 2 = 0",

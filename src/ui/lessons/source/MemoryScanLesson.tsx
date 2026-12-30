@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
 import { scanFrame } from "../../../core/memoryScanFrame.ts";
 import {
@@ -11,26 +11,24 @@ import {
   DataTable,
   OperatorFrame,
   SelectSetting,
-  ToggleSetting,
 } from "../../common/OperatorFrame.tsx";
 import { MemoryScanFlow } from "./MemoryScanFlow.tsx";
 import { MemoryAssignments } from "./MemoryAssignments.tsx";
+import { ScanFilterSettings } from "./ScanFilterSettings.tsx";
 import { ScanStats } from "./ScanStats.tsx";
+import { useScanSettings } from "./useScanSettings.ts";
 
 const examples = [
   { value: "four", label: "More scan partitions" },
   { value: "three", label: "Uneven scan partitions" },
   { value: "split", label: "Splitting RecordBatches" },
 ];
-function scenario(
-  settings: ScanSettings = {
-    example: "four",
-    information: "data",
-    filter: false,
-  },
-) {
-  return { settings, run: scanLesson(settings) };
-}
+const defaults: Required<ScanSettings> = {
+  example: "four",
+  information: "data",
+  filter: false,
+  keepPercent: 50,
+};
 
 const Inspector = ({ run, time }: { run: MemoryScanRun; time: number }) => {
   const { lanes } = scanFrame(run.scan, run.scheduleByLane, time);
@@ -61,7 +59,7 @@ const Inspector = ({ run, time }: { run: MemoryScanRun; time: number }) => {
       />
       {filter && (
         <>
-          <h3>FilterExec · even ride IDs</h3>
+          <h3>FilterExec · {filter.keepPercent}% kept per scan batch</h3>
           <DataTable
             columns={["Partition", "From", "Step", "Rows"]}
             rows={filter.partitions.flatMap((part, p) =>
@@ -86,8 +84,27 @@ export const MemoryScanLesson = ({
   picker?: ReactNode;
   navigation: ReactNode;
 }) => {
-  const [{ settings, run }, setScenario] = useState(() => scenario());
-  const { example, information, filter } = settings;
+  const {
+    run,
+    config,
+    onDefault,
+    settings: { draft, onChange, error },
+  } = useScanSettings(
+    defaults,
+    ({ filter, keepPercent, ...rest }) => ({
+      ...rest,
+      filterEnabled: filter,
+      keepPercent: String(keepPercent),
+    }),
+    ({ filterEnabled, keepPercent, ...rest }) => ({
+      ...rest,
+      filter: filterEnabled,
+      keepPercent: keepPercent === "" ? NaN : Number(keepPercent),
+    }),
+    scanLesson,
+  );
+  const { example, information } = config;
+  const filter = run.initial.filter;
   const plan = memoryScanExamples[example];
   const known = information === "data";
   return (
@@ -99,54 +116,54 @@ export const MemoryScanLesson = ({
       subtitle="How does DataFusion organize in-memory batches into scan partitions?"
       modelNote="DataFusion 56 memory plans · modeled polls and timing · one output stream per scan partition, not necessarily one worker"
       run={run}
-      onDefault={() => setScenario(scenario())}
+      onDefault={onDefault}
       settings={
         <>
-          <SelectSetting
-            label="Scan example"
-            options={
-              known
-                ? examples
-                : [
-                    { value: "four", label: "Four scan partitions" },
-                    { value: "three", label: "Uneven scan partitions" },
-                  ]
-            }
-            value={!known && example === "split" ? "four" : example}
-            onChange={(v) =>
-              setScenario(
-                scenario({
-                  ...settings,
-                  example: v as ScanSettings["example"],
-                }),
-              )
-            }
-          />
-          <SelectSetting
-            label="Input information"
-            value={information}
-            options={[
-              { value: "data", label: "Physical plan and input data" },
-              { value: "plan", label: "Physical plan only" },
-            ]}
-            onChange={(v) =>
-              setScenario(
-                scenario({
-                  ...settings,
-                  information: v as ScanSettings["information"],
-                  filter: false,
-                }),
-              )
-            }
-          />
-          {known && (
-            <ToggleSetting
-              label="Filter after scan"
-              checked={filter}
-              onChange={(enabled) =>
-                setScenario(scenario({ ...settings, filter: enabled }))
+          <form onSubmit={(event) => event.preventDefault()} noValidate>
+            <SelectSetting
+              label="Scan example"
+              options={
+                known
+                  ? examples
+                  : [
+                      { value: "four", label: "Four scan partitions" },
+                      { value: "three", label: "Uneven scan partitions" },
+                    ]
+              }
+              value={
+                !known && draft.example === "split" ? "four" : draft.example
+              }
+              onChange={(v) =>
+                onChange({ ...draft, example: v as ScanSettings["example"] })
               }
             />
+            <SelectSetting
+              label="Input information"
+              value={information}
+              options={[
+                { value: "data", label: "Physical plan and input data" },
+                { value: "plan", label: "Physical plan only" },
+              ]}
+              onChange={(v) =>
+                onChange({
+                  ...draft,
+                  information: v as ScanSettings["information"],
+                  filterEnabled: false,
+                })
+              }
+            />
+            {known && (
+              <ScanFilterSettings
+                stage="after"
+                draft={draft}
+                onChange={(change) => onChange({ ...draft, ...change })}
+              />
+            )}
+          </form>
+          {error && (
+            <p role="alert" className="error">
+              {error}. Showing the last valid settings.
+            </p>
           )}
         </>
       }
@@ -179,9 +196,16 @@ export const MemoryScanLesson = ({
           </p>
           <p>
             Filter after scan selects a plan with a separate FilterExec. It
-            keeps even ride IDs and combines matches within each partition. A
-            short final batch is returned when the scan stream ends. The file
-            examples instead model filtering inside the reader.
+            applies Rows kept (%) to each scan return, rounded down to whole
+            rows. At 50% it keeps even ride IDs. Other percentages keep the
+            first matching fraction of each batch using consecutive ride IDs.
+            File scans instead model filtering inside the reader.
+          </p>
+          <p>
+            When more than half a batch matches, FilterExec returns it directly.
+            Otherwise it combines matches in the same partition until a batch
+            fills, returning any remainder at end of stream. An input can
+            contribute to two outputs. No matches means no output batch.
           </p>
           <p>
             Each scan step polls every open stream once. With FilterExec, the
@@ -211,7 +235,7 @@ export const MemoryScanLesson = ({
                 </h2>
                 {filter && (
                   <code className="run-subtitle">
-                    FilterExec: CAST(ride_id@0 AS Int64) % 2 = 0
+                    FilterExec: {filter.predicate}
                   </code>
                 )}
                 <code className="run-subtitle">
@@ -235,8 +259,14 @@ export const MemoryScanLesson = ({
                   {filter && (
                     <>
                       <br />
-                      <strong>Filter after scan:</strong> FilterExec keeps even
-                      ride IDs and combines matches in each partition.
+                      <strong>Filter after scan:</strong> {filter.keepPercent}%
+                      · {filter.keptPerBatch.toLocaleString("en-US")} rows kept
+                      per scan batch.{" "}
+                      {filter.keepPercent === 0
+                        ? "No batches returned."
+                        : filter.keepPercent > 50
+                          ? "Each filtered batch returns directly."
+                          : "Matches combine within each partition."}
                     </>
                   )}
                 </>

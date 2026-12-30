@@ -8,8 +8,21 @@ for (const theme of ["light", "dark"] as const) {
     if (theme === "dark") {
       await page
         .getByLabel("Scan example", { exact: true })
-        .selectOption("split");
+        .selectOption("three");
       await page.getByLabel("Filter after scan").check();
+      await page.getByLabel("Rows kept (%)").fill("30");
+      await page.getByLabel("Rows kept (%)").blur();
+      await page.mouse.move(0, 0);
+      await expect(
+        page.getByRole("region", { name: "Scenario settings" }),
+      ).toHaveScreenshot("memory-filter-settings-dark.png");
+      await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
+        "memory-uneven-plan-dark.png",
+      );
+      await page
+        .getByLabel("Scan example", { exact: true })
+        .selectOption("split");
+      await page.getByLabel("Rows kept (%)").fill("50");
       await page.getByRole("slider").fill("5.3");
     }
     await page.mouse.move(0, 0);

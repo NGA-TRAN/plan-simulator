@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 /** Keep editable number strings separate from the last valid simulation. */
-export function useFileScanSettings<
+export function useScanSettings<
   Config extends { keepPercent: number },
   Draft extends { filterEnabled: boolean; keepPercent: string },
   Run,
@@ -44,5 +44,5 @@ export function useFileScanSettings<
     setActive({ config: defaults, run: build(defaults) });
     setError("");
   };
-  return { run: active.run, onDefault, settings: { draft, onChange, error } };
+  return { ...active, onDefault, settings: { draft, onChange, error } };
 }

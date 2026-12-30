@@ -1,4 +1,4 @@
-import { LessonMachine, runLesson } from "./lessonTrace.ts";
+import { integer, LessonMachine, runLesson } from "./lessonTrace.ts";
 import {
   prepareMemoryScan,
   type MemoryScanPlan,
@@ -51,9 +51,13 @@ export type ScanSettings = {
   example: keyof typeof memoryScanExamples;
   information: "data" | "plan";
   filter: boolean;
+  keepPercent?: number;
 };
 
 export type RideFilter = {
+  keepPercent: number;
+  keptPerBatch: number;
+  predicate: string;
   partitions: {
     inFlight?: { id: string; consumeAt: number };
     lastRead?: { id: string; kept: number };
@@ -64,6 +68,32 @@ export type RideFilter = {
   returned: number;
   rows: number;
 };
+
+// In these fixtures each scan return starts on a multiple of the session
+// batch size. Keep the original even-ID predicate at 50% for continuity.
+function rideFilter(
+  size: number,
+  partitions: number,
+  keepPercent: number,
+): RideFilter {
+  integer(keepPercent, "Rows kept (%)", 0, 100);
+  const keptPerBatch = Math.floor((size * keepPercent) / 100);
+  return {
+    keepPercent,
+    keptPerBatch,
+    predicate:
+      keepPercent === 50
+        ? "CAST(ride_id@0 AS Int64) % 2 = 0"
+        : `CAST(ride_id@0 AS Int64) % ${size} < ${keptPerBatch}`,
+    returned: 0,
+    rows: 0,
+    partitions: Array.from({ length: partitions }, () => ({
+      held: 0,
+      pending: [],
+      batches: [],
+    })),
+  };
+}
 
 // Separate teaching events within one scan step, not measured transfer latency.
 // Consumption must precede the next scan return (or EOF) one step later.
@@ -89,8 +119,8 @@ class MemoryScan extends LessonMachine<State> {
     plan: Scenario,
     {
       preview = false,
-      filter = false,
-    }: { preview?: boolean; filter?: boolean } = {},
+      filter,
+    }: { preview?: boolean; filter?: RideFilter } = {},
   ) {
     const scan = prepareMemoryScan(plan);
     super({
@@ -99,17 +129,7 @@ class MemoryScan extends LessonMachine<State> {
       readRows: 0,
       returned: 0,
       rows: 0,
-      filter: filter
-        ? {
-            returned: 0,
-            rows: 0,
-            partitions: scan.batches.map(() => ({
-              held: 0,
-              pending: [],
-              batches: [],
-            })),
-          }
-        : undefined,
+      filter,
     });
     this.scan = scan;
     const start = preview ? 2 : 1;
@@ -195,27 +215,34 @@ class MemoryScan extends LessonMachine<State> {
     });
   }
 
-  // Only for the consecutive zero-based ride IDs in the checked fixtures.
-  // Both scan sizes start on even IDs and have exactly half even rows.
   private filterRides(p: number, id: string, size: number) {
-    const part = this.state.filter!.partitions[p];
+    const { partitions, keptPerBatch: kept } = this.state.filter!;
+    const part = partitions[p];
     part.inFlight = undefined;
-    part.lastRead = { id, kept: size / 2 };
-    part.held += size / 2;
+    part.lastRead = { id, kept };
+    if (!kept) {
+      this.record("FilterExec → no matches", p, [id]);
+      return;
+    }
+    // DF56 bypasses coalescing above half the target. The fixed match
+    // count means a run cannot mix bypassed batches with buffered ones.
+    const total = part.held + kept;
+    part.held = Math.min(size, total);
     part.pending.push(id);
-    if (part.held === size) this.flush(p);
-    else this.record("FilterExec → hold matches", p, [id]);
+    if (kept > size / 2 || total >= size) {
+      this.flush(p, total - part.held);
+    } else this.record("FilterExec → hold matches", p, [id]);
   }
 
-  private flush(p: number) {
+  private flush(p: number, remainder = 0) {
     const filter = this.state.filter!;
     const part = filter.partitions[p];
     const from = part.pending;
     part.batches.push({ at: this.time, rows: part.held, from });
     filter.rows += part.held;
     filter.returned++;
-    part.held = 0;
-    part.pending = [];
+    part.held = remainder;
+    part.pending = remainder ? [from.at(-1)!] : [];
     this.record("FilterExec → batch", p, from);
   }
 }
@@ -224,7 +251,12 @@ export const memoryScan = (plan: Scenario) => runLesson(new MemoryScan(plan));
 export type MemoryScanRun = ReturnType<typeof memoryScan>;
 
 /** Teaching presets only. Full Plans supplies its own schedule to scanFrame. */
-export function scanLesson({ example, information, filter }: ScanSettings) {
+export function scanLesson({
+  example,
+  information,
+  filter,
+  keepPercent = 50,
+}: ScanSettings) {
   const plan = memoryScanExamples[example];
   if (information === "plan") {
     if (filter) throw new Error("The ride filter needs input data");
@@ -233,5 +265,12 @@ export function scanLesson({ example, information, filter }: ScanSettings) {
       partitionSizes: plan.partitionSizes,
     });
   }
-  return runLesson(new MemoryScan(plan, { preview: true, filter }));
+  return runLesson(
+    new MemoryScan(plan, {
+      preview: true,
+      filter: filter
+        ? rideFilter(plan.batchSize, plan.partitions, keepPercent)
+        : undefined,
+    }),
+  );
 }

@@ -38,7 +38,12 @@ test("memory plan precedes modeled polls and stays intact without input history"
   const input = scan.getByRole("region", { name: "Input data" });
   const plan = scan.getByRole("region", { name: "Physical plan" });
   await expect(input.locator("strong")).toHaveCount(2);
-  await expect(plan.locator("strong")).toHaveCount(4);
+  const operator = plan.locator('[data-surface="operator"]');
+  await expect(
+    operator.getByRole("heading", { name: "DataSourceExec" }),
+  ).toBeVisible();
+  await expect(operator.locator("strong")).toHaveCount(4);
+  await expect(input.locator('[data-surface="operator"]')).toHaveCount(0);
   for (const section of [input, plan]) {
     await expect(section.getByRole("button")).toHaveCount(16);
     await expect(
@@ -139,6 +144,58 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
   ).toHaveCount(0);
   await page.getByLabel("Filter after scan").uncheck();
   await expect(scan).not.toContainText("FilterExec");
+});
+
+test("Rows kept adjusts the memory predicate and the filter output, never the scan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  const keep = page.getByLabel("Rows kept (%)");
+  const toggle = page.getByLabel("Filter after scan");
+  const clock = page.getByRole("slider");
+  const scan = page.getByTestId("memory-scan");
+  const totals = scan.getByTestId("filter-totals");
+  await expect(keep).toHaveCount(0);
+  await toggle.check();
+  await expect(keep).toHaveValue("50");
+  await keep.fill("30");
+  await expect(scan).toContainText(
+    "FilterExec: CAST(ride_id@0 AS Int64) % 1024 < 307",
+  );
+  await clock.fill("5.7");
+  await expect(scan.getByText("204 rows held")).toHaveCount(4);
+  await clock.press("End");
+  await expect(totals).toContainText(
+    "8 batches returned · 4,912 rows returned",
+  );
+  const frames = scan.locator('[data-filter-partition="0"] [data-batch-frame]');
+  const first = (await frames.first().boundingBox())!;
+  const second = (await frames.last().boundingBox())!;
+  expect(second.y - first.y - first.height).toBeGreaterThanOrEqual(10);
+  await keep.clear();
+  await expect(page.getByRole("alert")).toContainText("last valid settings");
+  await expect(totals).toContainText("4,912 rows returned");
+  for (const [percent, batches, rows] of [
+    ["75", 16, "12,288"],
+    ["100", 16, "16,384"],
+    ["0", 0, "0"],
+  ] as const) {
+    await keep.fill(percent);
+    await expect(clock).toHaveValue("0");
+    await clock.press("End");
+    await expect(scan.getByTestId("scan-rows")).toHaveText("16,384");
+    await expect(totals).toContainText(
+      `${batches} batches returned · ${rows} rows returned`,
+    );
+    await expect(scan.getByText("0 rows held")).toHaveCount(4);
+  }
+  await expect(frames).toHaveCount(0);
+  await keep.fill("101");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await toggle.uncheck();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(keep).toHaveCount(0);
 });
 
 test("compact batches travel up the same partition and rewind with the playhead", async ({

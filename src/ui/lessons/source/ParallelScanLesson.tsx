@@ -10,7 +10,7 @@ import {
   toDraft,
   toInput,
 } from "./ParallelScanSettings.tsx";
-import { useFileScanSettings } from "./useFileScanSettings.ts";
+import { useScanSettings } from "./useScanSettings.ts";
 import { PollingInspector } from "./PollingInspector.tsx";
 import { prepareSourcePresentation } from "./sourcePresentation.ts";
 
@@ -25,7 +25,7 @@ export const ParallelScanLesson = ({
     run: comparison,
     settings,
     onDefault,
-  } = useFileScanSettings(DEFAULT_INPUT, toDraft, toInput, createComparison);
+  } = useScanSettings(DEFAULT_INPUT, toDraft, toInput, createComparison);
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
