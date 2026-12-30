@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
 import { scanFrame } from "../../../core/memoryScanFrame.ts";
 import {
+  DEFAULT_MEMORY_SCAN,
   scanLesson,
   memoryScanExamples,
   type MemoryScanRun,
@@ -23,12 +24,6 @@ const examples = [
   { value: "three", label: "Uneven scan partitions" },
   { value: "split", label: "Splitting RecordBatches" },
 ];
-const defaults: Required<ScanSettings> = {
-  example: "four",
-  information: "data",
-  filter: false,
-  keepPercent: 50,
-};
 
 const Inspector = ({ run, time }: { run: MemoryScanRun; time: number }) => {
   const { lanes } = scanFrame(run.scan, run.scheduleByLane, time);
@@ -59,15 +54,24 @@ const Inspector = ({ run, time }: { run: MemoryScanRun; time: number }) => {
       />
       {filter && (
         <>
-          <h3>FilterExec · {filter.keepPercent}% kept per scan batch</h3>
+          <h3>
+            FilterExec · {filter.keepPercent}%{" "}
+            {filter.unit === "percent" ? "assumed" : "kept"} per scan batch
+          </h3>
           <DataTable
-            columns={["Partition", "From", "Step", "Rows"]}
+            columns={
+              filter.unit === "percent"
+                ? ["Partition", "From", "Step", "Modeled fill", "Rows"]
+                : ["Partition", "From", "Step", "Rows"]
+            }
             rows={filter.partitions.flatMap((part, p) =>
               part.batches.map((b) => ({
                 Partition: `P${p}`,
                 From: b.from.join(", "),
                 Step: b.at,
-                Rows: b.rows,
+                "Modeled fill":
+                  b.fillPercent === undefined ? undefined : `${b.fillPercent}%`,
+                Rows: b.rows ?? "Unknown",
               })),
             )}
           />
@@ -90,7 +94,7 @@ export const MemoryScanLesson = ({
     onDefault,
     settings: { draft, onChange, error },
   } = useScanSettings(
-    defaults,
+    DEFAULT_MEMORY_SCAN,
     ({ filter, keepPercent, ...rest }) => ({
       ...rest,
       filterEnabled: filter,
@@ -107,6 +111,7 @@ export const MemoryScanLesson = ({
   const filter = run.initial.filter;
   const plan = memoryScanExamples[example];
   const known = information === "data";
+  const planOnly = draft.information === "plan";
   return (
     <OperatorFrame
       picker={picker}
@@ -123,15 +128,15 @@ export const MemoryScanLesson = ({
             <SelectSetting
               label="Scan example"
               options={
-                known
-                  ? examples
-                  : [
+                planOnly
+                  ? [
                       { value: "four", label: "Four scan partitions" },
                       { value: "three", label: "Uneven scan partitions" },
                     ]
+                  : examples
               }
               value={
-                !known && draft.example === "split" ? "four" : draft.example
+                planOnly && draft.example === "split" ? "four" : draft.example
               }
               onChange={(v) =>
                 onChange({ ...draft, example: v as ScanSettings["example"] })
@@ -139,7 +144,7 @@ export const MemoryScanLesson = ({
             />
             <SelectSetting
               label="Input information"
-              value={information}
+              value={draft.information}
               options={[
                 { value: "data", label: "Physical plan and input data" },
                 { value: "plan", label: "Physical plan only" },
@@ -148,17 +153,14 @@ export const MemoryScanLesson = ({
                 onChange({
                   ...draft,
                   information: v as ScanSettings["information"],
-                  filterEnabled: false,
                 })
               }
             />
-            {known && (
-              <ScanFilterSettings
-                stage="after"
-                draft={draft}
-                onChange={(change) => onChange({ ...draft, ...change })}
-              />
-            )}
+            <ScanFilterSettings
+              stage={planOnly ? "plan" : "after"}
+              draft={draft}
+              onChange={(change) => onChange({ ...draft, ...change })}
+            />
           </form>
           {error && (
             <p role="alert" className="error">
@@ -195,11 +197,18 @@ export const MemoryScanLesson = ({
             are two returns from B1. The plan still counts B1 once.
           </p>
           <p>
-            Filter after scan selects a plan with a separate FilterExec. It
-            applies Rows kept (%) to each scan return, rounded down to whole
-            rows. At 50% it keeps even ride IDs. Other percentages keep the
-            first matching fraction of each batch using consecutive ride IDs.
-            File scans instead model filtering inside the reader.
+            Filter after scan adds a separate FilterExec. Rows kept (%) defaults
+            to 30% in every scan example. With input data, we select a predicate
+            that keeps that fraction of each return, rounded down to whole rows.
+            At 50% it keeps even ride IDs. File scans instead model filtering
+            inside the reader.
+          </p>
+          <p>
+            With the physical plan only, the filter always tests for even ride
+            IDs. The percentage is an assumption about how many IDs match. We
+            model each scan return as one full batch. At 30%, four returns could
+            fill one batch and 20% of a second. The plan alone cannot tell us
+            the actual output batch or row counts.
           </p>
           <p>
             When more than half a batch matches, FilterExec returns it directly.
@@ -275,8 +284,14 @@ export const MemoryScanLesson = ({
                   <strong>Physical plan only:</strong> We know the{" "}
                   {plan.partitions} scan partitions and their assigned batch
                   counts. Input partitions, row counts and session settings are
-                  unknown. We model one return per assigned batch. Filtering
-                  needs input data.
+                  unknown. We model one return per assigned batch.
+                  {filter && (
+                    <>
+                      <br />
+                      <strong>Simulation assumption:</strong> Each scan batch is
+                      full and {filter.keepPercent}% of its ride IDs are even.
+                    </>
+                  )}
                 </>
               )}
             </p>
@@ -291,9 +306,10 @@ export const MemoryScanLesson = ({
             )}
             {state.filter && (
               <p className="merge-decision" data-testid="filter-totals">
-                <strong>FilterExec:</strong> {state.filter.returned} batches
-                returned · {state.filter.rows.toLocaleString("en-US")} rows
-                returned
+                <strong>FilterExec:</strong>{" "}
+                {state.filter.rows === undefined
+                  ? `${state.filter.returned} modeled batches · Actual batch and row counts unknown`
+                  : `${state.filter.returned} batches returned · ${state.filter.rows.toLocaleString("en-US")} rows returned`}
               </p>
             )}
             <ScanStats

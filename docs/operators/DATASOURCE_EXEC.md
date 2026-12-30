@@ -43,12 +43,24 @@ per slot, not a recorded output count. Zero rows have moved before polling;
 after a read of unknown size, the row totals are unknown.
 
 **Filter after scan** selects a plan with a separate `FilterExec` above
-`DataSourceExec`. This option requires the ride fixture. It is not reader
-pushdown or a generic SQL interpreter. **Rows kept (%)** accepts whole numbers
-from 0 to 100. Valid changes reset playback immediately; invalid edits leave
-the last valid run visible. The scan still returns all 16,384 rides.
+`DataSourceExec` in either mode. It is not reader pushdown or a generic SQL
+interpreter. As in both file examples, filtering starts off and **Rows kept
+(%)** defaults to **30%**. Whole numbers from 0 to 100 are valid. Changes
+reset playback immediately; invalid edits leave the last valid run visible.
+Switching input information preserves the toggle and percentage.
 
-The default **50%** keeps even IDs (`ride_id % 2 = 0`). For other values,
+**Physical plan only:** the example predicate stays `ride_id % 2 = 0`.
+The plan does not tell us how many ride IDs are even. The percentage is an
+explicit simulation assumption, not a change to the predicate. To illustrate
+packing, assume each slot returns a full batch of the same unknown capacity.
+Track the buffer and outputs in percentage points of that capacity, not rows.
+At 30%, four returns in one partition contribute 120%: a modeled full batch
+and a 20% remainder at EOF. This is one possible grouping, not a prediction
+of actual batch or row counts. Even at 0% (no modeled output) or 100%,
+the plan supplies no measured counts.
+
+**Physical plan and input data:** the scan still returns all 16,384 rides.
+At 50% the predicate keeps even IDs (`ride_id % 2 = 0`). For other values,
 the lesson selects `ride_id % size < floor(size × percent / 100)`, where
 `size` is the scan return size (1,024 or 512). Each fixture return starts at
 a multiple of `size`, so this keeps the first matching rows in that return.
@@ -61,7 +73,8 @@ each partition, emitting full batches and any nonempty remainder at EOF.
 At 30%, four 1,024-row batches each contribute 307 matches: 1,024 rows are
 returned together and another 204 from the fourth batch at EOF. At 75% each
 returns 768 rows separately. At 0% the filter emits no batches.
-At the default 50% the filter returns 8,192 rides:
+At the default 30% the four-partition example returns 4,912 rides.
+At 50% the filter returns 8,192 rides:
 8 batches for the default example, 9 for the uneven example (P1 and P2 end
 with 512 rows each), and 16 for the split example. The inspector lists each
 return and the scan batches that contributed to it.

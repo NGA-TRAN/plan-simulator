@@ -1,4 +1,5 @@
 import { integer, LessonMachine, runLesson } from "./lessonTrace.ts";
+import { DEFAULT_INPUT, retainedRows } from "./source.ts";
 import {
   prepareMemoryScan,
   type MemoryScanPlan,
@@ -54,7 +55,22 @@ export type ScanSettings = {
   keepPercent?: number;
 };
 
+export const DEFAULT_MEMORY_SCAN: Required<ScanSettings> = {
+  example: "four",
+  information: "data",
+  filter: false,
+  keepPercent: DEFAULT_INPUT.keepPercent,
+};
+
+type FilterBatch = { at: number; from: string[] } & (
+  { rows: number; fillPercent?: never } | { rows?: never; fillPercent: number }
+);
+
 export type RideFilter = {
+  // Capacity, held and kept use the same unit. Percent is a teaching model
+  // of equally sized, full scan returns, never a substitute row count.
+  unit: "rows" | "percent";
+  capacity: number;
   keepPercent: number;
   keptPerBatch: number;
   predicate: string;
@@ -63,31 +79,33 @@ export type RideFilter = {
     lastRead?: { id: string; kept: number };
     held: number;
     pending: string[];
-    batches: { at: number; rows: number; from: string[] }[];
+    batches: FilterBatch[];
   }[];
   returned: number;
-  rows: number;
+  rows?: number;
 };
 
-// In these fixtures each scan return starts on a multiple of the session
-// batch size. Keep the original even-ID predicate at 50% for continuity.
-function rideFilter(
-  size: number,
-  partitions: number,
-  keepPercent: number,
-): RideFilter {
+function rideFilter(plan: Scenario, keepPercent: number): RideFilter {
   integer(keepPercent, "Rows kept (%)", 0, 100);
-  const keptPerBatch = Math.floor((size * keepPercent) / 100);
+  const size = plan.batchSize;
+  const keptPerBatch =
+    size === undefined
+      ? keepPercent
+      : retainedRows(size, { filterEnabled: true, keepPercent });
   return {
+    unit: size === undefined ? "percent" : "rows",
+    capacity: size ?? 100,
     keepPercent,
     keptPerBatch,
+    // With no input data the example predicate stays fixed. The user
+    // changes only the assumed fraction of even IDs, never the plan.
     predicate:
-      keepPercent === 50
+      size === undefined || keepPercent === 50
         ? "CAST(ride_id@0 AS Int64) % 2 = 0"
         : `CAST(ride_id@0 AS Int64) % ${size} < ${keptPerBatch}`,
     returned: 0,
-    rows: 0,
-    partitions: Array.from({ length: partitions }, () => ({
+    rows: size === undefined ? undefined : 0,
+    partitions: Array.from({ length: plan.partitions }, () => ({
       held: 0,
       pending: [],
       batches: [],
@@ -196,9 +214,7 @@ class MemoryScan extends LessonMachine<State> {
               id: batch.id,
               consumeAt,
             };
-            this.schedule(consumeAt, () =>
-              this.filterRides(p, batch.id, plan.batchSize!),
-            );
+            this.schedule(consumeAt, () => this.filterRides(p, batch.id));
           }
           this.record("Scan → batch", p, [batch.id]);
         }),
@@ -215,8 +231,12 @@ class MemoryScan extends LessonMachine<State> {
     });
   }
 
-  private filterRides(p: number, id: string, size: number) {
-    const { partitions, keptPerBatch: kept } = this.state.filter!;
+  private filterRides(p: number, id: string) {
+    const {
+      partitions,
+      keptPerBatch: kept,
+      capacity: size,
+    } = this.state.filter!;
     const part = partitions[p];
     part.inFlight = undefined;
     part.lastRead = { id, kept };
@@ -238,8 +258,12 @@ class MemoryScan extends LessonMachine<State> {
     const filter = this.state.filter!;
     const part = filter.partitions[p];
     const from = part.pending;
-    part.batches.push({ at: this.time, rows: part.held, from });
-    filter.rows += part.held;
+    if (filter.rows === undefined) {
+      part.batches.push({ at: this.time, fillPercent: part.held, from });
+    } else {
+      part.batches.push({ at: this.time, rows: part.held, from });
+      filter.rows += part.held;
+    }
     filter.returned++;
     part.held = remainder;
     part.pending = remainder ? [from.at(-1)!] : [];
@@ -255,22 +279,20 @@ export function scanLesson({
   example,
   information,
   filter,
-  keepPercent = 50,
+  keepPercent = DEFAULT_MEMORY_SCAN.keepPercent,
 }: ScanSettings) {
-  const plan = memoryScanExamples[example];
-  if (information === "plan") {
-    if (filter) throw new Error("The ride filter needs input data");
-    return memoryScan({
-      partitions: plan.partitions,
-      partitionSizes: plan.partitionSizes,
-    });
-  }
+  const fixture = memoryScanExamples[example];
+  const plan: Scenario =
+    information === "plan"
+      ? {
+          partitions: fixture.partitions,
+          partitionSizes: fixture.partitionSizes,
+        }
+      : fixture;
   return runLesson(
     new MemoryScan(plan, {
-      preview: true,
-      filter: filter
-        ? rideFilter(plan.batchSize, plan.partitions, keepPercent)
-        : undefined,
+      preview: information === "data",
+      filter: filter ? rideFilter(plan, keepPercent) : undefined,
     }),
   );
 }

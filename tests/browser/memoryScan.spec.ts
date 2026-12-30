@@ -68,7 +68,7 @@ test("memory plan precedes modeled polls and stays intact without input history"
   await expect(scan).toContainText("partition_sizes=[4, 4, 4, 4]");
   await expect(input).toHaveCount(0);
   await expect(scan).not.toContainText("1,024");
-  await expect(page.getByLabel("Filter after scan")).toHaveCount(0);
+  await expect(page.getByLabel("Filter after scan")).not.toBeChecked();
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
   await step.click();
   await expect(scan.locator(".run-stats")).toContainText("Unknown");
@@ -109,6 +109,73 @@ test("memory plan precedes modeled polls and stays intact without input history"
   await expect(scan.getByText("End of stream")).toHaveCount(2);
 });
 
+test("plan-only filtering uses a labeled assumption and preserves settings across modes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  const info = page.getByLabel("Input information");
+  const toggle = page.getByLabel("Filter after scan");
+  const keep = page.getByLabel("Rows kept (%)");
+  const clock = page.getByRole("slider");
+  const scan = page.getByTestId("memory-scan");
+  const totals = scan.getByTestId("filter-totals");
+  await info.selectOption("plan");
+  await toggle.check();
+  await expect(keep).toHaveValue("30");
+  await expect(page.getByText("Assumed for simulation")).toBeVisible();
+  await expect(scan).toContainText("Simulation assumption:");
+  await expect(scan).toContainText(
+    "FilterExec: CAST(ride_id@0 AS Int64) % 2 = 0",
+  );
+  await clock.fill("1");
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(4);
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
+  await expect(scan.getByText("30% of a batch held")).toHaveCount(4);
+  await clock.press("End");
+  await expect(totals).toContainText(
+    "8 modeled batches · Actual batch and row counts unknown",
+  );
+  await expect(scan.getByTestId("scan-rows")).toHaveText("Unknown");
+  await expect(scan).not.toContainText("1,024");
+  await expect(scan.getByText("20% full", { exact: true })).toHaveCount(4);
+  await scan
+    .getByRole("button", { name: /P0 filter output 2 · 20% full/ })
+    .press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Row count unknown");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /Inspect data/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Modeled fill");
+  await page.keyboard.press("Escape");
+  await keep.fill("101");
+  await expect(page.getByRole("alert")).toContainText("last valid settings");
+  await expect(totals).toContainText("8 modeled batches");
+  await keep.fill("0");
+  await clock.press("End");
+  await expect(totals).toContainText("0 modeled batches");
+  await expect(
+    scan.locator("[data-filter-partition] [role=button]"),
+  ).toHaveCount(0);
+  await keep.fill("75");
+  await expect(clock).toHaveValue("0");
+  await clock.press("End");
+  await expect(totals).toContainText("16 modeled batches");
+  await info.selectOption("data");
+  await expect(toggle).toBeChecked();
+  await expect(keep).toHaveValue("75");
+  await expect(scan).toContainText("768 rows kept");
+  await info.selectOption("plan");
+  await expect(keep).toHaveValue("75");
+  await expect(scan).not.toContainText("768 rows kept");
+  await page
+    .getByRole("button", { name: "Default example DataSourceExec" })
+    .click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(keep).toHaveValue("30");
+});
+
 test("FilterExec buffers even rides separately and rewinds with the scan", async ({
   page,
 }) => {
@@ -116,6 +183,7 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
   await page.getByRole("button", { name: "In-memory scans" }).click();
   await page.getByLabel("Scan example", { exact: true }).selectOption("three");
   await page.getByLabel("Filter after scan").check();
+  await page.getByLabel("Rows kept (%)").fill("50");
   const scan = page.getByTestId("memory-scan");
   const slider = page.getByRole("slider");
   await expect(scan).toContainText(
@@ -164,8 +232,7 @@ test("Rows kept adjusts the memory predicate and the filter output, never the sc
   const totals = scan.getByTestId("filter-totals");
   await expect(keep).toHaveCount(0);
   await toggle.check();
-  await expect(keep).toHaveValue("50");
-  await keep.fill("30");
+  await expect(keep).toHaveValue("30");
   await expect(scan).toContainText(
     "FilterExec: CAST(ride_id@0 AS Int64) % 1024 < 307",
   );
@@ -211,6 +278,7 @@ test("compact batches travel up the same partition and rewind with the playhead"
   await page.goto("/");
   await page.getByRole("button", { name: "In-memory scans" }).click();
   await page.getByLabel("Filter after scan").check();
+  await page.getByLabel("Rows kept (%)").fill("50");
   const scan = page.getByTestId("memory-scan");
   const clock = page.getByRole("slider");
   await clock.fill("1");

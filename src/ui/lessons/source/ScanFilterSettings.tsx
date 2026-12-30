@@ -7,7 +7,7 @@ export const ScanFilterSettings = ({
 }: {
   draft: FilterDraft;
   onChange: (change: Partial<FilterDraft>) => void;
-  stage?: "reader" | "after";
+  stage?: "reader" | "after" | "plan";
 }) => {
   return (
     <div className="filter-settings">
@@ -19,7 +19,7 @@ export const ScanFilterSettings = ({
             onChange({ filterEnabled: event.target.checked })
           }
         />
-        {stage === "after" ? "Filter after scan" : "Filter while reading"}
+        {stage === "reader" ? "Filter while reading" : "Filter after scan"}
       </label>
       {draft.filterEnabled && (
         <>
@@ -38,9 +38,11 @@ export const ScanFilterSettings = ({
             />
           </label>
           <small>
-            {stage === "after"
-              ? "Separate FilterExec"
-              : "Modeled inside the file reader"}
+            {stage === "reader"
+              ? "Modeled inside the file reader"
+              : stage === "plan"
+                ? "Assumed for simulation"
+                : "Separate FilterExec"}
           </small>
         </>
       )}

@@ -148,10 +148,6 @@ test("reject conflicting or invalid plans rather than silently balancing lanes",
 });
 
 test("plan-only scenarios preserve assignments without assuming input history or splits", () => {
-  assert.throws(
-    () => scanLesson({ example: "four", information: "plan", filter: true }),
-    /needs input data/,
-  );
   for (const example of ["four", "three", "split"] as const) {
     const run = scanLesson({ example, information: "plan", filter: false });
     assert.deepEqual(
@@ -168,6 +164,67 @@ test("plan-only scenarios preserve assignments without assuming input history or
   }
 });
 
+test("both memory modes default to 30%, but plan-only filtering models fill, not rows", () => {
+  const data = scanLesson({
+    example: "four",
+    information: "data",
+    filter: true,
+  });
+  assert.equal(data.state.filter?.keepPercent, 30);
+  assert.equal(data.state.filter?.rows, 4912);
+  for (const example of ["four", "three", "split"] as const) {
+    const run = scanLesson({ example, information: "plan", filter: true });
+    const filter = run.state.filter!;
+    assert.equal(filter.unit, "percent");
+    assert.equal(filter.keepPercent, 30);
+    assert.equal(filter.rows, undefined);
+    assert.equal(run.state.rows, undefined);
+    assert.equal(run.state.returned, 16);
+    assert.equal(
+      lessonSnapshot(run, 1).filter!.partitions[0].inFlight?.id,
+      "P0·1",
+    );
+    assert.equal(lessonSnapshot(run, 1.7).filter!.partitions[0].held, 30);
+    assert.equal(lessonSnapshot(run, 4.7).filter!.partitions[0].held, 20);
+    for (const [p, part] of filter.partitions.entries()) {
+      assert.equal(part.inFlight, undefined);
+      assert.equal(part.held, 0);
+      assert.deepEqual(part.pending, []);
+      assert.ok(part.batches.every((b) => b.rows === undefined));
+      assert.deepEqual(
+        part.batches.map((b) => b.fillPercent),
+        [100, memoryScanExamples[example].partitionSizes[p] * 30 - 100],
+      );
+    }
+  }
+});
+
+test("changing assumed selectivity does not rewrite the plan or supply measured counts", () => {
+  const run = (keepPercent: number) =>
+    scanLesson({
+      example: "four",
+      information: "plan",
+      filter: true,
+      keepPercent,
+    });
+  const empty = run(0).state.filter!;
+  assert.equal(empty.returned, 0);
+  assert.equal(empty.rows, undefined);
+  for (const percent of [1, 50, 75, 100]) {
+    const filter = run(percent).state.filter!;
+    assert.equal(filter.predicate, empty.predicate);
+    assert.equal(filter.rows, undefined);
+    const outputs = filter.partitions[0].batches;
+    assert.equal(outputs.length, percent === 1 ? 1 : percent === 50 ? 2 : 4);
+    assert.equal(
+      outputs.reduce((total, b) => total + b.fillPercent!, 0),
+      4 * percent,
+    );
+  }
+  for (const invalid of [-1, 0.5, 101, NaN])
+    assert.throws(() => run(invalid), /Rows kept/);
+});
+
 test("the planning step returns nothing; FilterExec holds matches until a full batch or EOF", () => {
   const split = scanLesson({
     example: "split",
@@ -181,6 +238,7 @@ test("the planning step returns nothing; FilterExec holds matches until a full b
     example: "three",
     information: "data",
     filter: true,
+    keepPercent: 50,
   });
   assert.equal(lessonSnapshot(run, 1).returned, 0);
   assert.equal(lessonSnapshot(run, 2).rows, 3072);
@@ -318,6 +376,7 @@ test("DF56 memory fixtures match the plan, batch lineage, split boundaries and e
       example: key,
       information: "data",
       filter: true,
+      keepPercent: 50,
     });
     const filterPolls = completedPolls(filtered).filter(
       (e) => e.result === "batch" && e.node === filtered.nodes[1].node,

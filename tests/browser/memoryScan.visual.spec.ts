@@ -10,8 +10,7 @@ for (const theme of ["light", "dark"] as const) {
         .getByLabel("Scan example", { exact: true })
         .selectOption("three");
       await page.getByLabel("Filter after scan").check();
-      await page.getByLabel("Rows kept (%)").fill("30");
-      await page.getByLabel("Rows kept (%)").blur();
+      await page.getByLabel("Filter after scan").blur();
       await page.mouse.move(0, 0);
       await expect(
         page.getByRole("region", { name: "Scenario settings" }),
@@ -41,6 +40,12 @@ for (const theme of ["light", "dark"] as const) {
       );
     }
     await page.getByLabel("Input information").selectOption("plan");
+    await page.getByLabel("Rows kept (%)").fill("30");
+    await page.getByRole("slider").fill(theme === "light" ? "4.7" : "5");
+    await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
+      `memory-plan-filter-${theme}.png`,
+    );
+    await page.getByLabel("Filter after scan").uncheck();
     await page.getByRole("slider").fill("1");
     await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
       `memory-plan-only-${theme}.png`,

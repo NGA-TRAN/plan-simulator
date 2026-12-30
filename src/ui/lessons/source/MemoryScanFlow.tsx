@@ -180,9 +180,14 @@ export const MemoryScanFlow = ({
                   stroke={COLORS.operatorBorder}
                 />
                 {filter.partitions.map(({ batches, held, lastRead }, p) => {
+                  const assumed = filter.unit === "percent";
                   const history = batches.map((batch) => ({
                     ...batch,
                     ids: batch.from,
+                    amount:
+                      batch.rows === undefined
+                        ? `${batch.fillPercent}% full`
+                        : `${batch.rows} rows`,
                   }));
                   return (
                     <g
@@ -210,16 +215,18 @@ export const MemoryScanFlow = ({
                               height={tokenHeight}
                               marker={false}
                               className="flow-token"
-                              title={`From ${batch.from.join(" + ")} · ${batch.rows} rows`}
-                              label={`Inspect P${p} filter output ${index + 1} · ${batch.rows} rows`}
+                              title={`From ${batch.from.join(" + ")} · ${batch.amount}`}
+                              label={`Inspect P${p} filter output ${index + 1} · ${batch.amount}`}
                               onInspect={() =>
                                 inspect(
                                   <>
                                     <h2>FilterExec · Partition {p}</h2>
                                     <p>
-                                      {batch.rows} matching rides from{" "}
-                                      {batch.from.join(" and ")}. Returned at
-                                      step {batch.at}.
+                                      {assumed
+                                        ? `Modeled batch: ${batch.amount}. Row count unknown.`
+                                        : `${batch.rows} matching rides.`}{" "}
+                                      Input from {batch.from.join(" and ")}.
+                                      Returned at step {batch.at}.
                                     </p>
                                   </>,
                                 )
@@ -231,7 +238,11 @@ export const MemoryScanFlow = ({
                                     ? `${batch.from[0]}–${batch.from.at(-1)}`
                                     : batch.from.join("+")
                                 }
-                                rows={`${batch.rows.toLocaleString("en-US")} rows`}
+                                rows={
+                                  batch.rows === undefined
+                                    ? batch.amount
+                                    : `${batch.rows.toLocaleString("en-US")} rows`
+                                }
                               />
                             </DataBatch>
                           ))}
@@ -246,17 +257,20 @@ export const MemoryScanFlow = ({
                         fill={COLORS.activitySurface}
                       />
                       <text y={filterTop + 56} fontWeight="600">
-                        P{p} · {batches.length} returned
+                        P{p} · {batches.length}{" "}
+                        {assumed ? "modeled" : "returned"}
                       </text>
                       <text y={filterTop + 77} fill={COLORS.muted}>
                         {lanes[p].ended
                           ? "End of stream"
                           : lastRead
-                            ? `${lastRead.id} · ${lastRead.kept} kept`
+                            ? `${lastRead.id} · ${lastRead.kept}${assumed ? "%" : ""} kept`
                             : "Await input"}
                       </text>
                       <text y={filterTop + 99} fontWeight={held ? 600 : 400}>
-                        {held} rows held
+                        {assumed
+                          ? `${held}% of a batch held`
+                          : `${held} rows held`}
                       </text>
                     </g>
                   );
