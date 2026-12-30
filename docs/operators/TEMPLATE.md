@@ -13,15 +13,8 @@ asserted contract.
 - Progress: R / S / E / U / C (each pending or completed with evidence):
 - Supported modes, data types, expressions and configurations:
 - Unsupported modes and known approximations:
-
-## Plan and evidence
-
-Follow the [simulation standard](../SIMULATION.md).
-
-- Which supplied inputs and plan fields determine the operator's behavior?
-- With no metrics, what can be derived, what is modeled, and what stays unknown?
-- Which measurements or traces would replace each assumption, at what scope?
-- How are missing, zero and conflicting evidence distinguished and tested?
+- Plan fields, modeled gaps and unknowns without metrics:
+- Which run-specific observations can replace each assumption, and at what scope?
 
 ## User requirements and settings variants
 

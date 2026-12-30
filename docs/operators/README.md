@@ -3,8 +3,8 @@
 Twelve operators now have **illustrative standalone lessons**: Scan, Filter,
 Repartition, Aggregate, Projection, Buffer, HashJoin, Sort, SortPreservingMerge,
 CoalescePartitions, LocalLimit and GlobalLimit. Native validation
-is scoped by each contract. Start with the [simulation standard](../SIMULATION.md)
-and [template](TEMPLATE.md) for new lessons.
+is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
+For examples, see [what a plan can tell us with and without metrics](../SIMULATION.md).
 
 | Operator | Lesson and input | Key invariant or research question |
 | --- | --- | --- |
