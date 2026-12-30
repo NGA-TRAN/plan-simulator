@@ -147,8 +147,12 @@ file to inspect its input and output batches. A click or Enter on a partition
 opens exact keys and both complete read orders, with expandable file details;
 longer explanations stay in the optional guide.
 
-Headings explicitly name the applied scheme: **Unordered within range partitions**
-and **Sorted within range partitions**, or their **hash** equivalents. Each
+Headings explicitly name the applied scheme: **Unsorted within range partitions**
+and **Sorted within range partitions**, or their **hash** equivalents.
+Read upward: the two-line input and output labels describe key order across
+files and batches **within each partition**. The scan preserves that order;
+it does not sort. With one file per partition both inputs are sorted. When
+the filter retains no rows the output label reads **Empty output**. Each
 DataSourceExec box also carries a compact **Range partitioned / Hash partitioned**
 badge. Both badges use the same indigo styling so stream hues retain their meaning
 as partition identity, while shades continue to represent key order.
@@ -184,8 +188,8 @@ not an inferred SQL predicate or a native packing guarantee.
 | Range | Each partition owns 4 × files-per-partition consecutive keys; by default P0 owns 0–23, P1 owns 24–47 | Rows within every file and consecutive file key ranges ascend |
 | Hash | Teaching `h(key)=key`, bucket `key % P`; different buckets have disjoint key sets but interleaving numeric ranges | Within each bucket, rows and file ranges ascend independently |
 
-The default six files have ranks 0–5. Unordered reads ranks `[0,4,1,5,2,3]`;
-Sorted reads `[0,1,2,3,4,5]`. For other counts, Unordered deterministically weaves
+The default six files have ranks 0–5. Unsorted reads ranks `[0,4,1,5,2,3]`;
+Sorted reads `[0,1,2,3,4,5]`. For other counts, Unsorted deterministically weaves
 lower and higher ranks (two files reverse; one file has the same order in both
 views). Each file contains four ascending distinct keys. Sorting is a property
 of the **prepared input**, not work performed during the scan. Reordering individual

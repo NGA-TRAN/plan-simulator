@@ -111,6 +111,8 @@ test("custom file and batch counts apply to both scans, filtering and the inspec
       "One file per partition. Both scans use the same file order.",
     ),
   ).toBeVisible();
+  await expect(page.getByLabel("Sorted input", { exact: true })).toHaveCount(2);
+  await expect(page.getByLabel("Empty output", { exact: true })).toHaveCount(2);
   await slider.fill((await slider.getAttribute("max"))!);
   await expect(
     page
@@ -131,6 +133,13 @@ test("partitioned scans keep identical files but show mixed and increasing shade
   await open(page);
   const sorted = page.getByTestId("partition-scan-sorted");
   const unordered = page.getByTestId("partition-scan-unordered");
+  for (const card of [sorted, unordered]) {
+    const order = card === sorted ? "Sorted" : "Unsorted";
+    for (const stage of ["input", "output"]) {
+      const label = card.getByLabel(`${order} ${stage}`, { exact: true });
+      await expect(label.locator("tspan")).toHaveText([order, stage]);
+    }
+  }
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(sorted.locator(".partition-lane")).toHaveCount(2);
   await expect(
@@ -419,6 +428,9 @@ test("hash filtering supports zero retention on mobile and defaults clear the fi
     await expect(card.getByTestId("partition-scan-files")).toHaveText("24/24");
     await expect(card.getByTestId("partition-scan-batches")).toHaveText("0");
     await expect(card.getByTestId("partition-scan-rows")).toHaveText("0");
+    await expect(
+      card.getByLabel("Empty output", { exact: true }),
+    ).toBeVisible();
     await expect(card.getByTestId("partitioning-badge")).toHaveText(
       "Hash partitioned",
     );
