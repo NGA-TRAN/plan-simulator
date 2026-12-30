@@ -4,9 +4,7 @@ import {
   buildMergeRun,
   DEFAULT_MERGE,
   MAX_MERGE_ROWS,
-  type MergeConfig,
 } from "../../../core/sortPreservingMergeRecording.ts";
-import { FetchSetting } from "../../common/FetchSetting.tsx";
 import { OperatorFrame, SelectSetting } from "../../common/OperatorFrame.tsx";
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
@@ -16,18 +14,12 @@ import { MergeInspector, MergeScene } from "./MergeScene.tsx";
 
 export const MergeLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState(DEFAULT_MERGE);
-  const [draft, setDraft] = useState(config);
   const result = useDataFusionRun(config, buildMergeRun);
-  const apply = (next: MergeConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
       picker={picker}
       operator="SortPreservingMergeExec"
       title="How do sorted partitions become one ordered stream?"
@@ -40,23 +32,14 @@ export const MergeLesson = ({ picker }: { picker: ReactNode }) => {
       }
       run={run}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches and stream ends · Inferred row choices${run.limit ? " and skips" : ""} · Illustrative timing`}
-      onDefault={() => apply(DEFAULT_MERGE)}
+      onDefault={() => setConfig({ ...DEFAULT_MERGE })}
       settings={
-        <SortSettings
-          draft={draft}
-          minPartitions={2}
-          onChange={(next) => setDraft({ ...draft, ...next })}
-          onApply={() => apply(draft)}
-        >
-          <FetchSetting
-            value={draft.fetch}
-            onChange={(fetch) => setDraft({ ...draft, fetch })}
-          />
+        <SortSettings config={config} minPartitions={2} onChange={setConfig}>
           <SelectSetting
             label="Skip"
-            value={draft.skip ?? 0}
+            value={config.skip ?? 0}
             options={Array.from({ length: MAX_MERGE_ROWS + 1 }, (_, i) => i)}
-            onChange={(v) => setDraft({ ...draft, skip: Number(v) })}
+            onChange={(v) => setConfig({ ...config, skip: Number(v) })}
           />
         </SortSettings>
       }

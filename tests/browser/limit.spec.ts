@@ -2,8 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
-const apply = (page: Page) =>
-  page.getByRole("button", { name: "Apply", exact: true }).click();
 const finish = async (page: Page) =>
   slider(page).fill((await slider(page).getAttribute("max"))!);
 
@@ -31,9 +29,13 @@ test("local limits stop independently and preserve the source of every row", asy
     page.getByRole("dialog").locator("tbody td:first-child"),
   ).toHaveText(["7", "3"]);
   await page.keyboard.press("Escape");
-  await page.getByLabel("Partitions", { exact: true }).selectOption("4");
+  const partitions = page.getByLabel("Partitions", { exact: true });
+  await partitions.focus();
+  await partitions.selectOption("4");
+  await expect(partitions).toBeFocused();
+  await expect(slider(page)).toHaveValue("0");
+  await expect(page.getByTestId("limit-phase")).toHaveCount(4);
   await page.getByLabel("Fetch", { exact: true }).selectOption("0");
-  await apply(page);
   await expect(slider(page)).toHaveValue("0");
   await finish(page);
   await expect(page.getByTestId("limit-phase").last()).toHaveText(
@@ -72,7 +74,6 @@ test("global limit shows skipped, excluded and unread rows separately", async ({
   await expect(page.locator("[data-decision]")).toHaveCount(0);
   await page.getByLabel("Skip (OFFSET)").selectOption("5");
   await page.getByLabel("Fetch", { exact: true }).selectOption("all");
-  await apply(page);
   await finish(page);
   await page.getByRole("button", { name: "Returned rows" }).click();
   await expect(dialog.locator("tbody td:first-child")).toHaveText([
@@ -82,19 +83,29 @@ test("global limit shows skipped, excluded and unread rows separately", async ({
   ]);
 });
 
-test("custom fetch validates before applying and resets to the default", async ({
+test("custom fetch updates live only when valid and resets to the default", async ({
   page,
 }) => {
   await page.goto("/?lesson=global-limit-exec");
   const fetch = page.getByLabel("Fetch", { exact: true });
   await fetch.selectOption("custom");
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
   const count = page.getByRole("spinbutton", { name: "Rows to fetch" });
+  await slider(page).fill("2");
   await count.fill("25");
-  await apply(page);
+  await expect(slider(page)).toHaveValue("2");
   await expect(count).not.toHaveJSProperty("validationMessage", "");
   await expect(page.getByTestId("limit-lesson")).toContainText("Fetch 3");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
   await count.fill("7");
-  await apply(page);
+  await expect(count).toBeFocused();
+  await expect(slider(page)).toHaveValue("0");
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId("limit-lesson")).toContainText("Fetch 7");
   await finish(page);
   await expect(page.getByTestId("limit-row-count")).toHaveText("7");
   await page.getByRole("button", { name: "Default example" }).click();

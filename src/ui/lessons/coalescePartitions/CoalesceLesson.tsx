@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import {
   buildCoalesceRun,
   DEFAULT_COALESCE,
-  type CoalesceConfig,
 } from "../../../core/coalescePartitionsRecording.ts";
 import { OperatorFrame, SelectSetting } from "../../common/OperatorFrame.tsx";
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
@@ -11,54 +10,42 @@ import { CoalesceInspector, CoalesceScene } from "./CoalesceScene.tsx";
 
 export const CoalesceLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState(DEFAULT_COALESCE);
-  const [draft, setDraft] = useState(config);
   const result = useDataFusionRun(config, buildCoalesceRun);
-  const apply = (next: CoalesceConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
       picker={picker}
       operator="CoalescePartitionsExec"
       title="How do several partitions become one stream?"
       subtitle="Follow a whole batch from any ready input. The output has one partition, but no guaranteed sort order."
       run={run}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded browser batches and stream ends · Illustrative timing`}
-      onDefault={() => apply(DEFAULT_COALESCE)}
+      onDefault={() => setConfig({ ...DEFAULT_COALESCE })}
       settings={
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(draft);
-          }}
-        >
+        <form onSubmit={(e) => e.preventDefault()}>
           <SelectSetting
             label="Partitions"
-            value={draft.partitions}
+            value={config.partitions}
             options={[2, 3, 4]}
-            onChange={(v) => setDraft({ ...draft, partitions: Number(v) })}
+            onChange={(v) => setConfig({ ...config, partitions: Number(v) })}
           />
           <SelectSetting
             label="Fetch"
-            value={draft.fetch ?? "all"}
+            value={config.fetch ?? "all"}
             options={[
               { value: "all", label: "All rows" },
               { value: "4", label: "First 4" },
               { value: "5", label: "First 5" },
             ]}
             onChange={(v) =>
-              setDraft({
-                ...draft,
+              setConfig({
+                ...config,
                 fetch: v === "all" ? null : v === "4" ? 4 : 5,
               })
             }
           />
-          <button className="button secondary">Apply</button>
         </form>
       }
       guide={
@@ -94,7 +81,7 @@ export const CoalesceLesson = ({ picker }: { picker: ReactNode }) => {
             {config.fetch === null
               ? "The window function requests one stream. This view stops before the window."
               : "DataFusion applies the limit at the gather and also pushes it into the source."}{" "}
-            Apply records a fresh query.
+            Each settings change records a fresh query.
           </p>
           <p>
             The browser polls streams cooperatively. Native DataFusion runs

@@ -231,7 +231,6 @@ test("operators hash join compact view shares the plan tray", async ({
 test("operators shared build with three probe partitions", async ({ page }) => {
   await page.goto("/?lesson=hash-join-exec");
   await page.getByLabel("Probe partitions").selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "9.3");
   await expect(page).toHaveScreenshot("join-shared.png", { fullPage: true });
 });
@@ -258,7 +257,6 @@ test("operators hash join partition progress and final outer rows", async ({
     "join-partition-progress.png",
   );
   await page.getByLabel("Join type").selectOption("full");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Simulation time" });
   await settle(page, (await slider.getAttribute("max"))!);
   await expect(page.locator(".hashjoin-flow")).toHaveScreenshot(
@@ -292,7 +290,6 @@ test("operators dynamic filter waits then prunes at the probe source", async ({
   await page
     .getByLabel("Dynamic filter", { exact: true })
     .selectOption("hash-lookup");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "14.6");
   await expect(page.locator("[data-join-pruned-row]")).toHaveCount(4);
   await expect(page.locator(".hashjoin-flow")).toHaveScreenshot(
@@ -310,7 +307,7 @@ test("operators hash join mobile three partitions and NULL-equal semi shape", as
   await page.locator(".join-options summary").click();
   await page.getByLabel("Include NULL keys").check();
   await page.getByLabel("NULL equals NULL").check();
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await page.locator(".join-options summary").click();
   const slider = page.getByRole("slider", { name: "Simulation time" });
   await settle(page, (await slider.getAttribute("max"))!);
   await expect(page).toHaveScreenshot("join-mobile-three.png", {
@@ -329,7 +326,6 @@ test("operators mobile state and optional details", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?lesson=buffer-exec");
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "4");
   await expect(page).toHaveScreenshot("mobile-buffer.png", { fullPage: true });
   await page.getByRole("button", { name: "How to read this" }).click();
