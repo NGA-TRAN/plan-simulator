@@ -9,13 +9,13 @@
       "dataset": { "id": "bike-share", "version": "1" },
       "presetId": "hourly-peak",
       "defaultLayout": "ranges",
-      "rideCount": 16384,
+      "rideCount": 81920,
       "settingsProfile": {
-        "id": "hourly-peak-df56-v1",
+        "id": "hourly-peak-df56-v2",
         "targetPartitions": 4,
         "batchSize": 1024,
         "previewRows": 50,
-        "optimizer": {}
+        "optimizer": { "subset_repartition_threshold": 0 }
       },
       "sql": {
         "encoding": "utf-8",
@@ -29,40 +29,40 @@
           "label": "2 mixed-station partitions",
           "rangeLayout": false,
           "sourcePartitions": 2,
-          "sourceBatches": [8, 8],
+          "sourceBatches": [40, 40],
           "sourceBatchRows": 1024,
           "lastBatchRows": [1024, 1024],
-          "scanBatches": [4, 4, 4, 4],
+          "scanBatches": [20, 20, 20, 20],
           "ordering": null,
           "physicalPlan": "evidence/hourly-peak/original.txt",
-          "physicalPlanSha256": "681fe3fe42702ea0e16cfa98d8a86e76a3ee0ec8a48c785f3d6fa503ab6ccb6e"
+          "physicalPlanSha256": "02459b8aeb4fd9058f3e4d0ad81c61bd3e6ce33de9a71cbf784849a50ab79b35"
         },
         {
           "id": "ranges",
           "label": "4 sorted station ranges",
           "rangeLayout": true,
           "sourcePartitions": 4,
-          "sourceBatches": [28, 14, 14, 10],
-          "sourceBatchRows": 256,
-          "lastBatchRows": [109, 184, 183, 36],
-          "scanBatches": [28, 14, 14, 10],
+          "sourceBatches": [23, 18, 21, 20],
+          "sourceBatchRows": 1024,
+          "lastBatchRows": [877, 148, 2, 1021],
+          "scanBatches": [23, 18, 21, 20],
           "rangeKey": "station_id",
-          "cuts": [7, 13, 19],
+          "cuts": [3, 9, 16],
           "ordering": {
             "scope": "partition",
             "ascending": ["station_id", "start_hour"]
           },
           "physicalPlan": "evidence/hourly-peak/ranges.txt",
-          "physicalPlanSha256": "7a058e36d2a0fc5a9d9d39522a7f2cd23c6c1fdbddcbadf568de23e88d6fa799"
+          "physicalPlanSha256": "cdb564d0959c761b02f29b462f297495240539864abd61b348c4b575019f92d2"
         }
       ],
       "result": "evidence/hourly-peak/result.json",
-      "resultSha256": "1fb3c84539ee277fff41e94981672b27c4e74795e89240ac93656f1e1c406075",
+      "resultSha256": "9a6d1fcb83a7c4b4b6eaf7288efd7cd28dc4c02d2394febc5a76bb1af2a99298",
       "provenance": {
         "package": "plan-query-engine",
-        "packageVersion": "0.1.0-alpha.3",
-        "packageSha256": "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6",
-        "commit": "37650590665c25a2104fa37a97c672d0f81c56f6",
+        "packageVersion": "0.1.0-alpha.4",
+        "packageSha256": "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc",
+        "commit": "ca0199aabd916732e2d9e8613491d974c640ad2e",
         "queryApiVersion": 1,
         "dataFusionVersion": "56.0.0",
         "runtime": "browser-wasm",

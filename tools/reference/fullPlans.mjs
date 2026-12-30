@@ -12,16 +12,31 @@ import { chromium } from "@playwright/test";
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const root = new URL("../../src/fullPlans/", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
-const release =
-  "https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-0.1.0-alpha.3.tgz";
+const version = "0.1.0-alpha.4";
 const digest =
-  "eed7af5523d614970140129a775cd8fb6cc2ad487fd68eb677955f1ca00c5ac6";
+  "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc";
 
-// Verify the archive independently of the manifest before loading any code.
-const response = await globalThis.fetch(release, { redirect: "error" });
-assert.ok(response.ok, `npm returned ${response.status}`);
-const archive = Buffer.from(await response.arrayBuffer());
+// Verify the published bytes independently of the manifest before loading code.
+async function loadArchive() {
+  if (process.env.QUERY_ENGINE_TGZ)
+    return readFileSync(process.env.QUERY_ENGINE_TGZ);
+  const response = await globalThis.fetch(
+    `https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-${version}.tgz`,
+    { redirect: "error" },
+  );
+  assert.ok(response.ok, `npm returned ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+const archive = await loadArchive();
 assert.equal(sha256(archive), digest);
+const metadata = JSON.parse(
+  execFileSync("tar", ["-xOzf", "-", "package/package.json"], {
+    input: archive,
+    encoding: "utf8",
+  }),
+);
+assert.equal(metadata.name, "plan-query-engine");
+assert.equal(metadata.version, version);
 const assets = new Map();
 for (const name of [
   "index.js",
@@ -55,8 +70,13 @@ try {
     return asset ? route.fulfill(asset) : route.abort();
   });
   await page.goto("https://reference.invalid/");
-  const { dataset, preset, runs } = await page.evaluate(async () => {
-    const { createQueryEngine, listDatasets } = await import("/index.js");
+  const { dataset, preset, runs, defaults } = await page.evaluate(async () => {
+    const { createQueryEngine, listDatasets, listOptimizerSettings } =
+      await import("/index.js");
+    const catalog = listOptimizerSettings();
+    const defaults = Object.fromEntries(
+      catalog.map(({ name, default: value }) => [name, value]),
+    );
     const bike = listDatasets().find(
       (entry) => entry.dataset.id === "bike-share",
     );
@@ -76,17 +96,56 @@ try {
           settings: {
             targetPartitions: 4,
             batchSize: 1024,
-            optimizer: {},
+            optimizer: { subset_repartition_threshold: 0 },
             rangeLayout,
           },
           previewRows: 50,
         });
+        // The Settings notes explain why overriding the default does not
+        // change either of these plans at target 4. Check that claim directly.
+        const baseline = await engine.execute({
+          ...run.request,
+          id: `${run.request.id}-defaults`,
+          settings: { ...run.request.settings, optimizer: {} },
+        });
+        if (
+          baseline.status !== "ok" ||
+          baseline.physicalPlan !== run.physicalPlan
+        )
+          throw new Error(`Default plan differs for ${run.request.id}`);
+        // Verify the catalog without overrides, then independently check the
+        // effective value of each explicit lesson override. A request echo
+        // alone doesn't show whether DataFusion applied a setting.
+        for (const { key, name } of catalog) {
+          const settings = run.request.settings;
+          const profiles = Object.hasOwn(settings.optimizer, name)
+            ? [{}, settings.optimizer]
+            : [{}];
+          for (const optimizer of profiles) {
+            const check = await engine.execute({
+              ...run.request,
+              id: `${run.request.id}-${name}-${Object.keys(optimizer).length}`,
+              settings: { ...settings, optimizer },
+              sql: `SHOW ${key}`,
+            });
+            const rows = check.result?.rows;
+            const expected = optimizer[name] ?? defaults[name];
+            if (
+              rows?.length !== 1 ||
+              rows[0][0] !== key ||
+              rows[0][1] !== String(expected)
+            )
+              throw new Error(
+                `Expected ${key}=${expected}: ${JSON.stringify(rows ?? check.diagnostics)}`,
+              );
+          }
+        }
         runs.push({ rides, run });
       }
     } finally {
       engine.dispose();
     }
-    return { dataset: bike.dataset, preset, runs };
+    return { dataset: bike.dataset, preset, runs, defaults };
   });
 
   const print = process.argv.includes("--print");
@@ -97,7 +156,15 @@ try {
       );
   if (!print) {
     assert.ok(lesson, "Missing bike-share-hourly-peak");
+    assert.equal(lesson.provenance.packageVersion, version);
     assert.equal(lesson.provenance.packageSha256, digest);
+    assert.deepEqual(
+      defaults,
+      JSON.parse(read("evidence/hourly-peak/optimizer-defaults.json")),
+    );
+    console.log(
+      `${Object.keys(defaults).length} optimizer defaults and the explicit subset threshold match both layouts.`,
+    );
     assert.equal(sha256(read(lesson.result)), lesson.resultSha256);
     assert.deepEqual(dataset, lesson.dataset);
     assert.equal(preset.id, lesson.presetId);
@@ -107,7 +174,12 @@ try {
     assert.equal(sha256(preset.sql), lesson.sql.sha256);
   } else
     console.log(
-      JSON.stringify({ dataset, preset, sqlSha256: sha256(preset.sql) }),
+      JSON.stringify({
+        dataset,
+        preset,
+        sqlSha256: sha256(preset.sql),
+        defaults,
+      }),
     );
 
   for (const { rides, run } of runs) {
@@ -123,6 +195,13 @@ try {
     const id = run.request.id;
     const plan = `${run.physicalPlan.trimEnd()}\n`;
     if (print) {
+      console.log(
+        JSON.stringify({
+          rows: rides.rowCount,
+          partitions: rides.partitions,
+          range: rides.range,
+        }),
+      );
       console.log(id, sha256(plan), JSON.stringify(result));
       console.log(plan);
       continue;
