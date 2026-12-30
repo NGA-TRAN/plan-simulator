@@ -16,5 +16,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
       `memory-${theme}.png`,
     );
+    if (theme === "light") {
+      await page.getByRole("slider").fill("2");
+      await expect(page.getByTestId("memory-scan")).toHaveScreenshot(
+        "memory-flow-light.png",
+      );
+    }
   });
 }

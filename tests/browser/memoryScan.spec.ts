@@ -134,6 +134,48 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
   await expect(scan).not.toContainText("FilterExec");
 });
 
+test("compact batches travel up the same partition and rewind with the playhead", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  await page.getByLabel("Filter after scan").check();
+  const scan = page.getByTestId("memory-scan");
+  const clock = page.getByRole("slider");
+  await clock.fill("1");
+  const inputs = scan.locator('[data-stage="input"]');
+  await expect(inputs).toHaveCount(12);
+  const first = inputs.first().locator("[data-batch-frame]");
+  const start = (await first.boundingBox())!;
+  const work = (await scan
+    .locator('[data-surface="activity"]')
+    .last()
+    .boundingBox())!;
+  expect(start.width).toBeLessThanOrEqual(work.width / 2);
+  await clock.fill("1.5");
+  expect((await first.boundingBox())!.y).toBeLessThan(start.y);
+  await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
+  await clock.fill("2.5");
+  const returned = scan
+    .getByRole("button", { name: /P0 output B1 ·/ })
+    .locator("[data-batch-frame]");
+  const emerging = (await returned.boundingBox())!;
+  expect(emerging.x).toBeCloseTo(start.x);
+  expect(emerging.width).toBeCloseTo(start.width);
+  await clock.fill("3");
+  expect((await returned.boundingBox())!.y).toBeLessThan(emerging.y);
+  await clock.fill("4");
+  const filtered = scan
+    .locator('[data-filter-partition="0"] [data-batch-frame]')
+    .first();
+  expect((await filtered.boundingBox())!.width).toBeCloseTo(start.width);
+  await expect(scan.getByText("1 waiting", { exact: true })).toHaveCount(4);
+  await clock.fill("1");
+  expect((await first.boundingBox())!.y).toBeCloseTo(start.y);
+  await expect(filtered).toHaveCount(0);
+});
+
 test("memory partitions scroll together on narrow screens", async ({
   page,
 }) => {

@@ -12,12 +12,44 @@ import { MOTION } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
 import type { RideFilter } from "../../../core/memoryScan.ts";
 
-const top = 132;
+const tokenWidth = 84;
+const tokenHeight = 32;
+const trackWidth = tokenWidth + 18;
+// Leave space for three scan batches and two filter returns at rest.
+const outputStart = 26;
+const top = 138;
 const bottom = top + 148;
+const queueEnd = bottom + 136;
+const filterTop = -104;
+const filterStart = filterTop - 76;
 const pitch = 184;
+const center = (p: number) => 8 + pitch * (p + 0.5);
 
-const shortId = (id: string) =>
-  id.length > 12 ? `${id.slice(0, 5)}…${id.slice(-5)}` : id;
+const shortId = (id: string, edge = 5) =>
+  id.length > 2 * edge + 2 ? `${id.slice(0, edge)}…${id.slice(-edge)}` : id;
+
+const TokenText = ({ id, rows }: { id: string; rows: string }) => (
+  <>
+    <text
+      x={tokenWidth / 2}
+      y="13"
+      fontSize={id.length > 7 ? 10 : 12}
+      fontWeight="600"
+    >
+      {id}
+    </text>
+    <text
+      x={tokenWidth / 2}
+      y="26"
+      fill={COLORS.muted}
+      fontSize="10.5"
+      textLength={rows.length > 12 ? tokenWidth - 16 : undefined}
+      lengthAdjust="spacingAndGlyphs"
+    >
+      {rows}
+    </text>
+  </>
+);
 
 export const MemoryScanFlow = ({
   frame,
@@ -40,8 +72,9 @@ export const MemoryScanFlow = ({
   }, [media]);
   const { lanes, ordering, time } = frame;
   const width = lanes.length * pitch + 16;
-  const offset = filter ? 160 : 0;
-  const height = bottom + 176 + offset;
+  const trackStart = filter ? filterStart : outputStart;
+  const offset = filter ? 8 - filterStart : 0;
+  const height = queueEnd + 52 + offset;
   return (
     <>
       {ordering && (
@@ -64,17 +97,46 @@ export const MemoryScanFlow = ({
           >
             <defs>
               <clipPath id={`${clip}-in`}>
-                <rect x="-85" y={bottom} width="170" height="118" />
+                <rect
+                  x={-trackWidth / 2}
+                  y={bottom}
+                  width={trackWidth}
+                  height={queueEnd - bottom}
+                />
               </clipPath>
               <clipPath id={`${clip}-out`}>
-                <rect x="-85" y="26" width="170" height={top - 26} />
+                <rect
+                  x={-trackWidth / 2}
+                  y={outputStart}
+                  width={trackWidth}
+                  height={top - outputStart}
+                />
+              </clipPath>
+              <clipPath id={`${clip}-filter`}>
+                <rect
+                  x={-trackWidth / 2}
+                  y={filterStart}
+                  width={trackWidth}
+                  height={filterTop - filterStart}
+                />
               </clipPath>
             </defs>
+            {lanes.map((_, p) => (
+              <rect
+                key={p}
+                x={center(p) - trackWidth / 2}
+                y={trackStart}
+                width={trackWidth}
+                height={queueEnd - trackStart}
+                rx="10"
+                fill={COLORS.lane}
+              />
+            ))}
             {filter && (
               <>
                 <rect
                   x="8"
-                  y="-104"
+                  y={filterTop}
                   width={width - 16}
                   height="98"
                   rx="12"
@@ -83,42 +145,57 @@ export const MemoryScanFlow = ({
                   stroke={COLORS.operatorBorder}
                 />
                 {filter.partitions.map(({ batches, held }, p) => {
-                  const last = batches.at(-1);
+                  const history = batches.map((batch) => ({
+                    ...batch,
+                    ids: batch.from,
+                  }));
                   return (
                     <g
                       key={p}
-                      transform={`translate(${8 + pitch * (p + 0.5)},0)`}
+                      transform={`translate(${center(p)},0)`}
                       data-filter-partition={p}
                     >
-                      {last && (
-                        <DataBatch
-                          x={0}
-                          y={-156}
-                          width={150}
-                          height={44}
-                          className="flow-token"
-                          label={`Inspect P${p} filter output ${batches.length} · ${last.rows} rows`}
-                          onInspect={() =>
-                            inspect(
-                              <>
-                                <h2>FilterExec · Partition {p}</h2>
-                                <p>
-                                  {last.rows} even ride IDs from{" "}
-                                  {last.from.join(" and ")}. Returned at step{" "}
-                                  {last.at}.
-                                </p>
-                              </>,
-                            )
-                          }
-                        >
-                          <text x={75} y={17}>
-                            Latest · {last.rows.toLocaleString("en-US")} rows
-                          </text>
-                          <text x={75} y={34} fill={COLORS.muted}>
-                            From {last.from.join(" + ")}
-                          </text>
-                        </DataBatch>
-                      )}
+                      <g clipPath={`url(#${clip}-filter)`}>
+                        {outputPositions(
+                          history,
+                          time,
+                          filterTop,
+                          MOTION.scan.outputMin,
+                          reduced,
+                          tokenHeight,
+                        )
+                          .filter(({ y, height }) => y + height > filterStart)
+                          .map(({ batch, index, y }) => (
+                            <DataBatch
+                              key={index}
+                              x={0}
+                              y={y}
+                              width={tokenWidth}
+                              height={tokenHeight}
+                              marker={false}
+                              className="flow-token"
+                              title={`From ${batch.from.join(" + ")} · ${batch.rows} rows`}
+                              label={`Inspect P${p} filter output ${index + 1} · ${batch.rows} rows`}
+                              onInspect={() =>
+                                inspect(
+                                  <>
+                                    <h2>FilterExec · Partition {p}</h2>
+                                    <p>
+                                      {batch.rows} even ride IDs from{" "}
+                                      {batch.from.join(" and ")}. Returned at
+                                      step {batch.at}.
+                                    </p>
+                                  </>,
+                                )
+                              }
+                            >
+                              <TokenText
+                                id={batch.from.join("+")}
+                                rows={`${batch.rows.toLocaleString("en-US")} rows`}
+                              />
+                            </DataBatch>
+                          ))}
+                      </g>
                       <rect
                         x="-85"
                         y="-69"
@@ -165,8 +242,9 @@ export const MemoryScanFlow = ({
                     key={batch.id}
                     x={0}
                     y={y}
-                    width={150}
-                    height={48}
+                    width={tokenWidth}
+                    height={tokenHeight}
+                    marker={batch.id.length <= 5}
                     label={`Inspect ${label}`}
                     title={label}
                     className="flow-token"
@@ -196,17 +274,12 @@ export const MemoryScanFlow = ({
                       )
                     }
                   >
-                    <text x="75" y="19" fontWeight="600">
-                      {shortId(batch.id)}
-                    </text>
-                    <text x="75" y="36" fill={COLORS.muted} fontSize="12">
-                      {rows}
-                    </text>
+                    <TokenText id={shortId(batch.id, 3)} rows={rows} />
                   </DataBatch>
                 );
               };
               return (
-                <g key={p} transform={`translate(${8 + pitch * (p + 0.5)},0)`}>
+                <g key={p} transform={`translate(${center(p)},0)`}>
                   <text y="18" className="partition-label">
                     P{p} · {outputs.length} returned
                   </text>
@@ -217,8 +290,9 @@ export const MemoryScanFlow = ({
                       top,
                       MOTION.scan.outputMin,
                       reduced,
+                      tokenHeight,
                     )
-                      .filter(({ y, height }) => y + height > 26)
+                      .filter(({ y, height }) => y + height > outputStart)
                       .map(({ batch, y }) => token(batch, y, "output"))}
                   </g>
                   <rect
@@ -257,16 +331,15 @@ export const MemoryScanFlow = ({
                       bottom,
                       reduced || inputs[lane.read]?.at === Infinity,
                       MOTION.flow.input,
+                      tokenHeight,
                     )
-                      .filter(
-                        ({ batch, y }) => batch.at > time && y < bottom + 118,
-                      )
+                      .filter(({ batch, y }) => batch.at > time && y < queueEnd)
                       .map(({ batch, y }) => token(batch, y, "input"))}
                   </g>
-                  <text y={height - 32} fill={COLORS.muted}>
+                  <text y={queueEnd + 20} fill={COLORS.muted}>
                     {inputs.length - lane.read} waiting
                   </text>
-                  <text y={height - 10} className="partition-label">
+                  <text y={queueEnd + 42} className="partition-label">
                     Scan partition {p}
                   </text>
                 </g>
@@ -279,7 +352,7 @@ export const MemoryScanFlow = ({
             <text
               className="operator-title"
               x="50%"
-              y={`${(100 * 80) / height}%`}
+              y={`${(100 * (offset + filterTop + 24)) / height}%`}
               textAnchor="middle"
             >
               FilterExec

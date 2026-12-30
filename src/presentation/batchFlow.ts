@@ -2,6 +2,9 @@ import { progressWithin } from "./motion.ts";
 
 type Batch = { at: number; ids: readonly string[] };
 export const batchTableHeight = (rows: number) => 26 + rows * 22;
+// Compact tokens have a fixed height regardless of the number of source IDs.
+const heightOf = (batch: Batch, tokenHeight?: number) =>
+  tokenHeight ?? batchTableHeight(batch.ids.length);
 
 /** Move the whole queue up by one table pitch between input events. The
  * caller clips the stream at the operator edge and omits consumed batches. */
@@ -11,12 +14,13 @@ export function inputPositions<T extends Batch>(
   bottom: number,
   reducedMotion = false,
   maxApproach = Infinity,
+  tokenHeight?: number,
 ) {
   const gap = 10;
   let offset = 0;
   let previousAt = 0;
   for (const batch of batches) {
-    const pitch = batchTableHeight(batch.ids.length) + gap;
+    const pitch = heightOf(batch, tokenHeight) + gap;
     if (time < batch.at) {
       if (!reducedMotion) {
         // A merge can consume many other rows before asking for this refill.
@@ -30,7 +34,7 @@ export function inputPositions<T extends Batch>(
   }
   let prefix = 0;
   return batches.map((batch, index) => {
-    const height = batchTableHeight(batch.ids.length);
+    const height = heightOf(batch, tokenHeight);
     const y = bottom + gap + prefix - offset;
     prefix += height + gap;
     return { batch, index, y, height };
@@ -45,12 +49,13 @@ export function outputPositions<T extends Batch>(
   top: number,
   duration: number,
   reducedMotion = false,
+  tokenHeight?: number,
 ) {
   let y = top;
   const positions = [];
   for (let index = emitted.length - 1; index >= 0; index--) {
     const batch = emitted[index];
-    const height = batchTableHeight(batch.ids.length);
+    const height = heightOf(batch, tokenHeight);
     const progress = reducedMotion
       ? 1
       : progressWithin(time, batch.at, duration);
