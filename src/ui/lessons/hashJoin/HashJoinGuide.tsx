@@ -2,18 +2,10 @@ export const HashJoinGuide = () => (
   <>
     <h2>Left builds; right probes</h2>
     <p>
-      DataFusion runs SQL in your browser and returns the joined rows. Both
-      views use one query with the requested partition target. Teaching steps
-      use the selected layout and intervals. DataFusion replay shows the actual
-      physical mode, input sides and batch order. DataFusion may swap sides,
-      choose another mode or assign keys to different partitions. Switching
-      timelines restarts playback.
-    </p>
-    <p>
-      Replay explains equality candidates from recorded keys, not measured hash
-      lookups. Only the join’s own batches increment its output counters. The
-      dynamic filter controls describe the teaching example; a replay’s what-if
-      filter never changes the recorded batches.
+      DataFusion runs SQL in your browser to check the joined rows. The
+      simulation uses your selected layout and timing. DataFusion may swap
+      sides, choose another mode or assign keys to different partitions. Compact
+      and detailed views show the same step.
     </p>
     <p>
       When downstream asks for a result, the join pulls batches from the left

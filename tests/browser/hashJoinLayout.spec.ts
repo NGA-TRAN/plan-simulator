@@ -1,23 +1,25 @@
 import { test, expect } from "@playwright/test";
 
-test("standalone switches between teaching steps and physical batches without mixing their clocks", async ({
+test("all join tabs keep a single simulation timeline across layouts", async ({
   page,
 }) => {
   await page.goto("/?lesson=hash-join-exec");
-  await page.getByRole("tab", { name: "Partitioned", exact: true }).click();
   const slider = page.getByRole("slider", { name: "Simulation time" });
-  await slider.fill("6");
-  await page.getByRole("button", { name: "DataFusion replay" }).click();
-  await expect(slider).toHaveValue("0");
-  const recorded = page.getByTestId("recorded-join");
-  await expect(recorded).toContainText("Partitioned");
-  await expect(recorded.locator("[data-join-table]")).toHaveCount(2);
-  await slider.fill((await slider.getAttribute("max"))!);
-  await expect(page.getByTestId("join-output")).toHaveText("7");
-  await page.getByRole("button", { name: "Teaching steps" }).click();
-  await expect(slider).toHaveValue("0");
-  await expect(page.getByTestId("join-output")).toHaveText("0");
-  await expect(page.locator("[data-join-row]").first()).toBeVisible();
+  for (const name of ["CollectLeft", "Partitioned", "Dynamic filtering"]) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    await slider.fill("6");
+    for (const view of ["Compact view", "Detailed view"]) {
+      await expect(
+        page.getByRole("button", { name: /DataFusion replay|Teaching steps/ }),
+      ).toHaveCount(0);
+      await page.getByRole("button", { name: view }).click();
+      await expect(slider).toHaveValue("6");
+    }
+    await slider.fill((await slider.getAttribute("max"))!);
+    await expect(page.getByTestId("join-output")).toHaveText("7");
+    await slider.fill("0");
+    await expect(page.getByTestId("join-output")).toHaveText("0");
+  }
 });
 
 test("open input streams line up with their own build tables and probe lanes in both views", async ({

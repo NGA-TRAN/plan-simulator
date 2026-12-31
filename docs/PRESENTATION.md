@@ -198,10 +198,6 @@ rows remain available by partition outside the diagram. Dynamic-filter links
 end at the input key check. Rejected source rows stay crossed out there and
 never move up a probe arrow.
 
-The HashJoin **DataFusion replay** view uses a recording clock. An empty input requires a recorded input EOF. A completed
-output alone does not prove that the input was drained.
-Recorded inputs show the most recent
-batch, not a guessed queue. Lookup highlights explain equality candidates;
-the output arrow starts at the recorded batch event that increments the
-counter, never before it. A dashed what-if filter illustrates possible
-misses without pruning the displayed recording.
+HashJoin uses one simulation timeline. Switching between compact and detailed
+views preserves the playhead, pending rows and returned batches. The output
+arrow starts at the event that increments the returned-row counter.

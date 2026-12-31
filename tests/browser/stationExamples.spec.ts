@@ -88,9 +88,10 @@ test("batch coalescing gates probes, buffers projected matches and flushes the t
   ]);
   await page.keyboard.press("Escape");
   await page.getByLabel("Input data").selectOption("keys");
+  await expect(page.getByLabel("Join type")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "DataFusion replay" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
 });
 
 test("batch coalescing moves whole batches and keeps waiting probes upstream", async ({

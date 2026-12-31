@@ -38,13 +38,11 @@ export const HashJoinScene = ({
   state,
   time,
   inspect,
-  onReplay,
 }: {
   run: HashJoinRun;
   state: JoinState;
   time: number;
   inspect: (content: ReactNode) => void;
-  onReplay: () => void;
 }) => {
   const { config } = run;
   const shared = config.mode === "collect-left";
@@ -60,7 +58,6 @@ export const HashJoinScene = ({
       }
       results={<JoinResultTable state={state} type={config.type} />}
       inspect={inspect}
-      onReplay={onReplay}
       retained={state.tables.flat().length}
       probed={state.probed.flat().length}
       pruned={dynamic ? state.dynamicFilter.removed.flat().length : undefined}
@@ -83,7 +80,6 @@ export const JoinScene = ({
   title,
   results,
   inspect,
-  onReplay,
   retained,
   probed,
   pruned,
@@ -93,7 +89,6 @@ export const JoinScene = ({
   title: string;
   results: ReactNode;
   inspect: (content: ReactNode) => void;
-  onReplay?: () => void;
   retained: number;
   probed: number;
   pruned?: number;
@@ -106,11 +101,6 @@ export const JoinScene = ({
       <article className="run-card">
         <div className="run-title">
           <h2>{title}</h2>
-          {onReplay && (
-            <button className="text-button" onClick={onReplay}>
-              DataFusion replay
-            </button>
-          )}
           <button className="text-button" onClick={() => setCompact(!compact)}>
             {compact ? "Detailed view" : "Compact view"}
           </button>

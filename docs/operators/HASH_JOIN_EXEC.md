@@ -206,14 +206,10 @@ matches and do not appear in the lesson's output schema. The adapter checks
 the returned identities, multiplicities and payloads against the model and
 reports discrepancies instead of silently substituting synthetic results.
 It reveals the SQL rows on the [model's timeline](../../src/core/hashJoin.ts).
-In **Teaching steps**, indexing, the last lookup, partition progress, filtering
-and batch grouping are illustrations, not recorded WASM events. Compact and
-detailed views use the same clock and results. **DataFusion replay** switches
-to the physical plan from that same query, including actual input and output
-batches per partition. Changing timelines resets playback, not the query.
-The mode, partition assignment and event order need not match the teaching trace.
-Replay uses the same build
-tables, probe partitions and output arrows as the teaching view.
+Indexing, the last lookup, partition progress, filtering and batch grouping
+are illustrations, not recorded WASM events. Compact and detailed views use
+the same simulation clock and results. The physical mode, partition assignment
+and event order chosen by DataFusion can differ from the simulation.
 
 ## Settings and execution
 

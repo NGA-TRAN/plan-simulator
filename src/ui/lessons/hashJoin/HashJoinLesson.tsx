@@ -16,7 +16,6 @@ import { HashJoinGuide } from "./HashJoinGuide.tsx";
 import { HashJoinScene, JoinResultTable } from "./HashJoinScene.tsx";
 import { HashJoinSettings } from "./HashJoinSettings.tsx";
 import { joinOutputColumns, joinOutputRecords } from "./hashJoinDisplay.ts";
-import { RecordedHashJoin } from "./RecordedHashJoin.tsx";
 import { StationJoin } from "./StationJoin.tsx";
 
 const examples = [
@@ -48,12 +47,10 @@ export const HashJoinLesson = ({
   );
   const [stations, setStations] = useState(initialExample === "stations");
   const [config, setConfig] = useState(() => scenario(example, DEFAULT_JOIN));
-  const [replay, setReplay] = useState(false);
   const result = useDataFusionRun(config, hashJoinRunFromDataFusion, !stations);
   const selectExample = (next: Example) => {
     if (next === example) return;
     focusTab.current = true;
-    setReplay(false);
     setExample(next);
     setStations(false);
     setConfig(scenario(next, config));
@@ -105,10 +102,7 @@ export const HashJoinLesson = ({
         { value: "stations", label: "Stations and rides" },
       ]}
       value={stations ? "stations" : "keys"}
-      onChange={(value) => {
-        setReplay(false);
-        setStations(value === "stations");
-      }}
+      onChange={(value) => setStations(value === "stations")}
     />
   );
   if (stations)
@@ -123,23 +117,15 @@ export const HashJoinLesson = ({
   if (!("run" in result))
     return <DataFusionStatus result={result} picker={picker} />;
   const { run } = result;
-  const { plan, join } = run;
   return (
     <OperatorFrame
       picker={picker}
       operator="HashJoinExec"
       title="Build a table. Stream the other side."
-      subtitle={
-        replay
-          ? "DataFusion’s physical join and batch order. Timing, lookups and possible filtering are illustrated."
-          : "DataFusion computes the joined rows. The animation models indexing, probe timing and filtering."
-      }
-      run={replay ? plan : run}
+      subtitle="DataFusion computes the joined rows. The animation models indexing, probe timing and filtering."
+      run={run}
       navigation={navigation}
-      onDefault={() => {
-        setReplay(false);
-        setConfig(scenario(example, DEFAULT_JOIN));
-      }}
+      onDefault={() => setConfig(scenario(example, DEFAULT_JOIN))}
       settings={
         <HashJoinSettings
           config={config}
@@ -148,18 +134,9 @@ export const HashJoinLesson = ({
         />
       }
       guide={<HashJoinGuide />}
-      inspector={(time) =>
-        replay ? (
-          <>
-            <h2>DataFusion physical plan</h2>
-            <pre style={{ whiteSpace: "pre-wrap" }}>{plan.plan}</pre>
-            <h3>SQL result so far</h3>
-            <DataTable
-              columns={Object.keys(plan.resultRows[0] ?? {})}
-              rows={lessonSnapshot(plan, time).nodes[plan.root].emittedRows}
-            />
-          </>
-        ) : (
+      inspector={(time) => {
+        const state = lessonSnapshot(run, time);
+        return (
           <>
             <h2>Two independent inputs</h2>
             <h3>Left upstream · build</h3>
@@ -173,7 +150,7 @@ export const HashJoinLesson = ({
               rows={run.right.flat()}
             />
             <h2>Buffered inside the join</h2>
-            {lessonSnapshot(run, time).buffered.map((rows, p) => (
+            {state.buffered.map((rows, p) => (
               <section key={p}>
                 <h3>
                   P{p} · {rows.length} / {config.outputBatchSize}
@@ -184,13 +161,10 @@ export const HashJoinLesson = ({
                 />
               </section>
             ))}
-            <JoinResultTable
-              state={lessonSnapshot(run, time)}
-              type={config.type}
-            />
+            <JoinResultTable state={state} type={config.type} />
           </>
-        )
-      }
+        );
+      }}
     >
       {(time, inspect) => (
         <section
@@ -199,51 +173,12 @@ export const HashJoinLesson = ({
           aria-labelledby={`${id}-${example}-tab`}
           data-testid="hashjoin-lesson"
         >
-          {replay ? (
-            <article className="run-card">
-              <div className="run-title">
-                <h2>Recorded batches · {join.hashJoin?.mode}</h2>
-                <button
-                  className="text-button"
-                  onClick={() => setReplay(false)}
-                >
-                  Teaching steps
-                </button>
-              </div>
-              <RecordedHashJoin
-                node={join}
-                run={plan}
-                time={time}
-                inspect={inspect}
-              />
-              <div className="run-stats">
-                <div>
-                  <strong>{join.partitions}</strong>
-                  <span>output partitions</span>
-                </div>
-                <div>
-                  <strong>
-                    {lessonSnapshot(plan, time).nodes[join.node].batchesOut}
-                  </strong>
-                  <span>batches out</span>
-                </div>
-                <div>
-                  <strong data-testid="join-output">
-                    {lessonSnapshot(plan, time).nodes[join.node].rowsOut}
-                  </strong>
-                  <span>rows out</span>
-                </div>
-              </div>
-            </article>
-          ) : (
-            <HashJoinScene
-              run={run}
-              state={lessonSnapshot(run, time)}
-              time={time}
-              inspect={inspect}
-              onReplay={() => setReplay(true)}
-            />
-          )}
+          <HashJoinScene
+            run={run}
+            state={lessonSnapshot(run, time)}
+            time={time}
+            inspect={inspect}
+          />
         </section>
       )}
     </OperatorFrame>

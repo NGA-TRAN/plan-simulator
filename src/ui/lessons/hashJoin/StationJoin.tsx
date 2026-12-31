@@ -131,8 +131,7 @@ export const StationJoin = ({
           <p>
             Small results share a buffer within each partition. A chunk larger
             than half the target can bypass an empty buffer. Probe EOF flushes
-            the tail. Try a target of 2, then 4. This example uses a modeled
-            schedule, not a DataFusion replay.
+            the tail. Try a target of 2, then 4.
           </p>
         </>
       }
