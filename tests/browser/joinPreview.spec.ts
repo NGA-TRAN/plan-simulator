@@ -36,6 +36,15 @@ test("one join aligns each build, probe and return with its own partition", asyn
   expect(probes).toEqual(
     await centers('[data-streams="join"] path[data-stream]'),
   );
+  const links = join.locator("path[data-index-link]");
+  await expect(links).toHaveCount(4);
+  const endpoints = await links.evaluateAll((paths) =>
+    paths.map((path) => {
+      const { left, right } = path.getBoundingClientRect();
+      return [Math.round(left), Math.round(right)];
+    }),
+  );
+  expect(endpoints).toEqual(builds.map((x, p) => [x, probes[p]]));
   await expect(join.locator("[data-buffer]")).toHaveCount(4);
   await expect(join).toContainText("/ 1,024");
   await page.getByRole("button", { name: "First batch to MAX" }).click();

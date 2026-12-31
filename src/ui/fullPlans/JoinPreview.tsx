@@ -46,12 +46,14 @@ type Frame = ReturnType<typeof joinPreviewFrame>;
 const width = 920;
 const gap = 82;
 const height = 78;
-const joinHeight = 124;
+const joinCardY = 84;
+const joinHeight = joinCardY + 70;
 const column = 446;
 const pitch = gap + height;
 const token = 22;
 const top = 108;
 const cell = (column - 16) / 4;
+const partitionX = (p: number) => 8 + (p + 0.5) * cell;
 const probeX = width - column;
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -88,7 +90,7 @@ const Streams = ({
         {source && <rect y={height} width={column} height={50} />}
       </clipPath>
       {frame.parts.map((_, p) => {
-        const x = 8 + (p + 0.5) * cell;
+        const x = partitionX(p);
         const outgoing = frame.flights.filter(
           (b) => b.from === id && b.source === p,
         );
@@ -171,13 +173,31 @@ const Streams = ({
 
 const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
   <>
-    <line
-      x1={width / 2}
-      x2={width / 2}
-      y1={34}
-      y2={joinHeight - 10}
-      stroke={COLORS.border}
-    />
+    {/* Static index dependencies, distinct from the moving batch streams. */}
+    {frame.parts.map((_, p) => {
+      const x = partitionX(p);
+      const to = probeX + x;
+      const rail = joinCardY - 11 - p * 6;
+      const color = PARTITION_COLORS[p];
+      return (
+        <g key={p} fill={color}>
+          <title>
+            Probe P{p} uses the Build P{p} station index
+          </title>
+          <path
+            data-index-link={p}
+            d={`M${x} ${joinCardY} V${rail} H${to} V${joinCardY - 4}`}
+            stroke={color}
+            strokeWidth="1.6"
+            strokeDasharray="1 4"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <circle cx={x} cy={joinCardY - 2} r="2" />
+          <path d={`M${to} ${joinCardY} l-4 -6 h8 Z`} />
+        </g>
+      );
+    })}
     {(["build", "probe"] as const).map((side) => {
       const build = side === "build";
       return (
@@ -216,7 +236,7 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
                   : "Waiting";
             const meter = cell - 24;
             return (
-              <g key={p} transform={`translate(${12 + p * cell} 54)`}>
+              <g key={p} transform={`translate(${12 + p * cell} ${joinCardY})`}>
                 <rect
                   data-surface="activity"
                   width={cell - 8}
