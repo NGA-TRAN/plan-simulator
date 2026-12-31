@@ -8,12 +8,17 @@ import {
   aggregateSnapshot,
 } from "../../../core/aggregate.ts";
 import type { AggregateRow, AggregateRun } from "../../../core/aggregate.ts";
+import { RIDE_GROUP_KEYS } from "../../../core/stationExamples.ts";
 import {
+  aggregateExpression,
   aggregateKeyColor,
+  aggregateOrderName,
   aggregatePartitionLabel,
   aggregateRowLabel,
   aggregateFlights,
   aggregateInputQueue,
+  RIDE_KEY,
+  rideCells,
   stateLabel,
   AGGREGATE_ROW_STEP,
   AGGREGATE_OUTPUT_TRAVEL,
@@ -21,19 +26,28 @@ import {
 } from "./aggregatePresentation.ts";
 
 const OPERATOR_TOP = 160;
-const OPERATOR_BOTTOM = 460;
-const INPUT_BOTTOM = OPERATOR_BOTTOM + 310;
-const INPUT_TOP = OPERATOR_BOTTOM + 20;
 const OUTPUT_HEIGHT = 80;
+
+/** Fixed column positions keep the headers aligned as a RecordBatch travels. */
+const rideColumns = (width: number, cells: readonly string[]) => {
+  const centers = cells.length === 2 ? [0.25, 0.75] : [0.2, 0.56, 0.86];
+  return cells.map((cell, i) => (
+    <tspan key={i} x={width * centers[i]}>
+      {cell}
+    </tspan>
+  ));
+};
 
 const Batch = ({
   rows,
+  stations,
   x,
   y,
   width,
   onSelect,
 }: {
   rows: AggregateRow[];
+  stations: boolean;
   x: number;
   y: number;
   width: number;
@@ -46,8 +60,14 @@ const Batch = ({
         return {
           id: row.id,
           key: row.key,
-          text:
-            row.kind === "state"
+          text: stations
+            ? rideColumns(
+                width,
+                row.kind === "value"
+                  ? [...rideCells(row.key), String(row.value)]
+                  : rideCells(row.key),
+              )
+            : row.kind === "state"
               ? `${row.key} · ${stateLabel(row)}`
               : aggregateRowLabel(row),
           note:
@@ -72,28 +92,42 @@ const Batch = ({
 
 export const AggregateDiagram = ({
   run,
+  stations,
   time,
   onSelect,
 }: {
   run: AggregateRun;
+  stations: boolean;
   time: number;
   onSelect: (rows: AggregateRow[]) => void;
 }) => {
   const clip = useId().replace(/:/g, "");
   const snapshot = aggregateSnapshot(run, time);
-  const svgWidth = Math.max(360, run.config.partitions * 156 + 24);
+  const svgWidth = Math.max(
+    stations ? 280 : 360,
+    run.config.partitions * 156 + 24,
+  );
+  const stateTop = OPERATOR_TOP + 96;
+  // The unordered station fixture keeps seven full keys open until EOF.
+  const operatorBottom = stateTop + (stations ? 288 : 238);
+  const inputClipTop = operatorBottom + (stations ? 25 : 0);
+  const inputBottom = inputClipTop + 310;
+  const gap = stations ? 10 : 20;
+  const inputTop = inputClipTop + gap;
   const laneWidth = (svgWidth - 24) / run.config.partitions;
   const x = (p: number) => 12 + laneWidth * (p + 0.5);
-  const width = Math.min(112, laneWidth - 20);
+  const width = Math.min(stations ? 150 : 112, laneWidth - 20);
   const flights = aggregateFlights(run);
+  const batchesOut = flights.filter((f) => f.event.at <= time).length;
+  const rowsOut = snapshot.outputs.flat().length;
   return (
     <svg
       className="aggregate-diagram"
       data-partitions={run.config.partitions}
       style={{ "--aggregate-flow-width": `${svgWidth}px` } as CSSProperties}
-      viewBox={`0 0 ${svgWidth} ${INPUT_BOTTOM + 45}`}
+      viewBox={`0 0 ${svgWidth} ${inputBottom + 45}`}
       role="group"
-      aria-label={`${run.order} aggregation flow`}
+      aria-label={`${aggregateOrderName(run)} aggregation flow`}
     >
       <defs>
         <clipPath id={`${clip}-out`}>
@@ -107,9 +141,9 @@ export const AggregateDiagram = ({
         <clipPath id={`${clip}-in`}>
           <rect
             x="12"
-            y={OPERATOR_BOTTOM}
+            y={inputClipTop}
             width={svgWidth - 24}
-            height={INPUT_BOTTOM - OPERATOR_BOTTOM}
+            height={inputBottom - inputClipTop}
           />
         </clipPath>
       </defs>
@@ -117,15 +151,18 @@ export const AggregateDiagram = ({
         {run.config.mode === "partial" ? "PARTIAL STATES OUT" : "RESULTS OUT"}
       </text>
       <text x={svgWidth - 12} y="24" textAnchor="end" className="diagram-label">
-        {snapshot.outputs.flat().length} rows
+        {stations &&
+          `${batchesOut} ${batchesOut === 1 ? "batch" : "batches"} · `}
+        {rowsOut} {rowsOut === 1 ? "row" : "rows"}
       </text>
       {run.inputs.map((batches, p) => {
         const queue = aggregateInputQueue(
           batches,
           time,
-          run.config.rowsPerBatch,
+          Math.max(...batches.map((b) => b.rows.length)),
           AGGREGATE_ROW_STEP,
-          INPUT_TOP - OPERATOR_BOTTOM,
+          gap,
+          stations ? 4 : 3,
         );
         return (
           <g key={p} data-aggregate-partition={p}>
@@ -145,6 +182,22 @@ export const AggregateDiagram = ({
             >
               P{p} · {snapshot.outputs[p].length} emitted
             </text>
+            {stations && (
+              <g
+                transform={`translate(${x(p) - width / 2} 0)`}
+                textAnchor="middle"
+                fontWeight="600"
+                fontSize="10"
+                fill={COLORS.ink}
+              >
+                <text data-output-columns="" y="74">
+                  {rideColumns(width, [...RIDE_GROUP_KEYS, "count"])}
+                </text>
+                <text data-input-columns="" y={operatorBottom + 18}>
+                  {rideColumns(width, RIDE_GROUP_KEYS)}
+                </text>
+              </g>
+            )}
             <g clipPath={`url(#${clip}-out)`}>
               {flights
                 .filter(
@@ -154,6 +207,7 @@ export const AggregateDiagram = ({
                 .map((f) => (
                   <g key={f.event.batchId} data-output-batch={f.event.batchId}>
                     <Batch
+                      stations={stations}
                       rows={f.event.rows!}
                       x={x(p)}
                       y={
@@ -171,9 +225,10 @@ export const AggregateDiagram = ({
               {queue.map(({ batch, offset }) => (
                 <g key={batch.id} data-input-batch={batch.id}>
                   <Batch
+                    stations={stations}
                     rows={batch.rows}
                     x={x(p)}
-                    y={INPUT_TOP + offset}
+                    y={inputTop + offset}
                     width={width}
                     onSelect={onSelect}
                   />
@@ -182,11 +237,11 @@ export const AggregateDiagram = ({
             </g>
             <text
               x={x(p)}
-              y={INPUT_BOTTOM + 21}
+              y={inputBottom + 21}
               textAnchor="middle"
               className="partition-label"
             >
-              {aggregatePartitionLabel(run.config, p)}
+              {aggregatePartitionLabel(run.config, p, stations)}
             </text>
           </g>
         );
@@ -195,7 +250,7 @@ export const AggregateDiagram = ({
         x="12"
         y={OPERATOR_TOP}
         width={svgWidth - 24}
-        height={OPERATOR_BOTTOM - OPERATOR_TOP}
+        height={operatorBottom - OPERATOR_TOP}
         rx="12"
         data-surface="operator"
         fill={COLORS.operatorSurface}
@@ -216,30 +271,39 @@ export const AggregateDiagram = ({
         textAnchor="middle"
         className="repartition-mode-badge"
       >
-        {aggregateModeName(run.config)} · {run.config.fn}(value)
+        Mode: {aggregateModeName(run.config)}
       </text>
+      <g textAnchor="middle" fontSize="13" fontWeight="650" fill={COLORS.ink}>
+        <text x={svgWidth / 2} y={OPERATOR_TOP + 64}>
+          GROUP BY {stations ? RIDE_KEY : "key"}
+        </text>
+        <text x={svgWidth / 2} y={OPERATOR_TOP + 81}>
+          {aggregateExpression(run.config, stations)}
+        </text>
+      </g>
       {snapshot.groups.map((groups, p) => (
         <AggregateStateFlow
           key={p}
           run={run}
+          stations={stations}
           time={time}
           partition={p}
           groups={groups}
           pendingPressure={snapshot.pendingPressure[p]}
           x={x(p)}
           width={laneWidth - 12}
-          top={OPERATOR_TOP + 62}
-          bottom={OPERATOR_BOTTOM}
+          top={stateTop}
+          bottom={operatorBottom}
           colorForKey={aggregateKeyColor}
           onSelect={onSelect}
         />
       ))}
-      <text x="12" y={INPUT_BOTTOM + 44} className="diagram-label">
+      <text x="12" y={inputBottom + 44} className="diagram-label">
         {run.config.mode === "final" ? "PARTIAL STATES IN" : "RAW ROWS IN"}
       </text>
       <text
         x={svgWidth - 12}
-        y={INPUT_BOTTOM + 44}
+        y={inputBottom + 44}
         textAnchor="end"
         className="diagram-label"
       >

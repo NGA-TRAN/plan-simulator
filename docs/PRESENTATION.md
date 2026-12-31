@@ -132,10 +132,18 @@ input variants, provider planning, RecordBatch streams and illustrative packing.
 Memory scans start with assigned batches, not file glyphs. Keep the solid left
 band on both inputs and returns. Use the supplied partition color when lineage
 is known and a neutral band when it is unknown, including plan-only slots.
-HashJoin uses one-row input
-teaching batches and per-event
-output batches within each partition; its row-level model does not specify native
-batch packing. This shared appearance does not add new operator semantics.
+All three HashJoin tabs show the output buffer inside each probe lane.
+The dashed stage holds pending rows; only returned batches move up the
+output arrow. The letter-key example uses one-row input teaching batches.
+**Partitioned → Stations and rides** uses the same
+[join diagram](../src/ui/lessons/hashJoin/HashJoinFlow.tsx) with multi-row inputs.
+All four `(stationID, time)` orders use the same
+[aggregation diagram](../src/ui/lessons/aggregate/AggregateDiagram.tsx).
+The grouping key stays visible inside AggregateExec. Input batches show
+`stationID` and `time` under fixed headers; output adds `count`. Each partition
+has its own hue and each pair keeps its shade across views. A station boundary
+may return several batches together.
+Counters update at the event; travel is staggered so the batches stay legible.
 
 ## Animation timing
 
@@ -190,10 +198,6 @@ rows remain available by partition outside the diagram. Dynamic-filter links
 end at the input key check. Rejected source rows stay crossed out there and
 never move up a probe arrow.
 
-The HashJoin **DataFusion replay** view uses a recording clock. An empty input requires a recorded input EOF. A completed
-output alone does not prove that the input was drained.
-Recorded inputs show the most recent
-batch, not a guessed queue. Lookup highlights explain equality candidates;
-the output arrow starts at the recorded batch event that increments the
-counter, never before it. A dashed what-if filter illustrates possible
-misses without pruning the displayed recording.
+HashJoin uses one simulation timeline. Switching between compact and detailed
+views preserves the playhead, pending rows and returned batches. The output
+arrow starts at the event that increments the returned-row counter.

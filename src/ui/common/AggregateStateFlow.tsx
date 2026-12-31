@@ -10,7 +10,11 @@ import type {
   AggregateRun,
 } from "../../core/aggregate.ts";
 import { COLORS } from "../../presentation/colors.ts";
-import { numberLabel } from "../lessons/aggregate/aggregatePresentation.ts";
+import {
+  aggregateKeyLabel,
+  aggregateOutputReason,
+  numberLabel,
+} from "../lessons/aggregate/aggregatePresentation.ts";
 import { aggregateActivity } from "./aggregateActivity.ts";
 import {
   AGGREGATE_LAYOUT,
@@ -24,6 +28,7 @@ import type { KeyColor } from "./AggregateStateParts.tsx";
 /** Logical view of an arrived batch's aggregate updates using authoritative trace states. */
 export const AggregateStateFlow = ({
   run,
+  stations = false,
   time,
   partition,
   groups,
@@ -36,6 +41,7 @@ export const AggregateStateFlow = ({
   onSelect,
 }: {
   run: AggregateRun;
+  stations?: boolean;
   time: number;
   partition: number;
   groups: AggregateGroup[];
@@ -71,6 +77,7 @@ export const AggregateStateFlow = ({
     (e) => e.partition === partition && e.kind === "end" && e.at <= time,
   );
   const activeGroup = run.order !== "unordered";
+  const partialCluster = run.config.groupClusteringMode === "Partial([0])";
 
   const rowWidth = Math.min(
     AGGREGATE_LAYOUT.maxRowWidth,
@@ -88,17 +95,16 @@ export const AggregateStateFlow = ({
   const sourceX = (index: number) =>
     x - width / 2 + 5 + ((width - 10) * (index + 0.5)) / inputRows.length;
 
-  const reason =
-    activity?.reason === "boundary"
-      ? "key change"
-      : activity?.reason === "pressure"
-        ? "pressure"
-        : "input ended";
+  const reason = aggregateOutputReason(run, activity?.reason);
+  const closedStation =
+    partialCluster && activity?.reason === "boundary"
+      ? activity.outputs[0]?.clusterKey
+      : undefined;
   const finalCalculation =
     output?.kind === "value" && state
       ? run.config.fn === "AVG"
         ? `${focus}: ${numberLabel(state.sum)} ÷ ${state.count} = ${numberLabel(output.value)}`
-        : `${focus}: final ${run.config.fn.toLowerCase()} = ${numberLabel(output.value)}`
+        : `${aggregateKeyLabel(output.key)}: final ${run.config.fn.toLowerCase()} = ${numberLabel(output.value)}`
       : undefined;
 
   return (
@@ -152,7 +158,14 @@ export const AggregateStateFlow = ({
         textAnchor="middle"
         className="aggregate-state-label"
       >
-        P{partition} · {activeGroup ? "Active group" : "Hash table"}
+        P{partition} ·{" "}
+        {partialCluster
+          ? groups.length
+            ? `Station ${groups[0].clusterKey} · ${groups.length} open`
+            : "Open hours"
+          : activeGroup
+            ? "Active group"
+            : "Hash table"}
       </text>
       {activity && state && focus && (
         <RoutingPaths
@@ -171,6 +184,8 @@ export const AggregateStateFlow = ({
       )}
       <GroupRows
         groups={groups}
+        stations={stations}
+        onSelect={onSelect}
         run={run}
         partition={partition}
         time={time}
@@ -234,9 +249,13 @@ export const AggregateStateFlow = ({
           ? "Memory pressure · flush next"
           : ended
             ? "Input complete"
-            : activeGroup
-              ? "Keep the unfinished group"
-              : "Batch explanation · illustrative"}
+            : closedStation
+              ? `Station ${closedStation} closed · ${activity!.outputs.length} counts`
+              : partialCluster
+                ? "Keep this station’s hours open"
+                : activeGroup
+                  ? "Keep the unfinished group"
+                  : "Batch explanation · illustrative"}
       </text>
     </g>
   );

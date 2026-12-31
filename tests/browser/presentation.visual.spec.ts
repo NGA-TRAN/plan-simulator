@@ -13,7 +13,7 @@ async function settle(page: Page, time: string) {
 for (const [lesson, time] of [
   ["datasource-exec", "1.2"],
   ["repartition-exec", "3"],
-  ["aggregate-exec", "4.2"],
+  ["aggregate-exec", "0"],
   ["projection-exec", "1.7"],
   ["buffer-exec", "6.2"],
   ["hash-join-exec", "12.3"],
@@ -71,6 +71,7 @@ test("dark HashJoin has three vertical probe partitions and separate output batc
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/?lesson=hash-join-exec");
   await page.getByLabel("Probe partitions").selectOption("3");
+  await page.getByLabel("Output batch target").selectOption("2");
   await settle(page, "9.3");
   await expect(page.locator("[data-join-probe-frame]")).toHaveCount(3);
   await expect(page.locator("[data-join-emitting]")).toHaveCount(3);

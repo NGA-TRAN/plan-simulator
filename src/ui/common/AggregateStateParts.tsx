@@ -10,6 +10,7 @@ import type {
 } from "../../core/aggregate.ts";
 import { COLORS } from "../../presentation/colors.ts";
 import {
+  aggregateKeyLabel,
   groupLabel,
   numberLabel,
   stateLabel,
@@ -127,6 +128,8 @@ export const RoutingPaths = ({
 /** Renders the active group / hash-table entries and any dashed completion receipt. */
 export const GroupRows = ({
   groups,
+  stations,
+  onSelect,
   run,
   partition,
   time,
@@ -144,6 +147,8 @@ export const GroupRows = ({
   colorForKey,
 }: {
   groups: AggregateGroup[];
+  stations: boolean;
+  onSelect: (rows: AggregateRow[]) => void;
   run: AggregateRun;
   partition: number;
   time: number;
@@ -165,9 +170,31 @@ export const GroupRows = ({
       groups.map((group, index) => {
         const color = colorForKey(group.key);
         const selected = !!activity && focus === group.key;
+        const label = aggregateKeyLabel(group.key);
+        const inspect = () =>
+          onSelect(
+            run.inputs[partition]
+              .flatMap((batch) => batch.rows)
+              .filter(
+                (row) =>
+                  row.key === group.key &&
+                  row.lineage.some((id) => group.lineage.includes(id)),
+              ),
+          );
         return (
           <g
             key={group.key}
+            role="button"
+            className="aggregate-batch"
+            tabIndex={0}
+            aria-label={`Inspect group ${label} · ${groupLabel(group, run.config.fn, true)}`}
+            onClick={inspect}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                inspect();
+              }
+            }}
             data-group-key={group.key}
             data-aggregate-highlight={selected}
           >
@@ -189,7 +216,7 @@ export const GroupRows = ({
               fontSize="11"
               fontWeight="600"
             >
-              {group.key} · {groupLabel(group, run.config.fn)}
+              {label} · {groupLabel(group, run.config.fn, stations)}
             </text>
           </g>
         );
@@ -235,8 +262,13 @@ export const GroupRows = ({
           textAnchor="middle"
           className="aggregate-activity-small"
         >
-          {focus} {output.kind === "state" ? "state emitted" : "complete"} ·{" "}
-          {reason}
+          {aggregateKeyLabel(focus)}{" "}
+          {output.kind === "state"
+            ? "state emitted"
+            : stations
+              ? "done"
+              : "complete"}{" "}
+          · {reason}
         </text>
       </g>
     )}
@@ -323,7 +355,7 @@ export const CalculationBox = ({
             : "Produce final value"
           : activity.kind === "merge"
             ? `Merge state · ${focus}`
-            : `Update group · ${focus}`}
+            : `Update group · ${aggregateKeyLabel(state.key)}`}
       </text>
       <text
         x={x}
@@ -418,10 +450,10 @@ export const SourceRowChips = ({
             fill={color.text}
             fontSize="8"
           >
-            {row.key}{" "}
+            {aggregateKeyLabel(row.key)}{" "}
             {row.kind === "state"
               ? stateLabel(row, "")
-              : row.kind === "raw"
+              : row.kind === "raw" && row.clusterKey === undefined
                 ? numberLabel(row.value)
                 : ""}
           </text>

@@ -49,9 +49,10 @@ shared Arrow buffers do not imply bytes or copying that the drawing can measure.
 - Aggregate's partial state rows are shown in batch envelopes too; their schema
   describes states rather than final results. Native vectorization, allocation
   and exact concurrent schedules are not displayed.
-- The HashJoin lesson uses row-level events, one-row teaching input batches,
-  and one synthetic output batch per probe result/remainder event within its
-  partition. Simultaneous events keep separate batch envelopes. A common batch glyph does not assert measured native output packing.
+- At the time of this audit HashJoin used one synthetic output batch per probe
+  result/remainder event. The [DataFusion 56 lesson](../operators/HASH_JOIN_EXEC.md#internal-output-coalescing-across-all-tabs)
+  now coalesces results per output partition. Simultaneous returns keep separate
+  batch envelopes. A common batch glyph does not assert measured native output packing.
   Build/probe inputs keep their role labels, and the latest-output inspection
   table can summarize rows across partitions without claiming one batch.
 - Per-file packing, batch dimensions, travel, colors and row drawings are teaching

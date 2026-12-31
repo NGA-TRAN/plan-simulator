@@ -10,9 +10,12 @@ export type AggregateConfig = {
   partitions: number;
   rowsPerBatch: number;
   pressure: boolean;
+  /** Shared plans only: contiguity of the first grouping column, not the tuple. */
+  groupClusteringMode?: "Partial([0])";
 };
 export type AggregateOrder = "unordered" | "sorted" | "clustered";
-type Identity = { id: string; key: string; lineage: string[] };
+type GroupKey = { key: string; clusterKey?: string };
+type Identity = GroupKey & { id: string; lineage: string[] };
 type AggregateState =
   | { fn: "AVG"; sum: number; count: number }
   | { fn: "SUM"; sum: number }
@@ -25,8 +28,7 @@ export type AggregateRow = Identity &
     | ({ kind: "state" } & AggregateState)
     | { kind: "value"; fn: AggregateConfig["fn"]; value: number }
   );
-export type AggregateGroup = {
-  key: string;
+export type AggregateGroup = GroupKey & {
   sum: number;
   count: number;
   max?: number;
@@ -275,11 +277,20 @@ export class AggregateMachine {
       : input.batches.map((batches) => batches.flatMap((batch) => batch.rows));
     if (!["sorted", "unordered", "clustered"].includes(order))
       throw new Error("Unsupported input order");
+    const partialCluster = config.groupClusteringMode !== undefined;
+    if (
+      partialCluster &&
+      (!stream ||
+        order !== "clustered" ||
+        config.groupClusteringMode !== "Partial([0])")
+    )
+      throw new Error("Unsupported group clustering mode");
     if (partitions.length !== config.partitions)
       throw new Error("Input partition count mismatch");
     this.config = { ...config };
     this.order = order;
     const owners = new Map<string, number>();
+    const clusters = new Map<string, string>();
     const ids = new Set<string>();
     partitions.forEach((rows, p) => {
       let previous = "";
@@ -292,12 +303,21 @@ export class AggregateMachine {
           throw new Error("Unsupported grouping key");
         if (order === "sorted" && row.key < previous)
           throw new Error("Input violates sorted key order");
-        if (order === "clustered" && row.key !== previous) {
-          if (closed.has(row.key))
+        let runKey = row.key;
+        if (partialCluster) {
+          if (typeof row.clusterKey !== "string" || !row.clusterKey.trim())
+            throw new Error("Expected first-column cluster key");
+          runKey = row.clusterKey;
+          if (clusters.has(row.key) && clusters.get(row.key) !== runKey)
+            throw new Error("Inconsistent cluster key for the same group");
+          clusters.set(row.key, runKey);
+        }
+        if (order === "clustered" && runKey !== previous) {
+          if (closed.has(runKey))
             throw new Error("Input violates contiguous clustered groups");
           if (previous) closed.add(previous);
         }
-        previous = row.key;
+        previous = runKey;
         if (
           config.mode !== "partial" &&
           owners.has(row.key) &&
@@ -432,6 +452,7 @@ export class AggregateMachine {
       const identity = {
         id: `O${partition}·R${++this.outputIds[partition]}`,
         key,
+        ...(group.clusterKey !== undefined && { clusterKey: group.clusterKey }),
         lineage: group.lineage,
       };
       const state = partialState(this.config.fn, group);
@@ -505,6 +526,9 @@ export class AggregateMachine {
       for (const row of batch.rows) {
         const group: AggregateGroup = table.get(row.key) ?? {
           key: row.key,
+          ...(this.config.groupClusteringMode && {
+            clusterKey: row.clusterKey,
+          }),
           sum: 0,
           count: 0,
           lineage: [],
@@ -532,10 +556,17 @@ export class AggregateMachine {
       }
       this.recordGroups(partition);
       if (this.order !== "unordered" && batch.rows.length) {
-        const current = batch.rows.at(-1)!.key;
+        const last = batch.rows.at(-1)!;
+        // A partially clustered run can contain many interleaved full keys.
+        // Only groups before the last run in this batch are complete.
+        const completed = [...table.values()].filter((group) =>
+          this.config.groupClusteringMode
+            ? group.clusterKey !== last.clusterKey
+            : group.key !== last.key,
+        );
         this.flush(
           partition,
-          [...table.keys()].filter((key) => key !== current),
+          completed.map((group) => group.key),
           "boundary",
         );
       }
@@ -611,6 +642,7 @@ export function aggregateSnapshot(run: AggregateRun, time: number) {
   const ended = groups.map(() => false);
   const pendingPressure = groups.map(() => false);
   let consumed = 0;
+  let rowsAtFirstOutput: number | undefined;
   let peakGroups = 0;
   for (const e of run.events) {
     if (e.at > time) break;
@@ -627,7 +659,10 @@ export function aggregateSnapshot(run: AggregateRun, time: number) {
       e.kind === "error"
     )
       pendingPressure[e.partition] = false;
-    if (e.kind === "output") outputs[e.partition].push(...e.rows!);
+    if (e.kind === "output") {
+      rowsAtFirstOutput ??= consumed;
+      outputs[e.partition].push(...e.rows!);
+    }
     if (e.kind === "end") ended[e.partition] = true;
     peakGroups = Math.max(
       peakGroups,
@@ -638,6 +673,7 @@ export function aggregateSnapshot(run: AggregateRun, time: number) {
     groups,
     outputs,
     consumed,
+    rowsAtFirstOutput,
     peakGroups,
     pendingPressure,
     ended,

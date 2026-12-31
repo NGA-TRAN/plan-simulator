@@ -211,7 +211,10 @@ test("operators hash join shows build state and duplicate pairs", async ({
 }) => {
   await page.goto("/?lesson=hash-join-exec");
   await settle(page, "11.3");
-  await expect(page.getByTestId("join-output")).toHaveText("7");
+  await expect(page.getByTestId("join-output")).toHaveText("4");
+  await expect(page.locator('[data-join-probe="1"]')).toContainText(
+    "Buffered · 3 / 4",
+  );
   await expect(page).toHaveScreenshot("hash-join.png", { fullPage: true });
 });
 test("operators hash join compact view shares the plan tray", async ({
@@ -223,7 +226,7 @@ test("operators hash join compact view shares the plan tray", async ({
   await settle(page, "7.8");
   await expect(page.locator("[data-join-table]")).toHaveCount(2);
   await expect(page.locator("[data-join-probe]")).toHaveCount(2);
-  await expect(page.getByTestId("join-output")).toHaveText("3");
+  await expect(page.getByTestId("join-output")).toHaveText("1");
   await expect(page.getByTestId("hashjoin-lesson")).toHaveScreenshot(
     "join-compact.png",
   );
@@ -231,6 +234,7 @@ test("operators hash join compact view shares the plan tray", async ({
 test("operators shared build with three probe partitions", async ({ page }) => {
   await page.goto("/?lesson=hash-join-exec");
   await page.getByLabel("Probe partitions").selectOption("3");
+  await page.getByLabel("Output batch target").selectOption("2");
   await settle(page, "9.3");
   await expect(page).toHaveScreenshot("join-shared.png", { fullPage: true });
 });

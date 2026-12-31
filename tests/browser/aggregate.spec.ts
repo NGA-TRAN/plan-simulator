@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 async function open(page: Page) {
-  await page.goto("/?lesson=aggregate-exec");
+  await page.goto("/?lesson=aggregate-exec&example=letters");
 }
 async function finish(page: Page) {
   const slider = page.getByRole("slider", { name: "Simulation time" });
@@ -339,6 +339,9 @@ test("explicit single modes enforce partition counts and preserve final answers"
   for (const stage of ["Single", "SinglePartitioned"])
     for (const fn of ["AVG", "SUM"]) {
       await page.getByRole("button", { name: stage, exact: true }).click();
+      await page
+        .getByLabel("Group by", { exact: true })
+        .selectOption("letters");
       const partitions = page.getByLabel("Input partitions", { exact: true });
       if (stage === "Single") {
         await expect(partitions).toBeDisabled();
@@ -701,14 +704,14 @@ test("comparison boxes align when headings wrap and mobile stacks without overfl
   const a = (await page.getByTestId("aggregate-unordered").boundingBox())!;
   const b = (await page.getByTestId("aggregate-sorted").boundingBox())!;
   expect(b.y).toBeGreaterThan(a.y + a.height);
-  await page.getByRole("button", { name: "Sorted", exact: true }).click();
+  await page.getByRole("button", { name: "Sorted Input", exact: true }).click();
   await expect(page.getByTestId("aggregate-unordered")).toHaveCount(0);
   await page.getByRole("button", { name: "Next event", exact: true }).click();
   await expect(page.getByTestId("time")).toContainText("2.0");
   await page
     .getByRole("button", { name: "SinglePartitioned", exact: true })
     .click();
-  await page.getByRole("button", { name: "Sorted", exact: true }).click();
+  await page.getByRole("button", { name: "Sorted Input", exact: true }).click();
   await page.getByLabel("Input partitions", { exact: true }).selectOption("3");
   expect(
     await page.evaluate(

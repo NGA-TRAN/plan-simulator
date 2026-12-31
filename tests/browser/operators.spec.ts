@@ -594,7 +594,7 @@ test("HashJoin multiplicity, shared build and unmatched rows change with control
   await page.goto("/?lesson=hash-join-exec");
   await seek(page, "2.5");
   await expect(page.getByTestId("join-output")).toHaveText("0");
-  await seek(page, "11.3");
+  await seek(page, "12.3");
   await expect(page.getByTestId("join-output")).toHaveText("7");
   await page.getByRole("button", { name: "Compact view" }).click();
   await expect(page.locator("[data-join-table]")).toHaveCount(1);
@@ -606,7 +606,7 @@ test("HashJoin multiplicity, shared build and unmatched rows change with control
   await page.getByRole("button", { name: "Detailed view" }).click();
   await expect(
     page.getByRole("slider", { name: "Simulation time" }),
-  ).toHaveValue("11.3");
+  ).toHaveValue("12.3");
   await finish(page);
   await expect(page.getByTestId("join-output")).toHaveText("7");
   await page.getByLabel("Join type").selectOption("full");
@@ -646,6 +646,7 @@ test("HashJoin separates inputs, retains both output keys and exposes duplicate 
     "A → L1, L2",
   );
   await expect(page.getByTestId("join-probed")).toHaveText("0");
+  await page.getByLabel("Output batch target").selectOption("2");
   await seek(page, "9.2");
   await expect(page.locator("[data-join-output]")).toHaveCount(0);
   await page
@@ -676,6 +677,18 @@ test("HashJoin separates inputs, retains both output keys and exposes duplicate 
     page.getByRole("tab", { name: "Partitioned", exact: true }),
   ).toBeFocused();
   await seek(page, "4.7");
+  await expect(page.locator('[data-join-probe="1"]')).toContainText(
+    "Buffered · 1 / 2",
+  );
+  await expect(page.getByTestId("join-output")).toHaveText("0");
+  await expect(page.locator('[data-join-probe="1"]')).toContainText(
+    "streaming probe",
+  );
+  await expect(page.locator('[data-join-probe="0"]')).toContainText(
+    "waiting for build",
+  );
+  await page.getByLabel("Output batch target").selectOption("4");
+  await seek(page, "7.7");
   const batch = page.locator("[data-join-emitting]");
   await expect(batch).toHaveAttribute("data-partition", "1");
   const box = (await batch.locator("[data-batch-frame]").boundingBox())!;
@@ -683,12 +696,6 @@ test("HashJoin separates inputs, retains both output keys and exposes duplicate 
     .locator('[data-output-arrow="1"]')
     .evaluate((line) => line.getBoundingClientRect().x);
   expect(box.x + box.width / 2).toBeCloseTo(arrowX, 1);
-  await expect(page.locator('[data-join-probe="1"]')).toContainText(
-    "streaming probe",
-  );
-  await expect(page.locator('[data-join-probe="0"]')).toContainText(
-    "waiting for build",
-  );
   await expect(page.getByTestId("join-output")).toHaveText("1");
 });
 test("HashJoin filter waits for complete builds and prunes upstream without changing results", async ({
@@ -717,7 +724,11 @@ test("HashJoin filter waits for complete builds and prunes upstream without chan
   await expect(page.getByTestId("join-output")).toHaveText("7");
   await page.getByLabel("Probe source accepts filter").uncheck();
   await seek(page, "4.7");
-  await expect(page.getByTestId("join-output")).toHaveText("1");
+  await expect(page.getByTestId("join-probed")).toHaveText("1");
+  await expect(page.locator('[data-join-probe="1"]')).toContainText(
+    "Buffered · 1 / 4",
+  );
+  await expect(page.getByTestId("join-output")).toHaveText("0");
   await expect(page.getByTestId("join-filter-status")).toContainText(
     "no probe-source consumer",
   );

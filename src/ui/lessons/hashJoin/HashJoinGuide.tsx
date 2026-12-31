@@ -2,30 +2,16 @@ export const HashJoinGuide = () => (
   <>
     <h2>Left builds; right probes</h2>
     <p>
-      DataFusion runs SQL in your browser and returns the joined rows. Both
-      views use one query with the requested partition target. Teaching steps
-      use the selected layout and intervals. DataFusion replay shows the actual
-      physical mode, input sides and batch order. DataFusion may swap sides,
-      choose another mode or assign keys to different partitions. Switching
-      timelines restarts playback.
-    </p>
-    <p>
-      Replay explains equality candidates from recorded keys, not measured hash
-      lookups. Only the join’s own batches increment its output counters. The
-      dynamic filter controls describe the teaching example; a replay’s what-if
-      filter never changes the recorded batches.
+      DataFusion runs SQL in your browser to check the joined rows. The
+      simulation uses your selected layout and timing. DataFusion may swap
+      sides, choose another mode or assign keys to different partitions. Compact
+      and detailed views show the same step.
     </p>
     <p>
       When downstream asks for a result, the join pulls batches from the left
       until that build input ends. It then uses the index to probe right-side
       batches as needed. The queues show upcoming input, not measured buffers.
       This example assumes no probe prefetch.
-    </p>
-    <p>
-      Both inputs and the output use RecordBatch streams in DataFusion. This
-      lesson shows one input row per teaching tile and groups each probe’s
-      matches into a display batch. Native batch sizes and allocation are not
-      represented by those tile boundaries.
     </p>
     <p>
       Read from the bottom up. Blue input batches feed build tables on the left;
@@ -38,9 +24,23 @@ export const HashJoinGuide = () => (
     <p>
       First collect the left rows, then build an index after the end of input.
       The index groups keys by matching row IDs, not physical hash buckets. Read
-      each partition from bottom to top: probe row, lookup, rows returned.
+      each partition from bottom to top: probe row, lookup, output buffer.
       Select a partition to inspect its most recent lookup or switch to Compact
       view to see the same step in the plan diagram’s build/probe layout.
+    </p>
+    <h3>When do matches leave the join?</h3>
+    <p>
+      Each output partition has its own buffer, even with a shared build. With a
+      target of 4, the first two matches wait inside the join. Two more in the
+      same partition can fill the batch. Only rows that leave the buffer count
+      as output. Select a probe to compare buffered and returned rows.
+    </p>
+    <p>
+      DataFusion 56 always uses this coalescer. A result larger than half the
+      target can pass straight through an empty buffer. Try a target of 2: the
+      first two matches leave together without waiting. Each stream flushes any
+      remaining rows when it finishes. These small targets make the behavior
+      visible; DataFusion’s default batch size is 8,192.
     </p>
     <h3>Partitioned or CollectLeft</h3>
     <p>
@@ -54,9 +54,9 @@ export const HashJoinGuide = () => (
     <h3>Rows returned by each join type</h3>
     <p>
       In the default inner join, follow R1: A matches both L1 and L2, so two
-      pairs leave on the same arrow. The three A probes produce six pairs, and B
-      adds one. R5 reaches the index but D has no match. The total stays at
-      seven. With filtering, D disappears before the lookup.
+      pairs enter P0’s buffer. The three A probes produce six pairs, and B adds
+      one. R5 reaches the index but D has no match. The total stays at seven.
+      With filtering, D disappears before the lookup.
     </p>
     <p>
       Each input has a nullable text key and an integer value. A pair retains
@@ -109,10 +109,12 @@ export const HashJoinGuide = () => (
       inactive. NULL equality retains probe NULLs if the build has a NULL.
     </p>
     <p>
-      DataFusion also supports residual join filters, output projection, fetch,
-      null-aware anti joins and other join algorithms. Those paths, exact
-      hashing, range-bound coordination, native memory pressure and runtime
-      optimizations are not simulated in this finite ample-memory lesson.
+      Under Partitioned, choose Stations and rides to explore Int32 keys and
+      output projection with modeled multi-row batches. DataFusion also supports
+      residual join filters, fetch, null-aware anti joins and other join
+      algorithms. Those paths, exact hashing, range-bound coordination, native
+      memory pressure and runtime optimizations are not simulated in this finite
+      ample-memory lesson.
     </p>
   </>
 );

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { joinAllowsDynamicFilter, JOIN_TYPES } from "../../../core/hashJoin.ts";
 import type { JoinConfig, JoinType } from "../../../core/hashJoin.ts";
 import { SelectSetting, ToggleSetting } from "../../common/OperatorFrame.tsx";
@@ -31,26 +32,31 @@ function keyExample({ type, duplicates }: JoinConfig) {
   return "L1 and L2 share key A. Each matches 3 right rows, so A contributes 2 × 3 = 6 pairs.";
 }
 
-const JoinPreview = ({ config }: { config: JoinConfig }) => (
+export const JoinPreview = ({
+  type,
+  explanation,
+  example,
+  inputs,
+  sql,
+}: {
+  type: JoinType;
+  explanation: string;
+  example: string;
+  inputs: string;
+  sql: string;
+}) => (
   <section className="join-preview" aria-label="Join preview">
     <div aria-live="polite" aria-atomic="true">
       <p>
-        <strong>Preview: {config.type.replace("-", " ")} join</strong> ·{" "}
-        {explanations[config.type]}
+        <strong>Preview: {type.replace("-", " ")} join</strong> · {explanation}
       </p>
-      <p>
-        {keyExample(config)}{" "}
-        {config.nulls &&
-          (config.nullsEqual
-            ? "Two NULL keys match."
-            : "Two NULL keys do not match.")}
-      </p>
+      <p>{example}</p>
     </div>
     <details>
       <summary>Equivalent SQL</summary>
-      <p>Left input: l · Right input: r</p>
+      <p>{inputs}</p>
       <pre>
-        <code>{joinExampleSql(config.type, config.nullsEqual)}</code>
+        <code>{sql}</code>
       </pre>
     </details>
   </section>
@@ -59,14 +65,17 @@ const JoinPreview = ({ config }: { config: JoinConfig }) => (
 export const HashJoinSettings = ({
   config,
   onChange,
+  inputs,
 }: {
   config: JoinConfig;
   onChange: (config: JoinConfig) => void;
+  inputs: ReactNode;
 }) => {
   const set = (change: Partial<JoinConfig>) =>
     onChange({ ...config, ...change });
   return (
     <form onSubmit={(e) => e.preventDefault()}>
+      {inputs}
       {config.dynamicFilter !== undefined && (
         <SelectSetting
           label="Join mode"
@@ -89,6 +98,12 @@ export const HashJoinSettings = ({
         value={config.partitions}
         options={[1, 2, 3]}
         onChange={(v) => set({ partitions: Number(v) })}
+      />
+      <SelectSetting
+        label="Output batch target"
+        value={config.outputBatchSize}
+        options={[2, 4]}
+        onChange={(v) => set({ outputBatchSize: Number(v) })}
       />
       {config.dynamicFilter !== undefined && (
         <>
@@ -151,7 +166,20 @@ export const HashJoinSettings = ({
           )}
         </div>
       </details>
-      <JoinPreview config={config} />
+      <JoinPreview
+        type={config.type}
+        explanation={explanations[config.type]}
+        example={
+          keyExample(config) +
+          (!config.nulls
+            ? ""
+            : config.nullsEqual
+              ? " Two NULL keys match."
+              : " Two NULL keys do not match.")
+        }
+        inputs="Left input: l · Right input: r"
+        sql={joinExampleSql(config.type, config.nullsEqual)}
+      />
     </form>
   );
 };

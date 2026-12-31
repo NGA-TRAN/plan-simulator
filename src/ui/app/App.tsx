@@ -16,6 +16,7 @@ export const App = () => {
     setLesson(id);
     const url = new URL(window.location.href);
     url.searchParams.set("lesson", id);
+    url.searchParams.delete("example");
     window.history.replaceState(null, "", url);
   };
   if (lesson === "bike-share-hourly-peak")
@@ -39,5 +40,12 @@ export const App = () => {
     );
   const id = lesson as LessonId;
   const Lesson = lessonViews[id];
-  return <Lesson picker={<LessonPicker value={id} onChange={choose} />} />;
+  return (
+    <Lesson
+      picker={<LessonPicker value={id} onChange={choose} />}
+      initialExample={new URLSearchParams(window.location.search).get(
+        "example",
+      )}
+    />
+  );
 };

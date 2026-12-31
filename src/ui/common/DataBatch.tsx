@@ -94,8 +94,8 @@ export type DataBatchRow = {
   id: string;
   /** Grouping key, exposed as `data-key`. */
   key?: string;
-  /** Main label on the row. */
-  text: string;
+  /** Main SVG text, optionally split into aligned column tspans. */
+  text: ReactNode;
   /** Smaller second line, such as an aggregate state's count. */
   note?: string;
   /** Row fill, usually chosen from the key. */

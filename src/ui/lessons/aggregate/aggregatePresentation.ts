@@ -1,7 +1,9 @@
 import { MOTION } from "../../../presentation/motion.ts";
 import { shadedDataAppearance } from "../../../presentation/colors.ts";
+import { RIDE_GROUP_KEYS, stationHour } from "../../../core/stationExamples.ts";
 import type {
   AggregateConfig,
+  AggregateEvent,
   AggregateGroup,
   AggregateOrder,
   AggregateRow,
@@ -23,6 +25,7 @@ export function aggregateInputQueue(
   rowsPerBatch: number,
   rowStep: number,
   gap: number,
+  visibleBatches = 3,
 ) {
   const first = batches.findIndex((batch) => batch.at > time);
   if (first < 0) return [];
@@ -34,28 +37,60 @@ export function aggregateInputQueue(
     Math.min(1, (time - previous - pause) / (interval - pause)),
   );
   const stride = rowsPerBatch * rowStep + gap;
-  return batches.slice(first, first + 3).map((batch, index) => ({
+  return batches.slice(first, first + visibleBatches).map((batch, index) => ({
     batch,
     offset: (index - progress) * stride,
   }));
 }
-export const aggregateOrderName = (order: AggregateOrder) =>
+export const aggregateView = (
+  run: AggregateRun,
+): AggregateOrder | "partially-clustered" =>
+  run.config.groupClusteringMode ? "partially-clustered" : run.order;
+export function aggregateOutputReason(
+  run: AggregateRun,
+  reason: AggregateEvent["reason"],
+) {
+  if (reason === "boundary")
+    return run.config.groupClusteringMode ? "station change" : "key change";
+  if (reason === "pressure") return "pressure";
+  return reason === "eof" ? "input ended" : "";
+}
+export const RIDE_KEY = `(${RIDE_GROUP_KEYS.join(", ")})`;
+export const aggregateExpression = (
+  config: AggregateConfig,
+  stations: boolean,
+) => (stations ? "COUNT(*)" : `${config.fn}(value)`);
+
+export const aggregateOrderName = (run: AggregateRun) =>
   ({
-    unordered: "Unordered input",
-    sorted: "Sorted by key",
-    clustered: "Clustered by key",
-  })[order];
+    unordered: "Unordered Input",
+    sorted: "Sorted Input",
+    clustered: "Fully Clustered Input",
+    "partially-clustered": "Partially Clustered Input",
+  })[aggregateView(run)];
+
+export function rideCells(key: string) {
+  const [station, hour] = stationHour(key);
+  return [String(station), `${String(hour).padStart(2, "0")}:00`];
+}
+export function aggregateKeyLabel(key: string) {
+  return key.startsWith("[") ? `(${rideCells(key).join(", ")})` : key;
+}
 export function aggregateKeyColor(key: string) {
-  const index = key.charCodeAt(0) - 65;
-  const shade = index % 3;
-  const appearance = shadedDataAppearance(
-    Math.floor(index / 3),
-    [80, 53, 32][shade],
-    55,
-  );
+  const tuple = key.startsWith("[") ? stationHour(key) : undefined;
+  const index = tuple ? tuple[0] - 1 : key.charCodeAt(0) - 65;
+  const lightness = tuple
+    ? 85 - (index % 3) * 20 - (tuple[1] - 8) * 5
+    : [80, 53, 32][index % 3];
+  const appearance = shadedDataAppearance(Math.floor(index / 3), lightness, 55);
   return { fill: appearance.color, text: appearance.labelColor };
 }
-export function aggregatePartitionLabel(config: AggregateConfig, p: number) {
+export function aggregatePartitionLabel(
+  config: AggregateConfig,
+  p: number,
+  stations: boolean,
+) {
+  if (stations) return `P${p} · stationID ${3 * p + 1}–${3 * p + 3}`;
   return config.mode === "partial"
     ? `P${p} · A–C shared`
     : `P${p} · ${String.fromCharCode(65 + p * 3)}–${String.fromCharCode(67 + p * 3)}`;
@@ -89,9 +124,11 @@ export function groupLabel(
     : sum;
 }
 export function aggregateRowLabel(row: AggregateRow) {
+  const key = aggregateKeyLabel(row.key);
+  if (row.kind === "raw" && row.clusterKey !== undefined) return key;
   return row.kind === "state"
-    ? `${row.key} · ${stateLabel(row)}${row.fn === "AVG" ? ` · n ${row.count}` : ""}`
-    : `${row.key} · ${numberLabel(row.value)}`;
+    ? `${key} · ${stateLabel(row)}${row.fn === "AVG" ? ` · n ${row.count}` : ""}`
+    : `${key} · ${numberLabel(row.value)}`;
 }
 export function aggregateFlights(run: AggregateRun) {
   const available = Array(run.config.partitions).fill(0) as number[];

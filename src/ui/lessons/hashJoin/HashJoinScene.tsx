@@ -16,8 +16,9 @@ export const JoinResultTable = ({
   <>
     <h2>Joined rows</h2>
     <p>
-      {state.outputs.flat().length} rows returned so far. L/R IDs label source
-      rows; they are not extra output columns.
+      {state.outputs.flat().length}{" "}
+      {state.outputs.flat().length === 1 ? "row" : "rows"} returned so far. L/R
+      IDs label source rows; they are not extra output columns.
     </p>
     {state.outputs.map((rows, p) => (
       <section key={p}>
@@ -37,33 +38,69 @@ export const HashJoinScene = ({
   state,
   time,
   inspect,
-  onReplay,
 }: {
   run: HashJoinRun;
   state: JoinState;
   time: number;
   inspect: (content: ReactNode) => void;
-  onReplay: () => void;
 }) => {
-  const [compact, setCompact] = useState(false);
   const { config } = run;
   const shared = config.mode === "collect-left";
   const dynamic = config.dynamicFilter !== undefined;
-  const results = <JoinResultTable state={state} type={config.type} />;
+  return (
+    <JoinScene
+      title={
+        dynamic
+          ? "Build keys travel back to the probe source"
+          : shared
+            ? "One build, shared by every probe"
+            : "One table per pair of input partitions"
+      }
+      results={<JoinResultTable state={state} type={config.type} />}
+      inspect={inspect}
+      retained={state.tables.flat().length}
+      probed={state.probed.flat().length}
+      pruned={dynamic ? state.dynamicFilter.removed.flat().length : undefined}
+      returned={state.outputs.flat().length}
+    >
+      {(compact) => (
+        <HashJoinFlow
+          compact={compact}
+          run={run}
+          state={state}
+          time={time}
+          inspect={inspect}
+        />
+      )}
+    </JoinScene>
+  );
+};
+
+export const JoinScene = ({
+  title,
+  results,
+  inspect,
+  retained,
+  probed,
+  pruned,
+  returned,
+  children,
+}: {
+  title: string;
+  results: ReactNode;
+  inspect: (content: ReactNode) => void;
+  retained: number;
+  probed: number;
+  pruned?: number;
+  returned: number;
+  children: (compact: boolean) => ReactNode;
+}) => {
+  const [compact, setCompact] = useState(false);
   return (
     <div className={compact ? "operator-layout" : "join-lesson"}>
       <article className="run-card">
         <div className="run-title">
-          <h2>
-            {dynamic
-              ? "Build keys travel back to the probe source"
-              : shared
-                ? "One build, shared by every probe"
-                : "One table per pair of input partitions"}
-          </h2>
-          <button className="text-button" onClick={onReplay}>
-            DataFusion replay
-          </button>
+          <h2>{title}</h2>
           <button className="text-button" onClick={() => setCompact(!compact)}>
             {compact ? "Detailed view" : "Compact view"}
           </button>
@@ -73,36 +110,24 @@ export const HashJoinScene = ({
             </button>
           )}
         </div>
-        <HashJoinFlow
-          compact={compact}
-          run={run}
-          state={state}
-          time={time}
-          inspect={inspect}
-        />
+        {children(compact)}
         <div className="run-stats">
           <div>
-            <strong>{state.tables.flat().length}</strong>
+            <strong>{retained}</strong>
             <span>retained build rows</span>
           </div>
           <div>
-            <strong data-testid="join-probed">
-              {state.probed.flat().length}
-            </strong>
+            <strong data-testid="join-probed">{probed}</strong>
             <span>rows probed</span>
           </div>
-          {dynamic && (
+          {pruned !== undefined && (
             <div>
-              <strong data-testid="join-pruned">
-                {state.dynamicFilter.removed.flat().length}
-              </strong>
+              <strong data-testid="join-pruned">{pruned}</strong>
               <span>pruned upstream</span>
             </div>
           )}
           <div>
-            <strong data-testid="join-output">
-              {state.outputs.flat().length}
-            </strong>
+            <strong data-testid="join-output">{returned}</strong>
             <span>rows out</span>
           </div>
         </div>

@@ -24,6 +24,7 @@ export function joinLayout(
   probes: number,
   compact: boolean,
   sourceRows?: number,
+  extraOutputHeight = 0,
 ) {
   const builds = buildSizes.length;
   const dynamic = sourceRows !== undefined;
@@ -39,7 +40,7 @@ export function joinLayout(
       x: start + spacing * (p + 0.5),
       width: spacing - 12,
     }));
-  const top = 88;
+  const top = 88 + extraOutputHeight;
   const cardY = top + (dynamic ? 90 : 70);
   const cardHeight = compact ? 78 : 214;
   // Reserve space for each input row and at most one index entry per row.
