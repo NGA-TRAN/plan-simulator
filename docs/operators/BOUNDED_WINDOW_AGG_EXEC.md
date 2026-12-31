@@ -16,6 +16,29 @@ prints `wdw=[...], mode=[Sorted]` (or `PartiallySorted` / `Linear`).
 - [Struct, constructor `try_new`, `compute_properties`, `DisplayAs`, `required_input_ordering`, `required_input_distribution`, `maintains_input_order`, and `execute`](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/windows/bounded_window_agg_exec.rs#L114-L530)
 - [`BoundedWindowAggStream`, `prune_state`, `poll_next`, `compute_aggregates`, `poll_next_inner`, `prune_partition_batches`, `prune_input_batch`, and `prune_out_columns`](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/windows/bounded_window_agg_exec.rs#L1182-L1556)
 - [Core model and validation tests](../../tests/core/boundedWindowAgg.test.ts)
+- [Shared playback model and tests](../../tests/core/boundedWindowAggPlan.test.ts)
+
+## Shared playback
+
+[`prepareBoundedWindowAgg(plan, stream?)`](../../src/core/boundedWindowAggPlan.ts)
+accepts `partitions`, `partitionColumn` (non-null Utf8), `orderColumn` (non-null
+Int32), `valueColumn` (nullable Int32), `outputColumn` (distinct from the input
+columns) and `frame` (`2-preceding`, `running`, or `1-following`). The plan
+alone produces no outputs, retained state or completion progress.
+
+The optional [stream](../../src/core/planStream.ts) supplies per-partition
+batches sorted by `(partitionColumn, orderColumn)`, unique batch and row IDs,
+cells, optional lineage and each partition's end time. Empty partitions must be
+explicit. Unsorted rows, missing cells or duplicate IDs are rejected.
+
+`boundedWindowAggFrame(prepared, time)` previews active batches from `start`
+until `at`. At `at`, each partition appends the batch, closes any prior groups
+and emits all rows whose bounded frame is complete. Lookahead rows (`1-following`)
+remain buffered until their following neighbor arrives, a new group closes their
+group or input ends. EOF flushes any remaining buffered rows.
+[Model checks](../../tests/core/boundedWindowAggPlan.test.ts) compare all six
+`(partitions, frame)` configurations against the DataFusion 56.0.0 WASM
+recordings.
 
 ## Scenario and settings
 
@@ -23,7 +46,8 @@ The [fixture and adapter](../../src/core/boundedWindowAggRecording.ts) use a
 synthetic memory table `readings(grp Utf8 NOT NULL, ts Int32 NOT NULL, val Int32 NULL)`
 with nine rows across two groups (`A` with timestamps 1–5 and `B` with timestamps
 1–4). Row `B2` has `val = NULL`. The session uses `batchSize = 3`, default
-optimizer settings, and an unbounded memory pool.
+optimizer settings, and an unbounded memory pool. Settings apply immediately
+and pause playback at zero.
 
 | Control | Kind | Default and options | Execution effect | Visual effect | Acceptance case |
 | --- | --- | --- | --- | --- | --- |

@@ -13,6 +13,7 @@ import {
   OperatorFrame,
   SelectSetting,
 } from "../../common/OperatorFrame.tsx";
+import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
 import { BoundedWindowDiagram } from "./BoundedWindowDiagram.tsx";
 
@@ -25,59 +26,39 @@ export const BoundedWindowLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState<BoundedWindowConfig>(
     DEFAULT_BOUNDED_WINDOW,
   );
-  const [draft, setDraft] = useState<BoundedWindowConfig>(config);
   const result = useDataFusionRun(config, buildBoundedWindowRun);
-  const apply = (next: BoundedWindowConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
 
-  if (!("run" in result)) {
-    return (
-      <main className="app-shell">
-        {picker}
-        <p role="status">
-          {"error" in result ? result.error : "Loading DataFusion…"}
-        </p>
-      </main>
-    );
-  }
+  if (!("run" in result))
+    return <DataFusionStatus result={result} picker={picker} />;
 
   const { run } = result;
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
       picker={picker}
       operator="BoundedWindowAggExec"
       title="Incremental window aggregation over sorted input"
       subtitle="Compute sliding and running window sums as sorted batches arrive, emitting completed rows before end of input."
       run={run}
-      modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches and stream ends · Illustrative timing and retained-state summary`}
-      onDefault={() => apply(DEFAULT_BOUNDED_WINDOW)}
+      modelNote={`DataFusion ${run.version ?? "(version unknown)"} · Synthetic input · Recorded batches and stream ends · Illustrative timing and retained-state summary`}
+      onDefault={() => setConfig({ ...DEFAULT_BOUNDED_WINDOW })}
       settings={
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(draft);
-          }}
-        >
+        <form onSubmit={(e) => e.preventDefault()}>
           <SelectSetting
             label="Window frame"
-            value={draft.frame}
+            value={config.frame}
             options={FRAME_OPTIONS}
             onChange={(value) =>
-              setDraft({ ...draft, frame: value as WindowFrameKind })
+              setConfig({ ...config, frame: value as WindowFrameKind })
             }
           />
           <SelectSetting
             label="Partitions"
-            value={draft.partitions}
+            value={config.partitions}
             options={[1, 2]}
             onChange={(value) =>
-              setDraft({ ...draft, partitions: Number(value) as 1 | 2 })
+              setConfig({ ...config, partitions: Number(value) as 1 | 2 })
             }
           />
-          <button className="button secondary">Apply</button>
         </form>
       }
       guide={

@@ -3,8 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/?lesson=bounded-window-agg-exec";
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
-const apply = (page: Page) =>
-  page.getByRole("button", { name: "Apply", exact: true }).click();
 
 test("sliding window emits batches before EOF, supports keyboard inspection and rewind", async ({
   page,
@@ -66,25 +64,27 @@ test("sliding window emits batches before EOF, supports keyboard inspection and 
   await page.keyboard.press("Escape");
 });
 
-test("running sum and 1-following frames show distinct buffering and flush behavior", async ({
+test("running sum and 1-following frames apply immediately, pause at zero, and show distinct buffering", async ({
   page,
 }) => {
   await page.goto(url);
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
 
-  await page
-    .getByLabel("Window frame", { exact: true })
-    .selectOption("running");
-  await apply(page);
+  const frameSelect = page.getByLabel("Window frame", { exact: true });
+  await slider(page).fill("2");
+  await frameSelect.focus();
+  await frameSelect.selectOption("running");
   await expect(slider(page)).toHaveValue("0");
+  await expect(frameSelect).toBeFocused();
   await slider(page).fill("2");
   await expect(page.getByTestId("retained-state-p0")).toContainText(
     "sum = 60 (3 rows) · 0 past rows buffered",
   );
 
-  await page
-    .getByLabel("Window frame", { exact: true })
-    .selectOption("1-following");
-  await apply(page);
+  await frameSelect.selectOption("1-following");
+  await expect(slider(page)).toHaveValue("0");
   await slider(page).fill("2");
   await expect(page.locator("[data-flow-output]")).toHaveCount(1);
   await expect(page.locator("[data-flow-output] [data-row-id]")).toHaveCount(1);
@@ -98,9 +98,8 @@ test("running sum and 1-following frames show distinct buffering and flush behav
   await expect(page.getByTestId("retained-state-p0")).toContainText("Held: B1");
 
   await page.getByRole("button", { name: "Default example" }).click();
-  await expect(page.getByLabel("Window frame", { exact: true })).toHaveValue(
-    "2-preceding",
-  );
+  await expect(frameSelect).toHaveValue("2-preceding");
+  await expect(slider(page)).toHaveValue("0");
 });
 
 test("two partitions render parallel lanes in one operator box and scroll on mobile", async ({
@@ -109,7 +108,6 @@ test("two partitions render parallel lanes in one operator box and scroll on mob
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url);
   await page.getByLabel("Partitions", { exact: true }).selectOption("2");
-  await apply(page);
 
   await expect(page.getByTestId("flow-operator")).toHaveCount(1);
   await expect(page.getByRole("group", { name: "Partition 0" })).toHaveCount(1);

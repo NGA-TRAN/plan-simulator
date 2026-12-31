@@ -27,7 +27,6 @@ test("sliding window incremental emission in light mode", async ({ page }) => {
 test("two-partition sliding window in dark mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.getByLabel("Partitions", { exact: true }).selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "2");
   await expect(page.locator("[data-flow-output]")).toHaveCount(2);
   await expect(page.getByTestId("bounded-window-lesson")).toHaveScreenshot(
@@ -42,7 +41,6 @@ test("1-following lookahead buffer and group-change flush", async ({
   await page
     .getByLabel("Window frame", { exact: true })
     .selectOption("1-following");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "2");
   await expect(page.getByTestId("retained-state-p0")).toContainText(
     "Held: A2, A3",

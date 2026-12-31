@@ -147,8 +147,8 @@ try {
   }
   const { LESSONS, OperatorLesson } = await import(join(bundle, "lessons.js"));
   assert.equal(typeof OperatorLesson, "function");
-  assert.equal(LESSONS.length, 12);
-  assert.equal(new Set(LESSONS.map((l) => l.id)).size, 12);
+  assert.equal(LESSONS.length, 13);
+  assert.equal(new Set(LESSONS.map((l) => l.id)).size, 13);
   assert(LESSONS.every((l) => l.category === "basic-operators"));
   const report = {
     revision,
