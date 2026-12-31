@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build DataFusion to wasm, or run only the compile/archive/link check.
+# Build DataFusion to wasm, run clippy, or run only the compile/archive/link check.
 set -eu
 # Resolve overrides before changing directory, as the Node tests do.
 case "${DATAFUSION_WASM_OUT_DIR:-}" in
@@ -17,8 +17,8 @@ fail() {
 target=wasm32-unknown-unknown
 build_dir=${CARGO_TARGET_DIR:-target}
 case "${1:-}" in
-  ""|--check) ;;
-  *) fail "Usage: sh datafusion-wasm/build.sh [--check]" ;;
+  ""|--check|--clippy) ;;
+  *) fail "Usage: sh datafusion-wasm/build.sh [--check|--clippy]" ;;
 esac
 mkdir -p "$build_dir"
 probe=$(mktemp -d "$build_dir/wasm-probe.XXXXXX")
@@ -71,6 +71,10 @@ ar=$(choose check_ar "${AR_wasm32_unknown_unknown:-}" "$(dirname "$cc")/llvm-ar"
 export CC_wasm32_unknown_unknown="$cc" AR_wasm32_unknown_unknown="$ar"
 printf 'WASM compile/archive/link passed: %s + %s\n' "$cc" "$ar"
 if [ "${1:-}" = --check ]; then exit 0; fi
+if [ "${1:-}" = --clippy ]; then
+  cargo clippy --locked --release --target "$target" --target-dir "$build_dir" --lib -- -D warnings
+  exit 0
+fi
 
 [ "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.100" ] ||
   fail "Need wasm-bindgen-cli 0.2.100 on PATH (see datafusion-wasm/README.md)."
