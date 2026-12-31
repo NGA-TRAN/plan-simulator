@@ -413,7 +413,9 @@ test("focusing and returning preserve live playback, while inspecting data still
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.goto(url);
+  await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
   const slider = page.getByRole("slider");
   await slider.fill("2");
   await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -421,17 +423,17 @@ test("focusing and returning preserve live playback, while inspecting data still
   const pause = page.getByRole("button", { name: "Pause" });
   await expect(pause).toBeVisible();
   const focus = page.getByRole("region", { name: "Operator details" });
+  const start = Number(await slider.inputValue());
+  await page.clock.runFor(600);
   await expect(
     focus.locator("[data-aggregate-key-path]").first(),
   ).toBeAttached();
-  const start = Number(await slider.inputValue());
-  await expect
-    .poll(async () => Number(await slider.inputValue()))
-    .toBeGreaterThan(start);
+  expect(Number(await slider.inputValue())).toBeGreaterThan(start);
   await page.getByRole("button", { name: "Back to plan" }).click();
   await expect(pause).toBeVisible();
   await page.locator('[data-plan-node="trips"]').press("Enter");
   await expect(pause).toBeVisible();
+  await page.clock.runFor(3_350);
   await expect(focus.locator("[data-column-particle]").first()).toBeAttached();
   await focus.locator('[data-stage="output"]').first().press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
