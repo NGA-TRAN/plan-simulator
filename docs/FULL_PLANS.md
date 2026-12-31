@@ -1,15 +1,17 @@
 # Full Plans v1 — contract and Peak hour model
 
-This lesson uses [Query Engine 0.1.0-alpha.4](https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.4).
+Both lessons use [Query Engine 0.1.0-alpha.4](https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.4).
 Both alpha.3 and alpha.4 identify Bike share as v1, but their rows, cuts,
 plans and results differ. The host must check the package pin and independently
 verify both browser plans before enabling navigation.
 
 The [standalone manifest](../src/fullPlans/full-plans.manifest.json) and
-[TypeScript declarations](../src/fullPlans/contract.ts) describe the first
-lesson. The standalone preview and [React entry](../src/embed/fullPlans.tsx)
-share the lesson. Discovery needs only the JSON, not React, the Basic Operators
-bundle or a SQL runtime. The embed is available for local review, not published.
+[TypeScript declarations](../src/fullPlans/contract.ts) describe the two
+lessons. The standalone preview and [React entry](../src/embed/fullPlans.tsx)
+share the same players. Discovery needs only the JSON, not React, the Basic
+Operators bundle or a SQL runtime. For the second lesson, see the
+[join walkthrough](PEAK_HOUR_JOIN.md). The single-plan walkthrough below
+uses the original two-aggregate lesson.
 
 ## Try the single-plan preview
 
@@ -171,6 +173,12 @@ This lesson uses `hourly-peak-df56-v2` for both layouts. The previous
 recognize the new profile and apply its override, even though the physical
 plan digests at target 4 are unchanged. The embedding API and schema stay at v1.
 
+- Populate the lesson picker from `lessons`. Keep one `FullPlanLesson` mounted
+  and change its `id`; retain the controlled primary `layout` per lesson.
+  The player pauses each inactive lesson and keeps its independent views.
+  `bike-share-hourly-peak-join` uses `hourly-peak-join-df56-v1`, **not**
+  the two-aggregate profile. Its layout includes separate `stations` metadata.
+  Verify each preset and layout against its own evidence before enabling it.
 - Mount in Single plan with the requested layout, defaulting to `ranges`.
   The host controls the primary `layout` and accepts changes through
   `onLayoutChange`. Simulator owns comparison mode, focus and navigation.
@@ -196,7 +204,8 @@ From a clean commit with Node 24.21.0 and `npm ci`, run
 `.local/full-plans/<revision>/review-*/bundle/` directory, run
 `shasum -a 256 -c SHA256SUMS`. The checksums cover the following review files:
 
-- `full-plans.manifest.json` and its relative `evidence/hourly-peak/` files.
+- `full-plans.manifest.json` and the relative `evidence/hourly-peak/`
+  and `evidence/hourly-peak-join/` files.
 - `full-plans.js`, a single ES module exporting `FullPlanLesson`, and
   `full-plans.d.ts` with the component and contract types. The host supplies
   compatible `react`, `react-dom` and `react/jsx-runtime` (tested with React
@@ -205,7 +214,7 @@ From a clean commit with Node 24.21.0 and `npm ci`, run
   WASM runtimes are not part of this bundle.
 
 The [test host](../tests/browser/fixtures/full-plans.tsx) demonstrates lazy
-loading and controlled props. Run `npm run test:e2e -- fullPlans` to exercise
+loading and controlled props. Run `npm run test:e2e -- fullPlans joinPreview lessonDiscovery` to exercise
 the shared lesson and host lifecycle. The fixture only displays the callback
 payload; cross-application navigation and compatibility checks belong to
 Plan Visualizer. Do not import the standalone app or use the fixture as a router.

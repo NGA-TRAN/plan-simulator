@@ -1,75 +1,15 @@
 // Opt-in public reference check, never imported by the simulator or host.
 import assert from "node:assert/strict";
-import { Buffer } from "node:buffer";
-import { execFileSync } from "node:child_process";
 import console from "node:console";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import { URL } from "node:url";
-import { chromium } from "@playwright/test";
+import { digest, sha256, version, withQueryEngine } from "./queryEngine.mjs";
 
-const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const root = new URL("../../src/fullPlans/", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
-const version = "0.1.0-alpha.4";
-const digest =
-  "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc";
 
-// Verify the published bytes independently of the manifest before loading code.
-async function loadArchive() {
-  if (process.env.QUERY_ENGINE_TGZ)
-    return readFileSync(process.env.QUERY_ENGINE_TGZ);
-  const response = await globalThis.fetch(
-    `https://registry.npmjs.org/plan-query-engine/-/plan-query-engine-${version}.tgz`,
-    { redirect: "error" },
-  );
-  assert.ok(response.ok, `npm returned ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
-}
-const archive = await loadArchive();
-assert.equal(sha256(archive), digest);
-const metadata = JSON.parse(
-  execFileSync("tar", ["-xOzf", "-", "package/package.json"], {
-    input: archive,
-    encoding: "utf8",
-  }),
-);
-assert.equal(metadata.name, "plan-query-engine");
-assert.equal(metadata.version, version);
-const assets = new Map();
-for (const name of [
-  "index.js",
-  "worker.js",
-  "plan_query_engine.js",
-  "plan_query_engine_bg.wasm",
-]) {
-  const body = execFileSync("tar", ["-xOzf", "-", `package/${name}`], {
-    input: archive,
-    maxBuffer: 128 * 1024 * 1024,
-  });
-  assets.set(`https://reference.invalid/${name}`, {
-    body,
-    contentType: name.endsWith(".wasm")
-      ? "application/wasm"
-      : "text/javascript",
-  });
-}
-
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage();
-  await page.route("**/*", (route) => {
-    const url = route.request().url();
-    if (url === "https://reference.invalid/")
-      return route.fulfill({
-        contentType: "text/html",
-        body: "<title>Reference</title>",
-      });
-    const asset = assets.get(url);
-    return asset ? route.fulfill(asset) : route.abort();
-  });
-  await page.goto("https://reference.invalid/");
+await withQueryEngine(async (page) => {
   const { dataset, preset, runs, defaults } = await page.evaluate(async () => {
     const { createQueryEngine, listDatasets, listOptimizerSettings } =
       await import("/index.js");
@@ -293,6 +233,4 @@ try {
       `${id}: catalog, plan, schema, ${expected.length} group counts and all 22 rows match.`,
     );
   }
-} finally {
-  await browser.close();
-}
+});

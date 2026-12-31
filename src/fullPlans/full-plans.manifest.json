@@ -68,6 +68,80 @@
         "runtime": "browser-wasm",
         "action": "run"
       }
+    },
+    {
+      "id": "bike-share-hourly-peak-join",
+      "sampleVersion": 1,
+      "label": "Peak hour counts · aggregate → join → aggregate",
+      "dataset": { "id": "bike-share", "version": "1" },
+      "presetId": "hourly-peak-join",
+      "defaultLayout": "ranges",
+      "rideCount": 81920,
+      "settingsProfile": {
+        "id": "hourly-peak-join-df56-v1",
+        "targetPartitions": 4,
+        "batchSize": 1024,
+        "previewRows": 50,
+        "optimizer": { "hash_join_single_partition_threshold": 0 }
+      },
+      "sql": {
+        "encoding": "utf-8",
+        "bytes": 247,
+        "sha256": "1a9ee3f8f5232e001ed35bc80a9e88810c13f9ec42448fc60623133b7605d0ec",
+        "text": "WITH hourly AS (\n  SELECT station_id, start_hour, COUNT(*) AS trips\n  FROM rides\n  GROUP BY station_id, start_hour\n)\nSELECT s.id, s.name, MAX(h.trips) AS busiest_hour_trips\nFROM stations s JOIN hourly h ON s.id = h.station_id\nGROUP BY s.id, s.name"
+      },
+      "layouts": [
+        {
+          "id": "original",
+          "label": "2 mixed-station partitions",
+          "rangeLayout": false,
+          "sourcePartitions": 2,
+          "sourceBatches": [40, 40],
+          "sourceBatchRows": 1024,
+          "lastBatchRows": [1024, 1024],
+          "scanBatches": [20, 20, 20, 20],
+          "ordering": null,
+          "stations": { "batchRows": [24], "ordering": null },
+          "physicalPlan": "evidence/hourly-peak-join/original.txt",
+          "physicalPlanSha256": "c1fd722db17a97e69bdad1fdbf7639a75dafef0ce1959e2526db1adbf8fcd633"
+        },
+        {
+          "id": "ranges",
+          "label": "4 sorted station ranges",
+          "rangeLayout": true,
+          "sourcePartitions": 4,
+          "sourceBatches": [23, 18, 21, 20],
+          "sourceBatchRows": 1024,
+          "lastBatchRows": [877, 148, 2, 1021],
+          "scanBatches": [23, 18, 21, 20],
+          "rangeKey": "station_id",
+          "cuts": [3, 9, 16],
+          "ordering": {
+            "scope": "partition",
+            "ascending": ["station_id", "start_hour"]
+          },
+          "stations": {
+            "batchRows": [2, 6, 7, 9],
+            "rangeKey": "id",
+            "cuts": [3, 9, 16],
+            "ordering": { "scope": "partition", "ascending": ["id"] }
+          },
+          "physicalPlan": "evidence/hourly-peak-join/ranges.txt",
+          "physicalPlanSha256": "a7c8b748c3fe560d1f3e87ba177a2f45638375c8e570121079108e35e864e9b9"
+        }
+      ],
+      "result": "evidence/hourly-peak-join/result.json",
+      "resultSha256": "e8441a733ad08661f59d9f5085e25739557b9720f47fda1e698e75668ddcfbab",
+      "provenance": {
+        "package": "plan-query-engine",
+        "packageVersion": "0.1.0-alpha.4",
+        "packageSha256": "6dd5bdb74d0adb2c0511c380a702c69d683ccedbe6e56c90de8813c885fd09dc",
+        "commit": "ca0199aabd916732e2d9e8613491d974c640ad2e",
+        "queryApiVersion": 1,
+        "dataFusionVersion": "56.0.0",
+        "runtime": "browser-wasm",
+        "action": "run"
+      }
     }
   ]
 }

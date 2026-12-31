@@ -1,28 +1,33 @@
 import { lazy, Suspense, useState } from "react";
 import { LESSONS } from "../../catalog.ts";
 import type { LessonId } from "../../catalog.ts";
+import type { FullPlanManifest } from "../../fullPlans/contract.ts";
+import catalog from "../../fullPlans/full-plans.manifest.json" with { type: "json" };
 import { LessonPicker } from "./LessonPicker.tsx";
 import { lessonViews } from "../lessons/views.ts";
 
-const PeakHourPage = lazy(() => import("./PeakHourPage.tsx"));
+const QueryPlansPage = lazy(() => import("./PeakHourPage.tsx"));
+const plans = (catalog as FullPlanManifest).lessons;
 
 export const App = () => {
-  const [lesson, setLesson] = useState(
-    () =>
-      new URLSearchParams(window.location.search).get("lesson") ??
-      "datasource-exec",
-  );
-  const choose = (id: LessonId) => {
+  const [lesson, setLesson] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get("lesson");
+    if (import.meta.env.DEV && id === "join-preview")
+      return "bike-share-hourly-peak-join";
+    return id ?? "datasource-exec";
+  });
+  const choose = (id: string) => {
     setLesson(id);
     const url = new URL(window.location.href);
     url.searchParams.set("lesson", id);
     url.searchParams.delete("example");
     window.history.replaceState(null, "", url);
   };
-  if (lesson === "bike-share-hourly-peak")
+  const plan = plans.find((entry) => entry.id === lesson);
+  if (plan)
     return (
-      <Suspense fallback={<main>Loading Peak hour counts…</main>}>
-        <PeakHourPage />
+      <Suspense fallback={<main>Loading {plan.label}…</main>}>
+        <QueryPlansPage plan={plan} onChange={choose} />
       </Suspense>
     );
   if (!LESSONS.some((entry) => entry.id === lesson))

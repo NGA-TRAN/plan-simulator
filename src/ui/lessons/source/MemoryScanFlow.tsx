@@ -102,11 +102,18 @@ const TokenText = ({ id, rows }: { id: string; rows: string }) => (
 export const MemoryScanFlow = ({
   frame,
   inspect,
+  inspectBatch,
   filter,
   transferDuration,
 }: {
   frame: MemoryScanFrame;
   inspect: (content: ReactNode) => void;
+  /** A connected plan can supply the actual rows or grouped contributions. */
+  inspectBatch?: (
+    partition: number,
+    batch: TimedBatch,
+    pending: boolean,
+  ) => void;
   filter?: RideFilter;
   /** When connected to a downstream consumer, do not park output history. */
   transferDuration?: number;
@@ -329,6 +336,7 @@ export const MemoryScanFlow = ({
                     title={label}
                     className="flow-token"
                     data-stage={stage}
+                    data-batch-id={batch.id}
                     color={
                       !batch.lineage
                         ? COLORS.muted
@@ -336,7 +344,9 @@ export const MemoryScanFlow = ({
                             batch.lineage.partition % PARTITION_COLORS.length
                           ]
                     }
-                    onInspect={() =>
+                    onInspect={() => {
+                      if (inspectBatch)
+                        return inspectBatch(p, batch, stage === "input");
                       inspect(
                         <>
                           <h2>{label}</h2>
@@ -353,8 +363,8 @@ export const MemoryScanFlow = ({
                                 : `Returned in scan round ${batch.at}.`}
                           </p>
                         </>,
-                      )
-                    }
+                      );
+                    }}
                   >
                     <TokenText id={shortId(batch.id, 3)} rows={rows} />
                   </DataBatch>

@@ -481,6 +481,11 @@ export const ProbeLane = ({
   const { x, p, width } = column;
   const left = x - width / 2;
   const moving = progress < 1 && (progress < 0.5 || showOutput);
+  // The tallest build index determines the shared height. Keep the probe
+  // input at the lower edge even when a partition holds many stations.
+  const extra = Math.max(0, height - 214) / 2;
+  const lookupY = 101 + extra;
+  const inputY = 160 + 2 * extra;
   const stage = (
     name: string,
     offset: number,
@@ -587,17 +592,19 @@ export const ProbeLane = ({
             {status}
           </text>
           {stage("output", 42, result.caption, result.value)}
-          {stage("lookup", 101, label, match)}
-          {stage("input", 160, `Input · ${count} probed`, input)}
-          {(showOutput ? [160, 101] : [160]).map((offset) => (
+          {stage("lookup", lookupY, label, match)}
+          {stage("input", inputY, `Input · ${count} probed`, input)}
+          {(showOutput ? [inputY, lookupY] : [inputY]).map((offset) => (
             <line
               key={offset}
               x1={x}
               x2={x}
               y1={y + offset}
-              y2={y + offset - 14}
+              y2={y + offset - 14 - extra}
               stroke={
-                moving && (offset === 160 || showOutput) ? PROBE : COLORS.edge
+                moving && (offset === inputY || showOutput)
+                  ? PROBE
+                  : COLORS.edge
               }
               markerEnd={`url(#${id}-probe)`}
             />
@@ -606,7 +613,12 @@ export const ProbeLane = ({
             <circle
               data-probe-moving
               cx={x}
-              cy={y + (progress < 0.5 ? 157 : 98) - ((progress * 2) % 1) * 12}
+              cy={
+                y +
+                (progress < 0.5 ? inputY : lookupY) -
+                3 -
+                ((progress * 2) % 1) * (12 + extra)
+              }
               r="3"
               fill={PROBE}
             />

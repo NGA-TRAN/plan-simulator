@@ -4,10 +4,11 @@ import {
   type PeakRun,
 } from "./hourlyPeak.ts";
 import { inputProgress } from "./inputProgress.ts";
+import { checkTime } from "../planStream.ts";
 
 // Illustrative display units, not measured operator costs. Transfers overlap;
 // operator work on the same partition must fit between successive arrivals.
-const transfer = 1.625;
+export const transfer = 1.625;
 const pressureBuild = 0.5;
 const work = {
   DataSourceExec: 0,
@@ -25,10 +26,23 @@ export type TimedPeakEvent = PeakEvent & {
 
 /** Retain the model's grouping and batch identities. Time each operation
  * from the actual producer of its input, including final flushes at EOF. */
-export function peakPlayback(model: PeakRun) {
+export function schedulePipeline(
+  model: Pick<PeakRun, "nodes" | "events" | "scan" | "batchSize" | "pressure">,
+  pullAt?: readonly number[],
+) {
+  if (pullAt) {
+    if (pullAt.length !== model.scan.length)
+      throw new Error("Expected one pull time per scan partition");
+    for (const time of pullAt) checkTime(time);
+    if (
+      model.nodes.some((node) => node.op === "RepartitionExec") &&
+      new Set(pullAt).size > 1
+    )
+      throw new Error("Mixed exchanges require synchronized scan starts");
+  }
   const events: TimedPeakEvent[] = [];
   const produced = new Map<NonNullable<PeakEvent["output"]>, TimedPeakEvent>();
-  let ends: TimedPeakEvent[] = [];
+  const ends = new Map<PeakEvent["node"], TimedPeakEvent[]>();
   for (const node of model.nodes) {
     const nextEnds: TimedPeakEvent[] = [];
     const last: TimedPeakEvent[] = [];
@@ -44,7 +58,9 @@ export function peakPlayback(model: PeakRun) {
         const fraction = event.output ? event.output.rows / model.batchSize : 1;
         const interval =
           work.AggregateExec + (1 - work.AggregateExec) * fraction;
-        start = (last[event.partition]?.at ?? 0) + interval;
+        start =
+          (last[event.partition]?.at ?? pullAt?.[event.partition] ?? 0) +
+          interval;
       } else if (event.pressureFlush) {
         // Keep the populated table visible before it clears. Split the same
         // work interval, so changing the exercise never retimes the scan.
@@ -55,8 +71,9 @@ export function peakPlayback(model: PeakRun) {
         // Route their early states immediately, not at the last round's EOF.
         const upstream = event.input
           ? produced.get(event.input)
-          : ends[event.partition];
-        if (!upstream) throw new Error(`Missing producer for ${event.node}`);
+          : ends.get(node.input)?.[event.partition];
+        if (!upstream || upstream.node !== node.input)
+          throw new Error(`Missing producer for ${event.node}`);
         start = upstream.until;
         if (model.pressure && node.id === "partial-count" && event.input)
           duration = pressureBuild;
@@ -74,9 +91,13 @@ export function peakPlayback(model: PeakRun) {
       if (event.output) produced.set(event.output, timed);
       if (event.ended) nextEnds[event.partition] = timed;
     }
-    ends = nextEnds;
+    ends.set(node.id, nextEnds);
   }
-  events.sort((a, b) => a.at - b.at);
+  return events.sort((a, b) => a.at - b.at);
+}
+
+export function peakPlayback(model: PeakRun) {
+  const events = schedulePipeline(model);
   // Steps now identify distinct committed prefixes, rather than advancing
   // every operator at the start of the same scan round.
   const times = [0];
@@ -122,7 +143,10 @@ export type PeakPlayback = ReturnType<typeof peakPlayback>;
 
 /** Both ends of an edge use this one half-open interval. No output history
  * is left on a stream after delivery, including on rewind and final drain. */
-export function peakFrame(plan: PeakPlayback, time: number) {
+export function peakFrame(
+  plan: Pick<PeakPlayback, "events" | "times">,
+  time: number,
+) {
   const flights: TimedPeakEvent[] = [];
   const working: TimedPeakEvent[] = [];
   let step = 0;

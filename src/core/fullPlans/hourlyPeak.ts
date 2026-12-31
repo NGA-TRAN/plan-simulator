@@ -41,7 +41,7 @@ const max = {
   keys: station,
 } as const;
 
-const plans = {
+const countBranches = {
   original: [
     scan,
     {
@@ -66,6 +66,23 @@ const plans = {
       clustering: "None",
     },
     trips,
+  ],
+  ranges: [
+    scan,
+    {
+      ...count,
+      id: "count",
+      input: "scan",
+      mode: "SinglePartitioned",
+      clustering: "Full",
+    },
+    trips,
+  ],
+} as const;
+
+const plans = {
+  original: [
+    ...countBranches.original,
     {
       ...max,
       id: "partial-max",
@@ -90,15 +107,7 @@ const plans = {
     result,
   ],
   ranges: [
-    scan,
-    {
-      ...count,
-      id: "count",
-      input: "scan",
-      mode: "SinglePartitioned",
-      clustering: "Full",
-    },
-    trips,
+    ...countBranches.ranges,
     {
       ...max,
       id: "max",
@@ -112,7 +121,7 @@ const plans = {
 
 export type PeakNode = (typeof plans)[FullPlanLayout][number];
 type NodeId = PeakNode["id"];
-type Value = { station: number; hour?: number; trips: number };
+type Value = { station: number; name?: string; hour?: number; trips: number };
 type Batch = { id: string; rows: number; values: Value[] };
 type Route = { from: number; to: number; values: Value[] };
 
@@ -130,7 +139,7 @@ export const peakGroupKey = (row: Value) =>
 /** Adapt one contribution to the Basic AggregateExec contract. Final merges
  * typed states; only a scan contribution represents multiple raw rides. */
 export function peakAggregateInput(
-  node: Extract<PeakNode, { op: "AggregateExec" }>,
+  node: Pick<Extract<PeakNode, { op: "AggregateExec" }>, "fn" | "mode">,
   input: Batch,
   index: number,
 ): AggregateRow {
@@ -152,7 +161,7 @@ export function peakAggregateInput(
 /** An update to a single partition, not a recorded DataFusion poll. At exchanges,
  * inputs and outputs are numbered independently; routes connect the two. */
 export type PeakEvent = {
-  node: NodeId;
+  node: NodeId | "join";
   partition: number;
   step: number;
   input?: Batch;
@@ -344,40 +353,60 @@ function exchange(
   return events;
 }
 
+/** The join preset shares the entire rides → COUNT → trips subplan.
+ * Resolve streams by physical input, never the previous array position. */
+export function hourlyCountBranch(layout: FullPlanLayout) {
+  return pipeline(layout, countBranches[layout], "trips", false);
+}
+
+function pipeline(
+  layout: FullPlanLayout,
+  plan: readonly PeakNode[],
+  root: NodeId,
+  pressure: boolean,
+) {
+  const input = hourlyPeakInput(layout);
+  const outline = planOutline(plan, root);
+  const nodes = outline.map(({ node }) => node).reverse();
+  const partitions = input.scan.length;
+  const events: PeakEvent[] = [];
+  const outputs = new Map<NodeId, PeakEvent[]>();
+  for (const node of nodes) {
+    const upstream = node.input === null ? [] : outputs.get(node.input);
+    if (!upstream) throw new Error(`Missing input for ${node.id}`);
+    let stream: PeakEvent[];
+    switch (node.op) {
+      case "DataSourceExec":
+        stream = scanEvents(input.scan);
+        break;
+      case "AggregateExec":
+        stream = aggregate(node, upstream, partitions, pressure);
+        break;
+      case "ProjectionExec":
+        stream = project(node, upstream);
+        break;
+      case "RepartitionExec":
+        stream = exchange(node, upstream, partitions, input.batchSize);
+        break;
+      default:
+        throw new Error("Unsupported Peak hour operator");
+    }
+    outputs.set(node.id, stream);
+    events.push(...stream);
+  }
+  // Stable sort preserves upstream-before-downstream and lane order for ties.
+  events.sort((a, b) => a.step - b.step);
+  return { ...input, layout, pressure, outline, nodes, events };
+}
+
 export function simulateHourlyPeak(
   layout: FullPlanLayout,
   { pressure = false }: { pressure?: boolean } = {},
 ) {
   if (pressure && layout !== "original")
     throw new Error("Memory pressure requires the mixed layout");
-  const input = hourlyPeakInput(layout);
-  const outline = planOutline<PeakNode>(plans[layout], "result");
-  // This lesson has only unary operators; its flow is the reverse of the tree.
-  const nodes = outline.map(({ node }) => node).reverse();
-  const partitions = input.scan.length;
-  const events: PeakEvent[] = [];
-  let stream: PeakEvent[] = [];
-  for (const node of nodes) {
-    switch (node.op) {
-      case "DataSourceExec":
-        stream = scanEvents(input.scan);
-        break;
-      case "AggregateExec":
-        stream = aggregate(node, stream, partitions, pressure);
-        break;
-      case "ProjectionExec":
-        stream = project(node, stream);
-        break;
-      case "RepartitionExec":
-        stream = exchange(node, stream, partitions, input.batchSize);
-        break;
-      default:
-        throw new Error("Unsupported Peak hour operator");
-    }
-    events.push(...stream);
-  }
-  // Stable sort preserves upstream-before-downstream and lane order for ties.
-  events.sort((a, b) => a.step - b.step);
+  const model = pipeline(layout, plans[layout], "result", pressure);
+  const { events } = model;
   const hourly: HourCount[] = [];
   const results: { station: number; trips: number }[] = [];
   const stationReady = new Map<number, number>();
@@ -395,12 +424,7 @@ export function simulateHourlyPeak(
     }
   }
   return {
-    ...input,
-    layout,
-    pressure,
-    outline,
-    nodes,
-    events,
+    ...model,
     hourly,
     results,
     modelVersion: 2,
@@ -420,7 +444,7 @@ export type PeakRun = ReturnType<typeof simulateHourlyPeak>;
 /** Memory Scan's externally driven presentation input. These two plans return
  * each assigned batch intact. Use the actual scan events, not another clock. */
 export function peakScanPlayback(
-  run: PeakRun,
+  run: Pick<PeakRun, "scan" | "data" | "events">,
   timeline: readonly (PeakEvent & { at?: number })[] = run.events,
 ) {
   const plan = {
@@ -473,9 +497,13 @@ function checkStep(run: PeakRun, step: number) {
     throw new Error("Invalid Peak hour step");
 }
 
-/** Overview and operator focus project the same prefix of the run. */
-export function peakSnapshot(run: PeakRun, step: number) {
-  checkStep(run, step);
+/** A branch can end at the probe input, without a final result operator. */
+export function pipelineSnapshot(
+  run: Pick<PeakRun, "scan" | "events"> & {
+    nodes: readonly { id: PeakEvent["node"] }[];
+  },
+  step: number,
+) {
   const nodes: Record<string, Lane[]> = {};
   for (const node of run.nodes)
     nodes[node.id] = run.scan.map(() => ({
@@ -501,6 +529,13 @@ export function peakSnapshot(run: PeakRun, step: number) {
     lane.pressureFlush = !!e.pressureFlush;
     lane.open = e.open ?? [];
   }
+  return { step, nodes };
+}
+
+/** Overview and operator focus project the same prefix of the run. */
+export function peakSnapshot(run: PeakRun, step: number) {
+  checkStep(run, step);
+  const { nodes } = pipelineSnapshot(run, step);
   const total = (id: NodeId) =>
     nodes[id].reduce((n, lane) => n + lane.outputRows, 0);
   return {

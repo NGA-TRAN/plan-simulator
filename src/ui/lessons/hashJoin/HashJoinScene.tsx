@@ -79,6 +79,7 @@ export const HashJoinScene = ({
 export const JoinScene = ({
   title,
   results,
+  inlineResults = true,
   inspect,
   retained,
   probed,
@@ -88,6 +89,7 @@ export const JoinScene = ({
 }: {
   title: string;
   results: ReactNode;
+  inlineResults?: boolean;
   inspect: (content: ReactNode) => void;
   retained: number;
   probed: number;
@@ -96,15 +98,16 @@ export const JoinScene = ({
   children: (compact: boolean) => ReactNode;
 }) => {
   const [compact, setCompact] = useState(false);
+  const showResults = compact && inlineResults;
   return (
-    <div className={compact ? "operator-layout" : "join-lesson"}>
+    <div className={showResults ? "operator-layout" : "join-lesson"}>
       <article className="run-card">
         <div className="run-title">
           <h2>{title}</h2>
           <button className="text-button" onClick={() => setCompact(!compact)}>
             {compact ? "Detailed view" : "Compact view"}
           </button>
-          {!compact && (
+          {!showResults && (
             <button className="text-button" onClick={() => inspect(results)}>
               Joined rows ↗
             </button>
@@ -132,7 +135,7 @@ export const JoinScene = ({
           </div>
         </div>
       </article>
-      {compact && <aside className="operator-result-card">{results}</aside>}
+      {showResults && <aside className="operator-result-card">{results}</aside>}
     </div>
   );
 };

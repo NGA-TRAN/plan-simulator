@@ -28,19 +28,23 @@ export const StationRows = ({
   title: string;
   columns: readonly string[];
   rows: readonly PlanRow[];
-}) => (
-  <>
-    <h3>{title}</h3>
-    <DataTable
-      columns={["id", ...columns, "source IDs"]}
-      rows={rows.map((r) => ({
-        id: r.id,
-        ...r.cells,
-        "source IDs": (r.lineage ?? [r.id]).join(", "),
-      }))}
-    />
-  </>
-);
+}) => {
+  // Preserve the source row reference when the station schema itself has an id.
+  const rowId = columns.includes("id") ? "row ID" : "id";
+  return (
+    <>
+      <h3>{title}</h3>
+      <DataTable
+        columns={[rowId, ...columns, "source IDs"]}
+        rows={rows.map((r) => ({
+          [rowId]: r.id,
+          ...r.cells,
+          "source IDs": (r.lineage ?? [r.id]).join(", "),
+        }))}
+      />
+    </>
+  );
+};
 
 export function useReducedMotion() {
   const [media] = useState(() =>

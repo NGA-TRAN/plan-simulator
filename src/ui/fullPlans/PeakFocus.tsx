@@ -4,7 +4,7 @@ import {
   peakGroupKey,
   type PeakEvent,
   type PeakNode,
-  type peakSnapshot,
+  type pipelineSnapshot,
 } from "../../core/fullPlans/hourlyPeak.ts";
 import type {
   PeakFrame,
@@ -32,24 +32,98 @@ import { repartitionRouteRows } from "../lessons/repartition/repartitionPresenta
 import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
 import { MemoryAssignments } from "../lessons/source/MemoryAssignments.tsx";
 import { shortMode, number, rowCount, type Inspect } from "./PeakDiagram.tsx";
+import type { JoinPreview } from "../../core/fullPlans/joinPreview.ts";
 
-type Props = {
-  run: PeakPlayback;
-  node: PeakNode;
+type StreamNode = JoinPreview["rides"]["nodes"][number];
+
+export function inspectPeakBatch(
+  nodes: readonly StreamNode[],
+  open: SceneProps["open"],
+  event: PeakEvent,
+  pending?: boolean,
+) {
+  const node = nodes.find((n) => n.id === event.node)!;
+  const batch = event.output!;
+  const { values, rows } = batch;
+  const hourly = values[0].hour !== undefined;
+  const named = values[0].name !== undefined;
+  open(
+    `RecordBatch ${batch.id}`,
+    <>
+      <p>
+        {pending ? "Not yet read" : `Step ${event.step}`} · {node.op} · P
+        {event.partition} · {rowCount(rows)}
+      </p>
+      {event.node === "scan" && (
+        <p>
+          {"source" in batch &&
+            `Input partition ${batch.source} → scan partition ${event.partition}. `}
+          Contributions grouped within this batch, not final hourly counts.
+        </p>
+      )}
+      <table>
+        <thead>
+          <tr>
+            <th>{named ? "id" : "station_id"}</th>
+            {named && <th>name</th>}
+            {hourly && <th>start_hour</th>}
+            <th>
+              {node.op === "ProjectionExec"
+                ? node.alias
+                : node.id === "join"
+                  ? "trips"
+                  : node.id === "scan"
+                    ? "Rides in batch"
+                    : node.stage === "count"
+                      ? "COUNT"
+                      : "MAX"}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {values.map((row, i) => (
+            <tr key={i}>
+              <td>{row.station}</td>
+              {named && <td>{row.name}</td>}
+              {hourly && <td>{String(row.hour).padStart(2, "0")}:00</td>}
+              <td>{number(row.trips)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>,
+  );
+}
+
+type SceneProps = {
+  run: Pick<
+    PeakPlayback,
+    | "events"
+    | "scan"
+    | "scanPlayback"
+    | "data"
+    | "layout"
+    | "transfer"
+    | "pressure"
+    | "batchSize"
+  >;
+  node: Exclude<StreamNode, { id: "join" }>;
   frame: PeakFrame;
   reduced: boolean;
-  snapshot: ReturnType<typeof peakSnapshot>;
+  snapshot: ReturnType<typeof pipelineSnapshot>;
   inspect: Inspect;
   open: (title: string, content: ReactNode) => void;
-  back: () => void;
-  switchOperator: (id: PeakNode["id"]) => void;
-  explanation: string;
 };
 
-const Scan = ({ run, frame, open }: Pick<Props, "run" | "frame" | "open">) => {
+const Scan = ({
+  run,
+  frame,
+  open,
+  inspect,
+}: Pick<SceneProps, "run" | "frame" | "open" | "inspect">) => {
   const { plan, schedule } = run.scanPlayback;
   const prepared = useMemo(() => prepareMemoryScan(plan), [plan]);
-  const inspect = (content: ReactNode) => open("RecordBatch", content);
+  const show = (content: ReactNode) => open("RecordBatch", content);
   return (
     <>
       <p className="fp-source">
@@ -68,21 +142,33 @@ const Scan = ({ run, frame, open }: Pick<Props, "run" | "frame" | "open">) => {
       <MemoryScanFlow
         frame={scanFrame(prepared, schedule, frame.time)}
         transferDuration={run.transfer}
-        inspect={inspect}
+        inspect={show}
+        inspectBatch={(p, batch, pending) =>
+          inspect(
+            run.events.find(
+              (e) =>
+                e.node === "scan" &&
+                e.partition === p &&
+                e.output?.id === batch.id,
+            )!,
+            pending,
+          )
+        }
       />
       {run.layout === "original" && (
         <details>
           <summary>How did two input partitions become four?</summary>
-          <MemoryAssignments batches={plan.batches} inspect={inspect} />
+          <MemoryAssignments batches={plan.batches} inspect={show} />
         </details>
       )}
     </>
   );
 };
 
-type Aggregate = Extract<PeakNode, { op: "AggregateExec" }>;
+type Aggregate = Extract<StreamNode, { op: "AggregateExec" }>;
 type Value = NonNullable<PeakEvent["open"]>[number];
 function key(row: Value) {
+  if (row.name) return `${row.station} · ${row.name}`;
   return row.hour === undefined
     ? `Station ${row.station}`
     : `Station ${row.station} · ${String(row.hour).padStart(2, "0")}:00`;
@@ -152,7 +238,7 @@ const StreamBatches = ({
   run,
   reduced,
   inspect,
-}: Pick<Props, "frame" | "run" | "reduced" | "inspect"> & {
+}: Pick<SceneProps, "frame" | "run" | "reduced" | "inspect"> & {
   events: TimedPeakEvent[];
   stage: "transfer" | "output";
   bottom: number;
@@ -204,7 +290,9 @@ const GroupUpdate = ({
       </text>
     );
   const same = (v: Value) =>
-    v.station === group.station && v.hour === group.hour;
+    v.station === group.station &&
+    v.hour === group.hour &&
+    v.name === group.name;
   const before = previous?.open?.find(same);
   const inputs = event?.input?.values.filter(same) ?? [];
   const values = [...(before ? [before] : []), ...inputs].map((r) => r.trips);
@@ -330,7 +418,7 @@ const Columns = ({
   returned,
   phase,
 }: {
-  node: Extract<PeakNode, { op: "ProjectionExec" }>;
+  node: Extract<StreamNode, { op: "ProjectionExec" }>;
   event?: PeakEvent;
   partition: number;
   width: number;
@@ -339,26 +427,40 @@ const Columns = ({
   phase: number;
 }) => {
   const hourly = node.id === "trips";
+  const named = "named" in node;
   const source = hourly ? "COUNT(*)" : "MAX(trips)";
-  const inputColumns = hourly
-    ? ["station_id", "start_hour", source]
-    : ["station_id", source];
+  const inputColumns = named
+    ? ["id", "name", source]
+    : hourly
+      ? ["station_id", "start_hour", source]
+      : ["station_id", source];
   const inputs =
     event?.input?.values.slice(0, 3).map((row) => ({
-      station_id: row.station,
+      ...(named
+        ? { id: row.station, name: row.name }
+        : { station_id: row.station }),
       start_hour: row.hour,
       [source]: row.trips,
     })) ?? [];
   const batch = event?.output && {
     id: `P${partition} · projecting`,
     rows: event.output.values.slice(0, 3).map((row) => ({
-      cells: { station_id: row.station, [node.alias]: row.trips },
+      cells: {
+        ...(named
+          ? { id: row.station, name: row.name }
+          : { station_id: row.station }),
+        [node.alias]: row.trips,
+      },
     })),
   };
   return (
     <ProjectionColumnFlow
       expressions={[
-        { kind: "column", input: "station_id", output: "station_id" },
+        ...(named ? ["id", "name"] : ["station_id"]).map((column) => ({
+          kind: "column",
+          input: column,
+          output: column,
+        })),
         { kind: "column", input: source, output: node.alias },
       ]}
       inputColumns={inputColumns}
@@ -468,11 +570,12 @@ const Streams = ({
   snapshot,
   inspect,
 }: Pick<
-  Props,
+  SceneProps,
   "run" | "node" | "frame" | "reduced" | "snapshot" | "inspect"
 >) => {
   const marker = useId().replace(/:/g, "");
-  const pitch = node.op === "ProjectionExec" ? 292 : 242;
+  const pitch =
+    node.op === "ProjectionExec" ? ("named" in node ? 372 : 292) : 242;
   const x = (p: number) => 8 + (p + 0.5) * pitch;
   const width = 16 + pitch * run.scan.length;
   const bottom = node.op === "ProjectionExec" ? 410 : 310;
@@ -581,7 +684,7 @@ const Streams = ({
                     rx="8"
                     fill={COLORS.activitySurface}
                     stroke={
-                      node.clustering === "Full"
+                      node.clustering !== "None"
                         ? COLORS.successBorder
                         : COLORS.border
                     }
@@ -592,9 +695,11 @@ const Streams = ({
                       ? outgoing.length
                         ? "Sending final batch"
                         : "Complete"
-                      : node.clustering === "Full"
-                        ? "Active group"
-                        : "Hash table"}
+                      : node.clustering === "Partial([0])"
+                        ? "Cluster by id"
+                        : node.clustering === "Full"
+                          ? "Active group"
+                          : "Hash table"}
                   </text>
                   <GroupUpdate
                     node={node}
@@ -670,8 +775,23 @@ const Streams = ({
   );
 };
 
-export const PeakFocus = (props: Props) => {
-  const { node, back, explanation, run, frame, open } = props;
+export const PlanFocus = <Id extends string>({
+  node,
+  detail,
+  options,
+  back,
+  switchOperator,
+  explanation,
+  children,
+}: {
+  node: { id: Id; op: string };
+  detail: string;
+  options: { id: Id; label: string }[];
+  back: () => void;
+  switchOperator: (id: Id) => void;
+  explanation: string;
+  children: ReactNode;
+}) => {
   return (
     <section className="fp-panel fp-focus" aria-label="Operator details">
       <div className="fp-heading">
@@ -684,46 +804,72 @@ export const PeakFocus = (props: Props) => {
           ← Back to plan
         </button>
         <h2>{node.op}</h2>
-        <span className="fp-direction">{shortMode(node)}</span>
+        <span className="fp-direction">{detail}</span>
         <select
           aria-label="Focus operator"
           className="fp-switch-operator"
           value=""
-          onChange={(e) =>
-            props.switchOperator(e.target.value as PeakNode["id"])
-          }
+          onChange={(e) => switchOperator(e.target.value as Id)}
         >
           <option value="" disabled>
             Jump to operator…
           </option>
-          {run.outline.map(({ node: option }) => (
+          {options.map((option) => (
             <option
               key={option.id}
               value={option.id}
               disabled={option.id === node.id}
             >
-              {option.op} · {shortMode(option)}
+              {option.label}
             </option>
           ))}
         </select>
       </div>
       <p className="fp-explanation">{explanation}</p>
-      {node.id === "scan" ? (
-        <Scan {...{ run, frame, open }} />
-      ) : (
-        <>
-          <Streams {...props} />
-          <p className="fp-note">
-            Batch previews show up to two values ·{" "}
-            {node.op === "ProjectionExec"
-              ? "First three rows inside the projection"
-              : node.op === "RepartitionExec"
-                ? "One example key per route · illustrative destinations"
-                : `Group by ${node.keys.join(", ")}`}{" "}
-            · Select a batch to inspect all values.
-          </p>
-        </>
-      )}
+      {children}
     </section>
+  );
+};
+
+export const PeakOperatorScene = (props: SceneProps) => {
+  const { node } = props;
+  return node.id === "scan" ? (
+    <Scan {...props} />
+  ) : (
+    <>
+      <Streams {...props} />
+      <p className="fp-note">
+        Batch previews show up to two values ·{" "}
+        {node.op === "ProjectionExec"
+          ? "First three rows inside the projection"
+          : node.op === "RepartitionExec"
+            ? "One example key per route · illustrative destinations"
+            : `Group by ${node.keys.join(", ")}`}{" "}
+        · Select a batch to inspect all values.
+      </p>
+    </>
+  );
+};
+
+export const PeakFocus = (
+  props: SceneProps & {
+    run: PeakPlayback;
+    back: () => void;
+    switchOperator: (id: PeakNode["id"]) => void;
+    explanation: string;
+  },
+) => {
+  const { node, back, explanation, run, switchOperator } = props;
+  return (
+    <PlanFocus
+      {...{ node, back, explanation, switchOperator }}
+      detail={shortMode(node)}
+      options={run.outline.map(({ node }) => ({
+        id: node.id,
+        label: `${node.op} · ${shortMode(node)}`,
+      }))}
+    >
+      <PeakOperatorScene {...props} />
+    </PlanFocus>
   );
 };

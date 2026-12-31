@@ -55,6 +55,11 @@
   max-width: 245px;
   font-size: 12px;
 }
+.fp-header .lesson-picker,
+.fp-header .lesson-picker select {
+  min-width: 0;
+  max-width: 100%;
+}
 @media (max-width: 820px) {
   .masthead {
     height: auto;

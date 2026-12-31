@@ -49,25 +49,7 @@ export const PeakComparison = ({
   station: number;
   toggleTracker: ReactNode;
 }) => {
-  const hint = useId();
   const both = [mixed, sorted];
-  const playing = both.some(({ player }) => player.playing);
-  const finished = both.every(({ player }) => player.finished);
-  const toggle = () => {
-    for (const { player } of both) {
-      if (playing) player.pause();
-      else if (finished || !player.finished) player.togglePlay();
-    }
-  };
-  const jump = (stepFor: (run: Plan["run"]) => number | undefined) => {
-    for (const { run, player, setView } of both) {
-      const step = stepFor(run);
-      if (step === undefined) continue;
-      player.seek(run.stops[step]);
-      // Reveal the work once, without changing the user's follow setting.
-      setView((view) => ({ ...view, jump: view.jump + 1 }));
-    }
-  };
   const milestones = [
     {
       label: "First hourly counts",
@@ -86,6 +68,52 @@ export const PeakComparison = ({
       step: (run: Plan["run"]) => run.milestones.complete,
     },
   ].filter(({ step }) => both.every(({ run }) => step(run) !== undefined));
+  return (
+    <ComparisonControls
+      both={both}
+      milestones={milestones}
+      extra={toggleTracker}
+      takeaway={takeaway(mixed, sorted)}
+      note="Scans return whole batches and can pass the target. Open COUNT groups show retained state across partitions, not memory in bytes."
+    />
+  );
+};
+
+type Comparable = Pick<Plan["run"], "inputProgress" | "stops">;
+export const ComparisonControls = <Run extends Comparable>({
+  both,
+  milestones,
+  extra,
+  takeaway,
+  note,
+}: {
+  both: (Pick<Plan, "player" | "setView"> & {
+    run: Run;
+    snapshot: { step: number };
+  })[];
+  milestones: { label: string; step: (run: Run) => number | undefined }[];
+  extra?: ReactNode;
+  takeaway: string;
+  note: string;
+}) => {
+  const hint = useId();
+  const playing = both.some(({ player }) => player.playing);
+  const finished = both.every(({ player }) => player.finished);
+  const toggle = () => {
+    for (const { player } of both) {
+      if (playing) player.pause();
+      else if (finished || !player.finished) player.togglePlay();
+    }
+  };
+  const jump = (stepFor: (run: Run) => number | undefined) => {
+    for (const { run, player, setView } of both) {
+      const step = stepFor(run);
+      if (step === undefined) continue;
+      player.seek(run.stops[step]);
+      // Reveal the work once, without changing the user's follow setting.
+      setView((view) => ({ ...view, jump: view.jump + 1 }));
+    }
+  };
   return (
     <>
       <div className="fp-shared">
@@ -132,14 +160,11 @@ export const PeakComparison = ({
             </option>
           ))}
         </select>
-        {toggleTracker}
+        {extra}
       </div>
       <section className="fp-takeaway" aria-label="Streaming comparison">
-        <strong>{takeaway(mixed, sorted)}</strong>
-        <p id={hint}>
-          Scans return whole batches and can pass the target. Open COUNT groups
-          show retained state across partitions, not memory in bytes.
-        </p>
+        <strong>{takeaway}</strong>
+        <p id={hint}>{note}</p>
       </section>
     </>
   );

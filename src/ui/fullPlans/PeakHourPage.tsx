@@ -1,9 +1,6 @@
 import {
   Fragment,
-  useCallback,
-  useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +10,6 @@ import {
   inspectStation,
   peakSnapshot,
   simulateHourlyPeak,
-  type PeakEvent,
   type PeakNode,
   type PeakRun,
 } from "../../core/fullPlans/hourlyPeak.ts";
@@ -27,23 +23,27 @@ import catalog from "../../fullPlans/full-plans.manifest.json" with { type: "jso
 import optimizerDefaults from "../../fullPlans/evidence/hourly-peak/optimizer-defaults.json" with { type: "json" };
 import original from "../../fullPlans/evidence/hourly-peak/original.txt?raw";
 import ranges from "../../fullPlans/evidence/hourly-peak/ranges.txt?raw";
-import { MOTION } from "../../presentation/motion.ts";
+import {
+  LayoutChoice,
+  PlanTransport,
+  usePlanNavigation,
+  useReducedMotion,
+} from "./PlanTransport.tsx";
 import { usePlayback } from "../common/usePlayback.ts";
 import {
   initialView,
   number,
-  rowCount,
   shortMode,
   PeakDiagram,
   type Inspect,
 } from "./PeakDiagram.tsx";
-import { PeakFocus } from "./PeakFocus.tsx";
+import { PeakFocus, inspectPeakBatch } from "./PeakFocus.tsx";
 import { PeakComparison } from "./PeakComparison.tsx";
 import { ScanPlanning } from "./ScanPlanning.tsx";
 
 const sample = catalog.lessons.find(
   (s) => s.id === "bike-share-hourly-peak",
-) as FullPlanMetadata;
+) as FullPlanMetadata<"bike-share-hourly-peak">;
 const otherDefaults = Object.entries(optimizerDefaults).filter(
   ([name]) => !Object.hasOwn(sample.settingsProfile.optimizer, name),
 );
@@ -115,61 +115,6 @@ function explain(node: PeakNode["id"], run: PeakRun) {
       return "Return station_id and busiest_hour_trips. The answer is the largest count, not the time of day. The query does not promise output order.";
   }
 }
-
-const BatchTable = ({
-  event,
-  node,
-  pending,
-}: {
-  event: PeakEvent;
-  node: PeakNode;
-  pending?: boolean;
-}) => {
-  const batch = event.output!;
-  const { values, rows } = batch;
-  const hourly = values[0].hour !== undefined;
-  return (
-    <>
-      <p>
-        {pending ? "Not yet read" : `Step ${event.step}`} · {node.op} · P
-        {event.partition} · {rowCount(rows)}
-      </p>
-      {event.node === "scan" && (
-        <p>
-          {"source" in batch &&
-            `Input partition ${batch.source} → scan partition ${event.partition}. `}
-          Contributions grouped within this batch, not final hourly counts.
-        </p>
-      )}
-      <table>
-        <thead>
-          <tr>
-            <th>station_id</th>
-            {hourly && <th>start_hour</th>}
-            <th>
-              {node.op === "ProjectionExec"
-                ? node.alias
-                : node.id === "scan"
-                  ? "Rides in batch"
-                  : node.stage === "count"
-                    ? "COUNT"
-                    : "MAX"}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {values.map((row, i) => (
-            <tr key={i}>
-              <td>{row.station}</td>
-              {hourly && <td>{clock(row.hour!)}</td>}
-              <td>{number(row.trips)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-};
 
 const inputBatchCount = (run: PeakRun) =>
   run.data.sourceBatches.reduce((total, n) => total + n, 0);
@@ -446,51 +391,24 @@ export const PeakHourLesson = ({
   onOpenInQueryEngine,
   navigationRequestId,
 }: LessonProps) => {
-  const [media] = useState(() =>
-    window.matchMedia("(prefers-reduced-motion: reduce)"),
-  );
-  const [reduced, setReduced] = useState(media.matches);
-  useEffect(() => {
-    const update = () => setReduced(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, [media]);
+  const reduced = useReducedMotion();
   const [pressure, setPressure] = useState(false);
   const plans = {
     ranges: usePlan("ranges"),
     original: usePlan("original", pressure),
   };
-  const [comparing, compare] = useState(false);
+  const navigation = usePlanNavigation(
+    { active, layout, onLayoutChange, navigationRequestId },
+    plans.original.player.pause,
+    plans.ranges.player.pause,
+  );
+  const { pause, comparing, single } = navigation;
   const [related, link] = useState<PeakNode["stage"]>();
   const [station, follow] = useState(1);
   const [hour, chooseHour] = useState(0);
   const [tracking, setTracking] = useState(false);
-  const group = useId();
   const both = [plans.original, plans.ranges];
-  const pauseMixed = plans.original.player.pause;
-  const pauseRanges = plans.ranges.player.pause;
-  const pause = useCallback(() => {
-    pauseMixed();
-    pauseRanges();
-  }, [pauseMixed, pauseRanges]);
-  const previous = useRef({ layout, navigationRequestId });
-  // A host can change the layout without a click, or queue a request while
-  // hidden. Never key the player state by either value.
-  useLayoutEffect(() => {
-    const request =
-      active &&
-      navigationRequestId !== undefined &&
-      navigationRequestId !== previous.current.navigationRequestId;
-    if (request) compare(false);
-    if (request || !active || layout !== previous.current.layout) pause();
-    if (active) previous.current = { layout, navigationRequestId };
-  }, [active, navigationRequestId, layout, pause]);
   if (!active) return null;
-  const single = (next: FullPlanLayout) => {
-    pause();
-    compare(false);
-    if (next !== layout) onLayoutChange(next);
-  };
   const tracker = { station, follow, hour, chooseHour };
   const toggleTracker = (
     <button
@@ -517,40 +435,11 @@ export const PeakHourLesson = ({
               operator behavior, not recorded from a query run.
             </p>
           </div>
-          <div className="fp-layout-choice">
-            {!comparing && (
-              <>
-                <strong>Data layout:</strong>
-                <div
-                  role="radiogroup"
-                  aria-label="Data layout"
-                  className="fp-layout"
-                >
-                  {both.map(({ run }) => (
-                    <label key={run.layout}>
-                      <input
-                        type="radio"
-                        name={group}
-                        checked={layout === run.layout}
-                        onChange={() => single(run.layout)}
-                      />
-                      {run.data.label}
-                    </label>
-                  ))}
-                </div>
-              </>
-            )}
-            <button
-              className="button secondary"
-              onClick={() => {
-                pause();
-                link(undefined);
-                compare(!comparing);
-              }}
-            >
-              {comparing ? "Single plan" : "Compare plans by layout"}
-            </button>
-          </div>
+          <LayoutChoice
+            navigation={navigation}
+            layouts={sample.layouts}
+            onToggle={() => link(undefined)}
+          />
         </div>
         {comparing && (
           <PeakComparison
@@ -612,7 +501,6 @@ const PlanPane = ({
   const { run, player, view, setView, selected, select, focused, setFocused } =
     plan;
   const { layout, pressure } = run;
-  const { playing } = player;
   const end = run.milestones.complete;
   const { frame, snapshot } = plan;
   const { step } = frame;
@@ -629,14 +517,7 @@ const PlanPane = ({
   };
   const node = run.nodes.find((n) => n.id === selected)!;
   const inspect: Inspect = (event, pending) =>
-    open(
-      `RecordBatch ${event.output!.id}`,
-      <BatchTable
-        event={event}
-        node={run.nodes.find((n) => n.id === event.node)!}
-        pending={pending}
-      />,
-    );
+    inspectPeakBatch(run.nodes, open, event, pending);
   const selectNode = (id: PeakNode["id"]) => {
     select(id);
     if (expand) link(run.nodes.find((n) => n.id === id)!.stage);
@@ -710,54 +591,7 @@ const PlanPane = ({
           {queryActions}
         </div>
       )}
-      <section className="fp-panel fp-transport" aria-label="Playback controls">
-        <button className="button primary" onClick={player.togglePlay}>
-          {playing ? "Pause" : player.finished ? "Replay" : "Play"}
-        </button>
-        <button className="button secondary" onClick={() => seek(0)}>
-          Reset
-        </button>
-        <button
-          className="button secondary"
-          aria-label="Previous step"
-          disabled={!step}
-          onClick={() => seek(step - 1)}
-        >
-          ←
-        </button>
-        <button
-          className="button secondary"
-          aria-label="Next step"
-          disabled={step === end}
-          onClick={() => seek(step + 1)}
-        >
-          Next →
-        </button>
-        <div className="fp-seek">
-          <input
-            aria-label="Teaching step"
-            type="range"
-            min={0}
-            max={end}
-            value={step}
-            onChange={(e) => seek(e.target.valueAsNumber)}
-          />
-          <output>
-            Step {step} / {end}
-          </output>
-        </div>
-        <select
-          aria-label="Playback speed"
-          value={player.speed}
-          onChange={(e) => player.setSpeed(Number(e.target.value))}
-        >
-          {MOTION.playback.speeds.map((s) => (
-            <option key={s} value={s}>
-              {s}×
-            </option>
-          ))}
-        </select>
-      </section>
+      <PlanTransport {...{ player, step, end, seek }} />
       <div className="fp-summary">
         <section aria-label="Progress">
           <strong>

@@ -14,6 +14,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { build } from "vite";
+import { fullPlanEvidence } from "./full-plan-evidence.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 const git = (...args) =>
@@ -88,22 +89,8 @@ try {
   );
   const manifest = read("full-plans.manifest.json");
   write("full-plans.manifest.json", manifest);
-  const { lessons } = JSON.parse(manifest);
-  assert.equal(lessons.length, 1);
-  const [sample] = lessons;
-  assert.equal(sha256(sample.sql.text), sample.sql.sha256);
-  const evidence = (name, digest) => {
-    assert.match(
-      name,
-      /^evidence\/hourly-peak\/(?:original\.txt|ranges\.txt|result\.json)$/,
-    );
-    const bytes = read(name);
-    assert.equal(sha256(bytes), digest, name);
+  for (const [name, bytes] of fullPlanEvidence(JSON.parse(manifest), read))
     write(name, bytes);
-  };
-  for (const layout of sample.layouts)
-    evidence(layout.physicalPlan, layout.physicalPlanSha256);
-  evidence(sample.result, sample.resultSha256);
   for (const file of ["LICENSE", "NOTICE"])
     write(file, readFileSync(join(root, file)));
   write("REVISION", `${revision}\n`);

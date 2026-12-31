@@ -60,6 +60,27 @@ no early output, empty output, final flush, rewind, pause, keyboard inspection,
 both themes, reduced motion and narrow embedded layouts. Check the rendered
 frames as well as the row and batch assertions.
 
+## Query Plan operator focus
+
+Apply this to every physical node in every layout, including previews and
+repeated operators on different branches.
+
+- Use the DataFusion operator name in the overview. Double-click, touch,
+  keyboard activation and Inspect must open the same detailed scene. Reuse
+  the Basic Operator presenter or its shared parts, with the actual plan's
+  inputs, expressions, partition assignments and state. No standalone demo
+  data, second clock, or totals-only fallback.
+- Use [PlanFocus](../src/ui/fullPlans/PeakFocus.tsx) for Back, the operator
+  heading, explanation and Jump to operator. Distinguish repeated names by
+  relation, mode or expression. Keep playing or paused while entering,
+  switching and leaving focus. Pause for data inspection. Escape closes the
+  inspector first, then returns to the plan with keyboard focus restored.
+- Follow rule 7 above at both ends of every connection. Dotted links inside
+  a join show which index each probe uses, not additional batch transfers.
+- Test the full outline, not just the most interesting node. Check each
+  scene, the same batch across adjacent operators, switching while playing,
+  rewind and drain. See [the branching test](../tests/browser/joinPreview.spec.ts).
+
 ## Color roles
 
 [`theme.css`](../src/presentation/theme.css) owns raw paint values.

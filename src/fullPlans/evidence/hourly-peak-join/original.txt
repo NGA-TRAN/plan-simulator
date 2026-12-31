@@ -1,0 +1,11 @@
+ProjectionExec: expr=[id@0 as id, name@1 as name, max(h.trips)@2 as busiest_hour_trips]
+  AggregateExec: mode=SinglePartitioned, gby=[id@0 as id, name@1 as name], aggr=[max(h.trips)]
+    HashJoinExec: mode=Partitioned, join_type=Inner, on=[(id@0, station_id@0)], projection=[id@0, name@1, trips@3]
+      RepartitionExec: partitioning=Hash([id@0], 4), input_partitions=1
+        DataSourceExec: partitions=1, partition_sizes=[1]
+      RepartitionExec: partitioning=Hash([station_id@0], 4), input_partitions=4
+        ProjectionExec: expr=[station_id@0 as station_id, count(Int64(1))@2 as trips]
+          AggregateExec: mode=FinalPartitioned, gby=[station_id@0 as station_id, start_hour@1 as start_hour], aggr=[count(Int64(1))]
+            RepartitionExec: partitioning=Hash([station_id@0, start_hour@1], 4), input_partitions=4
+              AggregateExec: mode=Partial, gby=[station_id@0 as station_id, start_hour@1 as start_hour], aggr=[count(Int64(1))]
+                DataSourceExec: partitions=4, partition_sizes=[20, 20, 20, 20]

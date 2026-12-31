@@ -32,6 +32,9 @@ do not report them as implemented behavior.
   rendering, browser APIs and plan-text parsing. Appearance belongs in presenters
   and follows [the shared presentation rules](docs/PRESENTATION.md). Review both
   themes when changing presentation.
+- In every Query Plan, including previews, [focus every operator](docs/PRESENTATION.md#query-plan-operator-focus)
+  with its live Basic Operator view driven by that plan. A totals table or
+  standalone demo is not a substitute. Test every physical node in the outline.
 - Make runs deterministic from scenario, seed, engine/model versions and scheduler
   policy. Animation speed must not change results or event ordering.
 
