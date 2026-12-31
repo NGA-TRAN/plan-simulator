@@ -2,6 +2,33 @@ import { expect, test } from "@playwright/test";
 
 const host = "/tests/browser/fixtures/full-plans.html";
 
+test("Plan tree stays beside its heading in single and comparison views", async ({
+  page,
+}) => {
+  await page.goto(host);
+  const plans = page.getByRole("region", {
+    name: "Physical plan",
+    exact: true,
+  });
+  for (const count of [1, 2]) {
+    if (count === 2)
+      await page
+        .getByRole("button", { name: "Compare plans by layout" })
+        .click();
+    await expect(plans).toHaveCount(count);
+    for (const plan of await plans.all()) {
+      const title = await plan.getByRole("heading").boundingBox();
+      const button = await plan
+        .getByRole("button", { name: "Plan tree" })
+        .boundingBox();
+      const gap = button!.x - (title!.x + title!.width);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(12);
+      expect(button!.y).toBeLessThan(title!.y + title!.height);
+    }
+  }
+});
+
 test("physical tree locates work without seeking and inspects the live operator", async ({
   page,
 }) => {

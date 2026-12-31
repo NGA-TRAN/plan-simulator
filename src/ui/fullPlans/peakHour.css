@@ -131,9 +131,6 @@
 .fp-compare .fp-viewport {
   padding: 0 8px 10px;
 }
-.fp-compare .fp-plan .fp-heading h2 {
-  margin-right: auto;
-}
 .fp-compare .fp-summary {
   align-content: start;
   gap: 4px 8px;
@@ -358,6 +355,14 @@
 }
 .fp-plan {
   overflow: hidden;
+}
+.fp-plan-title {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+.fp-plan .fp-follow {
+  margin-left: auto;
 }
 .fp-tree {
   overflow: auto;

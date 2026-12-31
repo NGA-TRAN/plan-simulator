@@ -388,16 +388,18 @@ export const PeakDiagram = ({
   return (
     <section className="fp-panel fp-plan" aria-label="Physical plan">
       <div className="fp-heading">
-        <h2>Physical plan</h2>
-        <button
-          className="button secondary"
-          ref={treeButton}
-          aria-expanded={treeOpen}
-          aria-controls={treeOpen ? `${clip}-tree` : undefined}
-          onClick={toggleTree}
-        >
-          Plan tree
-        </button>
+        <div className="fp-plan-title">
+          <h2>Physical plan</h2>
+          <button
+            className="button secondary"
+            ref={treeButton}
+            aria-expanded={treeOpen}
+            aria-controls={treeOpen ? `${clip}-tree` : undefined}
+            onClick={toggleTree}
+          >
+            Plan tree
+          </button>
+        </div>
         <span className="fp-direction">
           ↑ Read bottom to top · Double-click an operator to focus
         </span>
