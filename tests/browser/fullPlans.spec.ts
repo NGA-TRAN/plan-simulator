@@ -498,6 +498,33 @@ test("physical operators sit between memory input and returned RecordBatches", a
   await expect(plan).toContainText("22 rows");
 });
 
+for (const layout of ["sorted", "mixed"]) {
+  test(`every ${layout} operator opens its own live detail scene`, async ({
+    page,
+  }) => {
+    await page.goto(url);
+    await page.getByRole("radio", { name: new RegExp(layout) }).check();
+    const slider = page.getByRole("slider");
+    await slider.fill("6");
+    const focus = page.getByRole("region", { name: "Operator details" });
+    const nodes = page.locator("[data-plan-node]");
+    const count = layout === "mixed" ? 9 : 5;
+    await expect(nodes).toHaveCount(count);
+    for (const node of await nodes.all()) {
+      const id = await node.getAttribute("data-plan-node");
+      await node.dblclick();
+      // The mixed scan also has a collapsed pre-execution assignment diagram.
+      await expect(
+        focus.locator('svg [data-surface="operator"]'),
+      ).toBeVisible();
+      await expect(focus.locator(`option[value="${id}"]`)).toBeDisabled();
+      await expect(slider).toHaveValue("6");
+      await page.keyboard.press("Escape");
+      await expect(node).toBeFocused();
+    }
+  });
+}
+
 test("operator focus follows the plan clock and restores the viewport", async ({
   page,
 }) => {

@@ -143,7 +143,10 @@ export type PeakPlayback = ReturnType<typeof peakPlayback>;
 
 /** Both ends of an edge use this one half-open interval. No output history
  * is left on a stream after delivery, including on rewind and final drain. */
-export function peakFrame(plan: PeakPlayback, time: number) {
+export function peakFrame(
+  plan: Pick<PeakPlayback, "events" | "times">,
+  time: number,
+) {
   const flights: TimedPeakEvent[] = [];
   const working: TimedPeakEvent[] = [];
   let step = 0;

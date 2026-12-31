@@ -1,7 +1,12 @@
 import { checkTime, type PlanBatch } from "../planStream.ts";
 import { hashJoinFrame, prepareHashJoin } from "../hashJoinPlan.ts";
-import { hourlyCountBranch, type PeakNode } from "./hourlyPeak.ts";
-import { schedulePipeline, transfer } from "./peakPlayback.ts";
+import {
+  hourlyCountBranch,
+  peakScanPlayback,
+  pipelineSnapshot,
+  type PeakNode,
+} from "./hourlyPeak.ts";
+import { peakFrame, schedulePipeline, transfer } from "./peakPlayback.ts";
 import { planOutline } from "./planOutline.ts";
 
 // Sorted hourly-peak-join subplan, stopping at the input to MAX. See
@@ -154,12 +159,41 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
     ...new Set([
       0,
       ...ready,
+      ...events.map((e) => e.at),
       ...transfers.map((b) => b.at),
       ...lookups,
       duration,
     ]),
   ].sort((a, b) => a - b);
+  // A scan EOF or group update need not return a batch. Give these the
+  // same plan step in focus and overview, including staggered starts.
+  const steps = new Map(stops.map((at, step) => [at, step]));
+  for (const event of events) event.step = steps.get(event.at)!;
+  const rides = {
+    ...branch,
+    events,
+    times: stops,
+    transfer,
+    scanPlayback: peakScanPlayback(branch, events),
+  };
+  const stationScan = {
+    plan: {
+      partitions: build.length,
+      partitionSizes: build.map(() => 1),
+      ordering: { scope: "partition" as const, ascending: ["id"] },
+      batches: build.map(({ id, rows }, partition) => [
+        { id, rows, lineage: { partition, batchId: id } },
+      ]),
+    },
+    schedule: build.map(({ at, id, rows }) => ({
+      readAt: [at],
+      returns: [{ at, input: 0, id, rows }],
+      endAt: at,
+    })),
+  };
   return {
+    rides,
+    stations: stationScan,
     outline,
     lifecycle,
     transfers,
@@ -176,6 +210,11 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
 }
 
 export type JoinPreview = ReturnType<typeof joinPreview>;
+
+export function joinRideFocus(run: JoinPreview, time: number) {
+  const frame = peakFrame(run.rides, time);
+  return { frame, snapshot: pipelineSnapshot(run.rides, frame.step) };
+}
 
 export function joinPreviewFrame(run: JoinPreview, time: number) {
   const join = hashJoinFrame(run.operator, time).snapshot!;

@@ -444,7 +444,7 @@ export type PeakRun = ReturnType<typeof simulateHourlyPeak>;
 /** Memory Scan's externally driven presentation input. These two plans return
  * each assigned batch intact. Use the actual scan events, not another clock. */
 export function peakScanPlayback(
-  run: PeakRun,
+  run: Pick<PeakRun, "scan" | "data" | "events">,
   timeline: readonly (PeakEvent & { at?: number })[] = run.events,
 ) {
   const plan = {
@@ -497,9 +497,11 @@ function checkStep(run: PeakRun, step: number) {
     throw new Error("Invalid Peak hour step");
 }
 
-/** Overview and operator focus project the same prefix of the run. */
-export function peakSnapshot(run: PeakRun, step: number) {
-  checkStep(run, step);
+/** A branch can end at the probe input, without a final result operator. */
+export function pipelineSnapshot(
+  run: Pick<PeakRun, "nodes" | "scan" | "events">,
+  step: number,
+) {
   const nodes: Record<string, Lane[]> = {};
   for (const node of run.nodes)
     nodes[node.id] = run.scan.map(() => ({
@@ -525,6 +527,13 @@ export function peakSnapshot(run: PeakRun, step: number) {
     lane.pressureFlush = !!e.pressureFlush;
     lane.open = e.open ?? [];
   }
+  return { step, nodes };
+}
+
+/** Overview and operator focus project the same prefix of the run. */
+export function peakSnapshot(run: PeakRun, step: number) {
+  checkStep(run, step);
+  const { nodes } = pipelineSnapshot(run, step);
   const total = (id: NodeId) =>
     nodes[id].reduce((n, lane) => n + lane.outputRows, 0);
   return {

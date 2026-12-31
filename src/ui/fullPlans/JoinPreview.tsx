@@ -1,6 +1,7 @@
 import {
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -8,9 +9,11 @@ import {
 import {
   joinPreview,
   joinPreviewFrame,
+  joinRideFocus,
   type BranchId,
   type JoinPreview,
 } from "../../core/fullPlans/joinPreview.ts";
+import { prepareMemoryScan, scanFrame } from "../../core/memoryScanFrame.ts";
 import { transferPositions } from "../../presentation/batchFlow.ts";
 import {
   COLORS,
@@ -18,8 +21,15 @@ import {
   PARTITION_COLORS,
 } from "../../presentation/colors.ts";
 import { DataBatch } from "../common/DataBatch.tsx";
+import { StationRows } from "../common/StationFlow.tsx";
 import { usePlayback } from "../common/usePlayback.ts";
 import { StationJoinScene } from "../lessons/hashJoin/StationJoinScene.tsx";
+import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
+import {
+  PlanFocus,
+  PeakOperatorScene,
+  inspectPeakBatch,
+} from "./PeakFocus.tsx";
 import { initialView, PlanViewport, type View } from "./PlanViewport.tsx";
 import { PlanTransport, useReducedMotion } from "./PlanTransport.tsx";
 import "./peakHour.css";
@@ -34,13 +44,13 @@ const details = {
 };
 const explain = {
   stations:
-    "Each partition builds a local lookup from one batch of stations. The lookup stays in the join while it processes hourly counts.",
+    "Each scan partition returns one batch of stations. HashJoinExec builds a local index from that batch.",
   scan: "Each ride scan starts when its own station lookup is ready. The four ranges contain the same station IDs on both sides.",
   count:
     "A new station or hour closes the previous count. The last count closes when this partition runs out of rides.",
   trips:
     "Keep station_id and the count, called trips. Dropping the hour does not move rows to a different partition.",
-  join: "Each hourly count finds one station. Matches stay in the local output buffer until this partition finishes probing.",
+  join: "Each probe shows one lookup from its latest batch. Select it to inspect the matches. Each partition returns its buffered rows when its input ends.",
 };
 type Frame = ReturnType<typeof joinPreviewFrame>;
 const width = 920;
@@ -293,21 +303,61 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
   </>
 );
 
+const StationScan = ({
+  run,
+  time,
+  open,
+}: {
+  run: JoinPreview;
+  time: number;
+  open: (title: string, content: ReactNode) => void;
+}) => {
+  const { plan, schedule } = run.stations;
+  const scan = useMemo(() => prepareMemoryScan(plan), [plan]);
+  return (
+    <>
+      <p className="fp-source">
+        Stations · {plan.partitions} scan partitions · partition_sizes=[
+        {plan.partitionSizes.join(", ")}]
+      </p>
+      <MemoryScanFlow
+        frame={scanFrame(scan, schedule, time)}
+        transferDuration={run.transfer}
+        inspect={(content) => open("RecordBatch", content)}
+        inspectBatch={(p, batch, pending) =>
+          open(
+            `RecordBatch ${batch.id}`,
+            <StationRows
+              title={`P${p} · ${pending ? "Not yet read" : "Returned to HashJoinExec"}`}
+              columns={run.operator.plan.build.columns}
+              rows={run.operator.run.build.batches[p][0].rows}
+            />,
+          )
+        }
+      />
+    </>
+  );
+};
+
 const OperatorDetail = ({
   run,
   frame,
   id,
   back,
   pause,
+  switchOperator,
+  reduced,
 }: {
   run: JoinPreview;
   frame: Frame;
   id: BranchId;
   back: () => void;
   pause: () => void;
+  switchOperator: (id: BranchId) => void;
+  reduced: boolean;
 }) => {
   const dialog = useRef<HTMLDialogElement>(null);
-  const detail = useRef<HTMLElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
   const probing = frame.time >= run.firstMatch;
   useLayoutEffect(() => {
     const scroll = detail.current?.querySelector(".hashjoin-flow-scroll");
@@ -317,79 +367,68 @@ const OperatorDetail = ({
       .getBoundingClientRect();
     const box = scroll.getBoundingClientRect();
     if (probe.right > box.right) scroll.scrollLeft = probe.left - box.left - 12;
-  }, [probing]);
-  const [selection, setSelection] = useState<ReactNode>();
-  const inspect = (content: ReactNode) => {
+  }, [probing, id]);
+  const [selection, setSelection] = useState<{
+    title: string;
+    content: ReactNode;
+  }>();
+  const open = (title: string, content: ReactNode) => {
     pause();
-    setSelection(content);
+    setSelection({ title, content });
     dialog.current?.showModal();
   };
+  const node = run.outline.find((entry) => entry.node.id === id)!.node;
   return (
-    <section className="fp-panel fp-focus" ref={detail}>
-      <div className="fp-heading">
-        <button autoFocus className="button secondary" onClick={back}>
-          ← Back to plan
-        </button>
-        <h2>{run.outline.find(({ node }) => node.id === id)!.node.op}</h2>
-        <strong>{details[id]}</strong>
-      </div>
-      {id === "join" ? (
-        <>
-          <p className="fp-join-note">
-            Each probe shows one lookup from its latest batch. Select a probe to
-            inspect all matches. Each partition returns its remaining matches at
-            end of input, even below {fmt(run.batchSize)} rows.
-          </p>
+    <PlanFocus
+      {...{ node, back, switchOperator }}
+      detail={details[id]}
+      explanation={explain[id]}
+      options={run.outline.map(({ node }) => ({
+        id: node.id,
+        label: `${node.op} · ${details[node.id]}`,
+      }))}
+    >
+      {node.id === "join" ? (
+        <div ref={detail}>
           <StationJoinScene
             join={run.operator}
             state={frame.join}
             time={frame.time}
             transfer={run.transfer}
             target={run.batchSize}
-            inspect={inspect}
+            inspect={(content) => open("Join data", content)}
           />
-          <dialog
-            ref={dialog}
-            aria-label="Join data"
-            onKeyDown={(e) => e.stopPropagation()}
-            onClose={() => setSelection(null)}
-          >
-            <div className="fp-heading">
-              <strong>Join data</strong>
-              <button
-                className="button secondary"
-                onClick={() => dialog.current?.close()}
-              >
-                Close
-              </button>
-            </div>
-            <div className="fp-dialog-body">{selection}</div>
-          </dialog>
-        </>
-      ) : (
-        <div className="fp-dialog-body">
-          <p>{explain[id]}</p>
-          <table>
-            <thead>
-              <tr>
-                <th>Partition</th>
-                <th>Rows returned</th>
-                <th>Batches returned</th>
-              </tr>
-            </thead>
-            <tbody>
-              {frame.parts.map((part, p) => (
-                <tr key={p}>
-                  <th style={{ color: dataInk(PARTITION_COLORS[p]) }}>P{p}</th>
-                  <td>{fmt(part.rows[id])}</td>
-                  <td>{part.batches[id]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
+      ) : node.id === "stations" ? (
+        <StationScan run={run} time={frame.time} open={open} />
+      ) : (
+        <PeakOperatorScene
+          {...joinRideFocus(run, frame.time)}
+          {...{ node, reduced, open }}
+          run={run.rides}
+          inspect={(event, pending) =>
+            inspectPeakBatch(run.rides.nodes, open, event, pending)
+          }
+        />
       )}
-    </section>
+      <dialog
+        ref={dialog}
+        aria-label={selection?.title}
+        onKeyDown={(e) => e.stopPropagation()}
+        onClose={() => setSelection(undefined)}
+      >
+        <div className="fp-heading">
+          <h2>{selection?.title}</h2>
+          <button
+            className="button secondary"
+            onClick={() => dialog.current?.close()}
+          >
+            Close
+          </button>
+        </div>
+        <div className="fp-dialog-body">{selection?.content}</div>
+      </dialog>
+    </PlanFocus>
   );
 };
 
@@ -482,7 +521,11 @@ const JoinPreviewPage = () => {
           <div className="fp-workspace">
             {focused ? (
               <OperatorDetail
-                {...{ run, frame, back }}
+                {...{ run, frame, back, reduced }}
+                switchOperator={(id) => {
+                  select(id);
+                  setView((prev) => ({ ...prev, follow: false }));
+                }}
                 id={selected}
                 pause={player.pause}
               />

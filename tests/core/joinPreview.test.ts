@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hourlyCountBranch } from "../../src/core/fullPlans/hourlyPeak.ts";
+import {
+  prepareMemoryScan,
+  scanFrame,
+} from "../../src/core/memoryScanFrame.ts";
 import { schedulePipeline } from "../../src/core/fullPlans/peakPlayback.ts";
 import {
   joinPreview,
   joinPreviewFrame,
+  joinRideFocus,
 } from "../../src/core/fullPlans/joinPreview.ts";
 
 test("incomplete pull clocks and unsynchronized exchange rounds are not modeled", () => {
@@ -87,6 +92,31 @@ test("local build readiness gates pulls, not the slowest build or the first batc
   assert.equal(frame.parts[1].ready, true);
   assert.throws(() => joinPreview([0, 1]), /partition/);
   assert.throws(() => joinPreview([0, 0, -1, 0]), /time/);
+});
+
+test("focused sources, COUNT and projection share staggered plan returns and drain on rewind", () => {
+  const run = joinPreview([8, 0, 1, 2]);
+  const stations = prepareMemoryScan(run.stations.plan);
+  const rides = prepareMemoryScan(run.rides.scanPlayback.plan);
+  for (const time of [...run.stops, 0]) {
+    const frame = joinPreviewFrame(run, time);
+    const detail = joinRideFocus(run, time);
+    const stationFrame = scanFrame(stations, run.stations.schedule, time);
+    const rideFrame = scanFrame(rides, run.rides.scanPlayback.schedule, time);
+    for (const [p, part] of frame.parts.entries()) {
+      assert.equal(stationFrame.lanes[p].outputs.length, part.batches.stations);
+      assert.equal(rideFrame.lanes[p].outputs.length, part.batches.scan);
+      for (const id of ["scan", "count", "trips"] as const) {
+        assert.equal(detail.snapshot.nodes[id][p].outputRows, part.rows[id]);
+      }
+    }
+    assert.deepEqual(
+      detail.frame.flights.map((e) => e.output!.id),
+      frame.flights
+        .filter((e) => e.from !== "stations" && e.from !== "join")
+        .map((e) => e.id),
+    );
+  }
 });
 
 test("the join inspector exposes only ready indexes and completed local lookups", () => {

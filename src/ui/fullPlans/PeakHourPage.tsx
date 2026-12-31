@@ -12,7 +12,6 @@ import {
   inspectStation,
   peakSnapshot,
   simulateHourlyPeak,
-  type PeakEvent,
   type PeakNode,
   type PeakRun,
 } from "../../core/fullPlans/hourlyPeak.ts";
@@ -31,12 +30,11 @@ import { usePlayback } from "../common/usePlayback.ts";
 import {
   initialView,
   number,
-  rowCount,
   shortMode,
   PeakDiagram,
   type Inspect,
 } from "./PeakDiagram.tsx";
-import { PeakFocus } from "./PeakFocus.tsx";
+import { PeakFocus, inspectPeakBatch } from "./PeakFocus.tsx";
 import { PeakComparison } from "./PeakComparison.tsx";
 import { ScanPlanning } from "./ScanPlanning.tsx";
 
@@ -114,61 +112,6 @@ function explain(node: PeakNode["id"], run: PeakRun) {
       return "Return station_id and busiest_hour_trips. The answer is the largest count, not the time of day. The query does not promise output order.";
   }
 }
-
-const BatchTable = ({
-  event,
-  node,
-  pending,
-}: {
-  event: PeakEvent;
-  node: PeakNode;
-  pending?: boolean;
-}) => {
-  const batch = event.output!;
-  const { values, rows } = batch;
-  const hourly = values[0].hour !== undefined;
-  return (
-    <>
-      <p>
-        {pending ? "Not yet read" : `Step ${event.step}`} · {node.op} · P
-        {event.partition} · {rowCount(rows)}
-      </p>
-      {event.node === "scan" && (
-        <p>
-          {"source" in batch &&
-            `Input partition ${batch.source} → scan partition ${event.partition}. `}
-          Contributions grouped within this batch, not final hourly counts.
-        </p>
-      )}
-      <table>
-        <thead>
-          <tr>
-            <th>station_id</th>
-            {hourly && <th>start_hour</th>}
-            <th>
-              {node.op === "ProjectionExec"
-                ? node.alias
-                : node.id === "scan"
-                  ? "Rides in batch"
-                  : node.stage === "count"
-                    ? "COUNT"
-                    : "MAX"}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {values.map((row, i) => (
-            <tr key={i}>
-              <td>{row.station}</td>
-              {hourly && <td>{clock(row.hour!)}</td>}
-              <td>{number(row.trips)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
-  );
-};
 
 const inputBatchCount = (run: PeakRun) =>
   run.data.sourceBatches.reduce((total, n) => total + n, 0);
@@ -619,14 +562,7 @@ const PlanPane = ({
   };
   const node = run.nodes.find((n) => n.id === selected)!;
   const inspect: Inspect = (event, pending) =>
-    open(
-      `RecordBatch ${event.output!.id}`,
-      <BatchTable
-        event={event}
-        node={run.nodes.find((n) => n.id === event.node)!}
-        pending={pending}
-      />,
-    );
+    inspectPeakBatch(run.nodes, open, event, pending);
   const selectNode = (id: PeakNode["id"]) => {
     select(id);
     if (expand) link(run.nodes.find((n) => n.id === id)!.stage);

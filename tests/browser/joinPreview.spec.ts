@@ -80,6 +80,59 @@ test("one join aligns each build, probe and return with its own partition", asyn
   await expect(page.getByTestId("join-output")).toHaveText("0");
 });
 
+test("every physical node opens a live scene and switches without losing the plan position", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await page.getByRole("button", { name: "First match" }).click();
+  const slider = page.getByRole("slider");
+  const step = await slider.inputValue();
+  const focus = page.getByRole("region", { name: "Operator details" });
+  const switcher = focus.getByRole("combobox", { name: "Focus operator" });
+  const nodes = page.locator("[data-plan-node]");
+  const ids = await nodes.evaluateAll((els) =>
+    els.map((el) => el.getAttribute("data-plan-node")!),
+  );
+  for (const id of ids) {
+    await page.locator(`[data-plan-node="${id}"]`).dblclick();
+    await expect(focus.locator('[data-surface="operator"]')).toHaveCount(1);
+    await expect(switcher.locator("option")).toHaveCount(ids.length + 1);
+    await expect(slider).toHaveValue(step);
+    await focus.getByRole("button", { name: "Back to plan" }).click();
+  }
+  await page.locator('[data-plan-node="scan"]').dblclick();
+  await expect(focus).toContainText("partition_sizes=[23, 18, 21, 20]");
+  await switcher.selectOption("count");
+  await expect(focus.locator("[data-partition]")).toHaveCount(4);
+  await expect(focus).toContainText("Group by station_id, start_hour");
+  const output = focus.locator('[data-stage="output"]').first();
+  const batchId = await output.getAttribute("data-batch-id");
+  await switcher.selectOption("trips");
+  await expect(focus.getByTestId("projection-inline")).toHaveCount(4);
+  await focus
+    .locator(`[data-stage="transfer"][data-batch-id="${batchId}"]`)
+    .click();
+  await expect(page.getByRole("dialog")).toContainText("start_hour");
+  await page.keyboard.press("Escape");
+  await expect(slider).toHaveValue(step);
+  await switcher.selectOption("stations");
+  await expect(focus).toContainText("partition_sizes=[1, 1, 1, 1]");
+  await slider.press("Home");
+  await focus.locator('[data-stage="input"]').first().click();
+  await expect(page.getByRole("dialog")).toContainText("Dock 1");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await switcher.selectOption("join");
+  await expect(focus.getByTestId("join-flow-scroll")).toBeVisible();
+  await switcher.selectOption("count");
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  await slider.press("End");
+  for (const id of ["stations", "scan", "trips", "count"]) {
+    await switcher.selectOption(id);
+    await expect(focus.locator("[data-stage]")).toHaveCount(0);
+  }
+});
+
 test("build and probe branches share the live playhead and drain independently", async ({
   page,
 }) => {

@@ -16,8 +16,10 @@ buffers and all connections are empty. The left half of `HashJoinExec`
 holds four station indexes. Each probe buffer on the right sits directly
 above its input partition and below its output stream.
 
-Double-click, tap or press Enter on `HashJoinExec` to open the Basic Operator
-scene at the same playhead. Each probe shows one example from its last
+Double-click, tap or press Enter on any operator to open its live scene.
+Use **Jump to operator** to switch between the station scan, ride scan,
+COUNT, projection and join at the same playhead. Dotted links connect each
+probe to its build index. Each probe shows one example from its last
 completed batch. Select a build table, probe, moving batch or output to pause
 and inspect rows. Closing data returns to the scene; Back or Escape returns
 to the plan. Opening or leaving the scene does not pause playback.
@@ -32,8 +34,8 @@ because this sample has one station for every probe key. The shared
 staggered starts, durations, intermediate counts at each step and order of
 completion illustrate one schedule; only the totals below were observed.
 
-Mixed input, downstream MAX and projection, detailed views of the other operators,
-Compare and host discovery are outside this preview. The dev-only route is
+Mixed input, downstream MAX and projection, Compare and host discovery
+are outside this preview. The dev-only route is
 not a lesson ID and must not be added to the released manifest.
 
 ## Reproduce the evidence
@@ -115,8 +117,8 @@ This is internal buffering, not a new plan node or an all-partitions barrier.
 
 Teach **matched**, **buffered**, and **returned to MAX** separately. For
 example, on sorted input, after the first match show the buffered count
-increase while MAX still has no input. The existing scalar batch assembler
-reproduces four end-of-stream tails with the modeled sorted projection.
+increase while MAX still has no input. The shared HashJoin model returns
+four end-of-stream batches with the modeled sorted projection.
 That check is not a recording of partition splits, polling, memory, timing
 or first-result order. Do not reuse the first lesson's 75% station totals.
 Compare equal **rides** read; report station build progress separately.
