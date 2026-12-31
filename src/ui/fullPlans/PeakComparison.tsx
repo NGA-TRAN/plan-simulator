@@ -74,7 +74,7 @@ export const PeakComparison = ({
       milestones={milestones}
       extra={toggleTracker}
       takeaway={takeaway(mixed, sorted)}
-      note="Scans return whole batches and can pass the target. Open COUNT groups show retained state across partitions, not memory in bytes."
+      note="Scans return whole batches and can pass the target. Open COUNT groups show retained state across partitions rather than memory in bytes."
     />
   );
 };

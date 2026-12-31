@@ -112,7 +112,7 @@ function explain(node: PeakNode["id"], run: PeakRun) {
         ? "MAX can finish a station when it receives the first completed count for another station, or its input stream ends. Seeing a new station at the scan is not enough."
         : "Take the largest of each station’s local maxima. There is now one answer per active station.";
     case "result":
-      return "Return station_id and busiest_hour_trips. The answer is the largest count, not the time of day. The query does not promise output order.";
+      return "Return station_id and busiest_hour_trips. The answer is the largest count rather than the time of day. The query does not promise output order.";
   }
 }
 
@@ -277,7 +277,7 @@ const StationTracker = ({
     if (countsClosed && trips === null)
       return "No rides means no group. The query does not return a zero.";
     if (peak !== null)
-      return `Station ${station} is complete. MAX picked the largest hourly count, not a winning hour.`;
+      return `Station ${station} is complete. MAX picked the largest hourly count rather than a winning hour.`;
     if (mixed && run.pressure && !countsClosed)
       return "The same station and hour can appear in several partial batches from one partition. Final COUNT adds every contribution.";
     if (mixed)
@@ -427,12 +427,12 @@ export const PeakHourLesson = ({
             <h1>Peak hour counts</h1>
             <p>
               {comparing
-                ? `Same SQL and ${number(sample.rideCount)} rides. Compare when results appear, not elapsed time.`
+                ? `Same SQL and ${number(sample.rideCount)} rides. Compare when results appear rather than elapsed time.`
                 : "Count rides by station and hour, then find each station’s highest count."}
             </p>
             <p>
               Execution is simulated from the DataFusion physical plan and
-              operator behavior, not recorded from a query run.
+              operator behavior rather than recorded from a query run.
             </p>
           </div>
           <LayoutChoice
@@ -468,7 +468,8 @@ export const PeakHourLesson = ({
         </div>
         <p className="fp-note">
           DataFusion {plans[layout].run.engineVersion} physical plan · Modeled
-          batches and teaching steps, not recorded timing or worker activity.
+          batches and teaching steps rather than recorded timing or worker
+          activity.
         </p>
       </div>
     </div>
@@ -662,8 +663,8 @@ const PlanPane = ({
                 When a Partial hash aggregate can’t grow its memory reservation,
                 DataFusion can automatically emit partial states early. Here we
                 assume this happens after every input batch for Partial COUNT.
-                This is a teaching exercise, not an observed event or a Query
-                Engine setting. Changing it resets only this plan.
+                This is a teaching exercise rather than an observed event or a
+                Query Engine setting. Changing it resets only this plan.
               </p>
             </details>
           </>

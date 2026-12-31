@@ -68,9 +68,9 @@ export const StationJoin = ({
       navigation={navigation}
       run={timeline}
       operator="HashJoinExec"
-      title="Build a table. Stream the other side."
+      title="Hash join"
       subtitle="Watch a partitioned join combine small sets of matches into one output batch."
-      modelNote="Synthetic stations and rides · modeled DataFusion 56 behavior · illustrative schedule, not a replay"
+      modelNote="Synthetic stations and rides · modeled DataFusion 56 behavior · illustrative schedule"
       onDefault={() => set({ ...defaults })}
       settings={
         <form onSubmit={(e) => e.preventDefault()}>
@@ -109,7 +109,7 @@ export const StationJoin = ({
       }
       guide={
         <>
-          <h2>Left builds; right probes</h2>
+          <h2>Build and probe sides</h2>
           <p>
             Blue batches on the left contain stations. Amber batches on the
             right contain rides. Each probe uses its own partition’s index,
@@ -118,10 +118,10 @@ export const StationJoin = ({
           </p>
           <h3>Batch coalescing inside HashJoinExec</h3>
           <p>
-            This is a Partitioned join, not a separate join mode. Each input
-            tile is a batch. Select a build table to inspect the index or a
-            probe lane to compare buffered matches with returned rows. Only
-            returned batches move up the output arrows.
+            This runs in Partitioned mode. Each input tile is a batch. Select a
+            build table to inspect the index or a probe lane to compare buffered
+            matches with returned rows. Only returned batches move up the output
+            arrows.
           </p>
           <p>
             The inner join matches station = ref. The ride with ref 9 has no

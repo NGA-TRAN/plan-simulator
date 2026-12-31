@@ -23,8 +23,8 @@ export const AggregateGuide = () => (
     <p>
       First output counts rows consumed across all inputs when the first batch
       leaves the operator. The counts come from DataFusion; input order, group
-      lifetimes and timing are modeled. Partial clustering is an input property,
-      not the Partial aggregation stage.
+      lifetimes and timing are modeled. Partial clustering is an input property
+      rather than the Partial aggregation stage.
     </p>
     <p>
       Pipeline streaming means completed groups can produce final values while

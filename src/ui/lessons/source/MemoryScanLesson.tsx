@@ -118,8 +118,8 @@ export const MemoryScanLesson = ({
       navigation={navigation}
       operator="DataSourceExec"
       title="In-memory scans"
-      subtitle="How does DataFusion organize in-memory batches into scan partitions?"
-      modelNote="DataFusion 56 memory plans · modeled polls and timing · one output stream per scan partition, not necessarily one worker"
+      subtitle="See how DataFusion groups in-memory batches into scan partitions."
+      modelNote="DataFusion 56 memory plans · modeled polls and timing · one output stream per scan partition"
       run={run}
       onDefault={onDefault}
       settings={
@@ -172,19 +172,20 @@ export const MemoryScanLesson = ({
       inspector={(time) => <Inspector run={run} time={time} />}
       guide={
         <div className="guide-content">
-          <h2>Read the plan first</h2>
+          <h2>Reading the physical plan</h2>
           <p>
             For this memory source, partition_sizes counts assigned
-            RecordBatches, not rows. DataFusion can regroup whole batches during
-            planning. It does not hash rides by station or add a RepartitionExec
-            here.
+            RecordBatches rather than rows. DataFusion can regroup whole batches
+            during planning. It does not hash rides by station or add a
+            RepartitionExec here.
           </p>
           <p>
-            Input partitions describe how the dataset was stored, not another
-            operator. Blue and amber bands identify the original partition. We
-            checked the assignments using ride IDs in DataFusion 56. The target
-            partition count is a request, not a guarantee. Each scan partition
-            produces an output stream. That does not imply a dedicated worker.
+            Input partitions describe how the dataset was stored rather than a
+            separate operator. Blue and amber bands identify the original
+            partition. We checked the assignments using ride IDs in DataFusion
+            56. The target partition count is a hint rather than a guarantee.
+            Each scan partition produces an output stream. That does not imply a
+            dedicated worker.
           </p>
           <p>
             Choose Physical plan only. Labels such as P0·1 identify planned
@@ -220,7 +221,7 @@ export const MemoryScanLesson = ({
             Each scan step polls every open stream once. With FilterExec, the
             next event shows the filter consuming the batch. Only batches still
             in transit appear between operators. Inspect data keeps the complete
-            history. This is a teaching schedule, not recorded timing.
+            history. This uses a teaching schedule rather than recorded timing.
           </p>
         </div>
       }
