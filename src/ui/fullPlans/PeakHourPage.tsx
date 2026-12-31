@@ -63,6 +63,7 @@ function usePlan(layout: FullPlanLayout, pressure = false) {
   const [view, setView] = useState(() => initialView(layout === "original"));
   const [selected, select] = useState<PeakNode["id"]>("scan");
   const [focused, setFocused] = useState(false);
+  const [treeOpen, setTreeOpen] = useState(false);
   return {
     run,
     frame,
@@ -74,6 +75,8 @@ function usePlan(layout: FullPlanLayout, pressure = false) {
     select,
     focused,
     setFocused,
+    treeOpen,
+    toggleTree: () => setTreeOpen((open) => !open),
   };
 }
 
@@ -615,6 +618,7 @@ const PlanPane = ({
   const { step } = frame;
   const seek = (next: number) => player.seek(run.stops[next]);
   const [restoreFocus, setRestoreFocus] = useState(false);
+  const [fromTree, setFromTree] = useState(false);
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<{ title: string; content: ReactNode }>();
@@ -637,7 +641,8 @@ const PlanPane = ({
     select(id);
     if (expand) link(run.nodes.find((n) => n.id === id)!.stage);
   };
-  const focus = (id: PeakNode["id"]) => {
+  const focus = (id: PeakNode["id"], tree = false) => {
+    setFromTree(tree);
     selectNode(id);
     setFocused(true);
   };
@@ -880,10 +885,13 @@ const PlanPane = ({
             setView={setView}
             selected={selected}
             select={selectNode}
+            treeOpen={plan.treeOpen}
+            toggleTree={plan.toggleTree}
             comparing={!!expand}
             related={related}
             focus={focus}
             restoreFocus={restoreFocus}
+            restoreTree={fromTree}
             inspect={inspect}
           />
         )}

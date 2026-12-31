@@ -40,6 +40,26 @@ export const shortMode = (node: PeakNode) => {
 };
 
 type Snapshot = ReturnType<typeof peakSnapshot>;
+function activity(id: PeakNode["id"], snapshot: Snapshot, frame: PeakFrame) {
+  const parts = snapshot.nodes[id];
+  // One stable lifecycle per operator. Individual transfers overlap work and
+  // can be shorter than a frame; show their detail only in the diagram.
+  if (frame.flights.some((event) => event.node === id)) return "Active";
+  if (parts.every((p) => p.ended)) return "Done";
+  if (
+    frame.working.some((event) => event.node === id) ||
+    parts.some((p) => p.inputRows || p.returned || p.ended)
+  )
+    return "Active";
+  return "Waiting";
+}
+
+const treeDetail = (node: PeakNode) => {
+  if (node.op === "DataSourceExec") return "rides · in memory";
+  if (node.op === "ProjectionExec") return node.alias;
+  return shortMode(node);
+};
+
 const partitionX = (p: number) => 344 + p * 166;
 const height = 62;
 const gap = 96;
@@ -201,10 +221,13 @@ export const PeakDiagram = ({
   reduced,
   selected,
   select,
+  treeOpen,
+  toggleTree,
   comparing,
   related,
   focus,
   restoreFocus,
+  restoreTree,
   inspect,
   view,
   setView,
@@ -215,16 +238,22 @@ export const PeakDiagram = ({
   reduced: boolean;
   selected: PeakNode["id"];
   select: (node: PeakNode["id"]) => void;
+  treeOpen: boolean;
+  toggleTree: () => void;
   comparing: boolean;
   related?: PeakNode["stage"];
-  focus: (node: PeakNode["id"]) => void;
+  focus: (node: PeakNode["id"], tree?: boolean) => void;
   restoreFocus: boolean;
+  restoreTree: boolean;
   inspect: Inspect;
   view: View;
   setView: Dispatch<SetStateAction<View>>;
 }) => {
   const clip = useId().replace(/:/g, "");
   const viewport = useRef<HTMLDivElement>(null);
+  const tree = useRef<HTMLElement>(null);
+  const treeButton = useRef<HTMLButtonElement>(null);
+  const treeTouch = useRef(false);
   const drag = useRef<{
     x: number;
     y: number;
@@ -234,11 +263,12 @@ export const PeakDiagram = ({
   const moved = useRef(false);
   const touch = useRef(false);
   const { zoom } = view;
-  const lastMode = useRef<boolean>();
+  const mode = `${comparing}-${treeOpen}`;
+  const lastMode = useRef<string>();
   useLayoutEffect(() => {
-    if (lastMode.current === comparing) return;
+    if (lastMode.current === mode) return;
     const mounted = lastMode.current === undefined;
-    lastMode.current = comparing;
+    lastMode.current = mode;
     const el = viewport.current!;
     el.scrollTo(
       view.left * (el.scrollWidth - el.clientWidth),
@@ -248,7 +278,10 @@ export const PeakDiagram = ({
       const card = el.querySelector<SVGGElement>(
         `[data-plan-node="${selected}"]`,
       )!;
-      card.focus({ preventScroll: true });
+      const entry =
+        restoreTree &&
+        tree.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+      (entry || card).focus({ preventScroll: true });
       const bounds = card.getBoundingClientRect(),
         box = el.getBoundingClientRect();
       if (bounds.top < box.top || bounds.bottom > box.bottom)
@@ -256,19 +289,30 @@ export const PeakDiagram = ({
           top: bounds.top - box.top - (box.height - bounds.height) / 2,
         });
     }
-  }, [comparing, restoreFocus, selected, view.left, view.top]);
+  }, [mode, restoreFocus, restoreTree, selected, view.left, view.top]);
+  // Keep selection visible inside the outline without scrolling the host page.
+  useLayoutEffect(() => {
+    const list = tree.current;
+    const entry = list?.querySelector<HTMLButtonElement>(
+      '[aria-pressed="true"]',
+    );
+    if (!list || !entry) return;
+    const box = list.getBoundingClientRect();
+    const bounds = entry.getBoundingClientRect();
+    if (bounds.top < box.top || bounds.bottom > box.bottom)
+      list.scrollTop += bounds.top - box.top - (box.height - bounds.height) / 2;
+  }, [selected, mode]);
   const { time, flights, working } = frame;
-  // Follow the furthest stage reached, not whichever input returned last.
-  // Concurrent scan work should never pull the camera back down the plan.
-  const target = run.nodes.reduce<PeakNode["id"]>(
-    (last, node) =>
-      snapshot.nodes[node.id].some(
-        (p) => p.inputRows || p.returned || p.ended,
-      ) || working.some((e) => e.node === node.id)
-        ? node.id
-        : last,
-    "scan",
+  // Prefer work closest to the root, even when the scan is still running.
+  const states = new Map(
+    run.outline.map(({ node }) => [
+      node.id,
+      activity(node.id, snapshot, frame),
+    ]),
   );
+  const target =
+    run.outline.find(({ node }) => states.get(node.id) !== "Waiting")?.node
+      .id ?? "scan";
   const previous = useRef({ target, follow: view.follow, jump: view.jump });
   useLayoutEffect(() => {
     const last = previous.current;
@@ -302,6 +346,21 @@ export const PeakDiagram = ({
     el.scrollTo({ top: el.scrollTop, behavior: "instant" });
     setView((prev) => ({ ...prev, follow: false }));
   };
+  const locate = (id: PeakNode["id"]) => {
+    explore();
+    select(id);
+    const el = viewport.current!;
+    const card = el
+      .querySelector(`[data-plan-node="${id}"]`)!
+      .getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    el.scrollBy({
+      top: card.top - box.top - (box.height - card.height) / 2,
+      // Keep the operator name in view when a whole row cannot fit.
+      left: card.left - box.left - Math.max(12, (box.width - card.width) / 2),
+      behavior: "instant",
+    });
+  };
   const scale = (value: number) => {
     setView((prev) => ({ ...prev, zoom: Math.max(0.25, Math.min(2, value)) }));
   };
@@ -329,7 +388,18 @@ export const PeakDiagram = ({
   return (
     <section className="fp-panel fp-plan" aria-label="Physical plan">
       <div className="fp-heading">
-        <h2>Physical plan</h2>
+        <div className="fp-plan-title">
+          <h2>Physical plan</h2>
+          <button
+            className="button secondary"
+            ref={treeButton}
+            aria-expanded={treeOpen}
+            aria-controls={treeOpen ? `${clip}-tree` : undefined}
+            onClick={toggleTree}
+          >
+            Plan tree
+          </button>
+        </div>
         <span className="fp-direction">
           ↑ Read bottom to top · Double-click an operator to focus
         </span>
@@ -367,6 +437,50 @@ export const PeakDiagram = ({
           <button onClick={fit}>Fit plan</button>
         </div>
       </div>
+      {treeOpen && (
+        <nav
+          className="fp-tree"
+          aria-label="Physical operator tree"
+          id={`${clip}-tree`}
+          ref={tree}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              toggleTree();
+              treeButton.current?.focus();
+            }
+          }}
+        >
+          <ol>
+            {run.outline.map(({ node, depth, role }) => (
+              <li key={node.id} style={{ marginLeft: depth * 7 }}>
+                <button
+                  data-tree-node={node.id}
+                  aria-pressed={selected === node.id}
+                  onPointerDown={(e) => {
+                    treeTouch.current = e.pointerType === "touch";
+                  }}
+                  onClick={(e) => {
+                    if (treeTouch.current || e.detail === 0) {
+                      explore();
+                      focus(node.id, true);
+                    } else locate(node.id);
+                  }}
+                  onDoubleClick={() => focus(node.id, true)}
+                >
+                  <strong>
+                    {role && `${role === "build" ? "Build" : "Probe"} · `}
+                    {node.op}
+                  </strong>
+                  <span data-state={states.get(node.id)}>
+                    {states.get(node.id)}
+                  </span>
+                  <small>{treeDetail(node)}</small>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <div
         className="fp-viewport"
         ref={viewport}
@@ -523,10 +637,8 @@ export const PeakDiagram = ({
             const partitions = snapshot.nodes[node.id];
             const updates = working.filter((e) => e.node === node.id);
             const transfers = flights.filter((e) => e.node === node.id);
-            const active =
-              partitions.some((p) => p.inputRows || p.returned) ||
-              updates.length > 0;
-            const done = partitions.every((p) => p.ended) && !transfers.length;
+            const active = states.get(node.id) === "Active";
+            const done = states.get(node.id) === "Done";
             const isHash = node.op === "RepartitionExec";
             const linked = node.stage === related;
             return (
