@@ -62,6 +62,16 @@ test("one join aligns each build, probe and return with its own partition", asyn
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Dock 1");
   await expect(dialog).toContainText("trips");
+  const buildRows = dialog.getByRole("table").nth(2);
+  await expect(buildRows.getByRole("columnheader")).toHaveText([
+    "row ID",
+    "id",
+    "name",
+    "source IDs",
+  ]);
+  await expect(
+    buildRows.locator("tbody tr").first().getByRole("cell"),
+  ).toHaveText(["S1", "1", "Dock 1", "S1"]);
   await page.keyboard.press("Escape");
   await expect(flow).toBeVisible();
   await page.getByRole("button", { name: "Compact view" }).click();
