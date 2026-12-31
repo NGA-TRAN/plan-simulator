@@ -30,8 +30,10 @@ jobs:
       - name: Cache locked WASM build and tooling
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: datafusion-wasm/target
-          key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('datafusion-wasm/Cargo.lock', 'datafusion-wasm/Cargo.toml', 'datafusion-wasm/rust-toolchain.toml', 'datafusion-wasm/.cargo/config.toml') }}
+          path: |
+            datafusion-wasm/target
+            ~/.cargo/registry
+          key: wasm-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('datafusion-wasm/Cargo.lock', 'datafusion-wasm/Cargo.toml', 'datafusion-wasm/rust-toolchain.toml', 'datafusion-wasm/.cargo/config.toml') }}
       - name: Install pinned wasm-bindgen
         working-directory: datafusion-wasm
         run: cargo install --locked --version '=0.2.100' --bin wasm-bindgen --root target/wasm-tools wasm-bindgen-cli
