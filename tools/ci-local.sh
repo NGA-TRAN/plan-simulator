@@ -19,11 +19,6 @@ if [[ $(wasm-bindgen --version 2>/dev/null || true) != 'wasm-bindgen 0.2.100' ]]
   echo "Need wasm-bindgen 0.2.100; see datafusion-wasm/README.md." >&2
   exit 1
 fi
-# Clippy also builds C dependencies, before build.sh selects its own tools.
-if [[ -z ${AR_wasm32_unknown_unknown:-} ]] && command -v llvm-ar >/dev/null; then
-  export AR_wasm32_unknown_unknown
-  AR_wasm32_unknown_unknown=$(command -v llvm-ar)
-fi
 
 version=$(node -p "require('./package.json').devDependencies['@playwright/test']")
 image="mcr.microsoft.com/playwright:v${version}-noble"
@@ -32,11 +27,8 @@ git status --short
 
 # Older build scripts always read target/ and Vite always reads public/datafusion/.
 unset CARGO_TARGET_DIR DATAFUSION_WASM_OUT_DIR
-(
-  cd datafusion-wasm
-  cargo fmt --check
-  cargo clippy --locked --release --target wasm32-unknown-unknown --lib -- -D warnings
-)
+(cd datafusion-wasm && cargo fmt --check)
+sh datafusion-wasm/build.sh --clippy
 npm run build:datafusion
 
 node --test tools/wasm-notices/generate.test.mjs
