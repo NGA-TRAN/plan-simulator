@@ -70,10 +70,21 @@ It tracks the furthest operator reached even if earlier operators are still
 working. Pan, scroll or select an operator to take control of the viewport.
 Re-enable **Follow flow** to catch up without seeking the simulation.
 
+**Plan tree** opens an optional root-first outline, in the same order as the
+physical plan in **View SQL & plan**. The animation still flows upward. Each
+entry shows the physical name, what distinguishes it from similar operators
+and its state on this playhead: Waiting, Active (started but not fully
+drained) or Done. Active does not mean a worker is currently using the CPU.
+Click to locate an operator without seeking or pausing. The outline sits
+beside the animation on wide screens and above it in narrow panes. In
+Compare, opening one plan’s outline closes the other.
+
 Double-click an operator, tap it, press Enter or Space, or select it and
 choose **Inspect operator**. Use **Jump to operator** in details to switch
 directly to another stage. Entering focus, switching operators and returning
 via **Back to plan** or Escape keep the same playhead running or paused.
+When opened from the outline, Back restores keyboard focus to the selected
+entry. Escape from an entry closes the outline.
 Opening a batch or the SQL dialog pauses playback for reading.
 
 - `DataSourceExec` uses the Basic Operators memory scan with the plan's own

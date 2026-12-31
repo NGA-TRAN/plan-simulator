@@ -458,6 +458,7 @@ export const PeakHourLesson = ({
     original: usePlan("original", pressure),
   };
   const [comparing, compare] = useState(false);
+  const [tree, showTree] = useState<FullPlanLayout>();
   const [related, link] = useState<PeakNode["stage"]>();
   const [station, follow] = useState(1);
   const [hour, chooseHour] = useState(0);
@@ -562,6 +563,10 @@ export const PeakHourLesson = ({
             <PlanPane
               key={plan.run.layout}
               plan={plan}
+              treeOpen={tree === plan.run.layout}
+              toggleTree={() =>
+                showTree(tree === plan.run.layout ? undefined : plan.run.layout)
+              }
               reduced={reduced}
               expand={comparing ? () => single(plan.run.layout) : undefined}
               related={comparing ? related : undefined}
@@ -585,6 +590,8 @@ export const PeakHourLesson = ({
 
 const PlanPane = ({
   plan,
+  treeOpen,
+  toggleTree,
   reduced,
   expand,
   related,
@@ -596,6 +603,8 @@ const PlanPane = ({
   onOpenInQueryEngine,
 }: {
   plan: Plan;
+  treeOpen: boolean;
+  toggleTree: () => void;
   reduced: boolean;
   expand?: () => void;
   related?: PeakNode["stage"];
@@ -615,6 +624,7 @@ const PlanPane = ({
   const { step } = frame;
   const seek = (next: number) => player.seek(run.stops[next]);
   const [restoreFocus, setRestoreFocus] = useState(false);
+  const [fromTree, setFromTree] = useState(false);
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<{ title: string; content: ReactNode }>();
@@ -637,7 +647,8 @@ const PlanPane = ({
     select(id);
     if (expand) link(run.nodes.find((n) => n.id === id)!.stage);
   };
-  const focus = (id: PeakNode["id"]) => {
+  const focus = (id: PeakNode["id"], tree = false) => {
+    setFromTree(tree);
     selectNode(id);
     setFocused(true);
   };
@@ -880,10 +891,13 @@ const PlanPane = ({
             setView={setView}
             selected={selected}
             select={selectNode}
+            treeOpen={treeOpen}
+            toggleTree={toggleTree}
             comparing={!!expand}
             related={related}
             focus={focus}
             restoreFocus={restoreFocus}
+            restoreTree={fromTree}
             inspect={inspect}
           />
         )}

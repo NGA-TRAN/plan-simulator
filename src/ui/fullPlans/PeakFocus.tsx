@@ -477,9 +477,8 @@ const Streams = ({
   const width = 16 + pitch * run.scan.length;
   const bottom = node.op === "ProjectionExec" ? 410 : 310;
   const { time, flights, working } = frame;
-  const upstream = run.nodes[run.nodes.findIndex((n) => n.id === node.id) - 1];
   const inputs = run.events.filter(
-    (e) => e.node === upstream.id && e.output && e.step <= snapshot.step,
+    (e) => e.node === node.input && e.output && e.step <= snapshot.step,
   );
   const history = run.events.filter(
     (e) => e.node === node.id && e.step <= snapshot.step,
@@ -539,7 +538,7 @@ const Streams = ({
             ? inputs.find((e) => e.output === work.input)
             : undefined;
           const incoming = flights.filter(
-            (e) => e.node === upstream.id && e.partition === p,
+            (e) => e.node === node.input && e.partition === p,
           );
           const outgoing = flights.filter(
             (e) => e.node === node.id && e.partition === p,
@@ -697,7 +696,7 @@ export const PeakFocus = (props: Props) => {
           <option value="" disabled>
             Jump to operator…
           </option>
-          {[...run.nodes].reverse().map((option) => (
+          {run.outline.map(({ node: option }) => (
             <option
               key={option.id}
               value={option.id}

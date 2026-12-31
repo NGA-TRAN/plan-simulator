@@ -359,6 +359,87 @@
 .fp-plan {
   overflow: hidden;
 }
+.fp-tree {
+  overflow: auto;
+  max-height: min(32vh, 252px);
+  border-bottom: 1px solid var(--border);
+  overscroll-behavior: contain;
+}
+.fp-tree ol {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+.fp-tree li {
+  position: relative;
+}
+.fp-tree li + li::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -4px;
+  width: 4px;
+  height: 27px;
+  border-left: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+  border-bottom-left-radius: 3px;
+  pointer-events: none;
+}
+.fp-tree button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 6px 8px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fp-tree small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fp-tree span {
+  font-size: 11px;
+  color: var(--muted);
+  align-self: center;
+}
+.fp-tree [data-state="Active"] {
+  color: var(--accent);
+  font-weight: 650;
+}
+.fp-tree [data-state="Done"] {
+  color: var(--success);
+}
+.fp-tree button:hover,
+.fp-tree button[aria-pressed="true"],
+.fp-plan button[aria-expanded="true"] {
+  background: var(--accent-surface);
+  color: var(--accent);
+}
+.fp-tree button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+@container plan (min-width: 980px) {
+  .fp-workspace:not(:has(.fp-tracker)) .fp-plan:has(.fp-tree) {
+    display: grid;
+    grid-template-columns: 282px minmax(0, 1fr);
+  }
+  .fp-plan .fp-heading {
+    grid-column: 1 / -1;
+  }
+  .fp-workspace:not(:has(.fp-tracker)) .fp-tree {
+    max-height: none;
+    contain: size;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+  }
+}
 .fp-heading {
   padding: 10px 18px;
   min-height: 57px;

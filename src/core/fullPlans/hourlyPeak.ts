@@ -2,20 +2,28 @@ import type { FullPlanLayout } from "../../fullPlans/contract.ts";
 import type { AggregateRow } from "../aggregate.ts";
 import { BatchAssembler } from "../repartition.ts";
 import { hourlyPeakInput, type HourCount } from "./hourlyPeakInput.ts";
+import { planOutline } from "./planOutline.ts";
 
 // These unary pipelines are the reviewed typed counterparts of the two
 // physical plans. stage links corresponding work across different layouts.
 const pair = ["station_id", "start_hour"] as const;
 const station = ["station_id"] as const;
-const scan = { id: "scan", op: "DataSourceExec", stage: "scan" } as const;
+const scan = {
+  id: "scan",
+  op: "DataSourceExec",
+  stage: "scan",
+  input: null,
+} as const;
 const trips = {
   id: "trips",
+  input: "count",
   op: "ProjectionExec",
   stage: "trips",
   alias: "trips",
 } as const;
 const result = {
   id: "result",
+  input: "max",
   op: "ProjectionExec",
   stage: "result",
   alias: "busiest_hour_trips",
@@ -36,20 +44,68 @@ const max = {
 const plans = {
   original: [
     scan,
-    { ...count, id: "partial-count", mode: "Partial", clustering: "None" },
-    { id: "hash-count", op: "RepartitionExec", stage: "count", keys: pair },
-    { ...count, id: "count", mode: "FinalPartitioned", clustering: "None" },
+    {
+      ...count,
+      id: "partial-count",
+      input: "scan",
+      mode: "Partial",
+      clustering: "None",
+    },
+    {
+      id: "hash-count",
+      input: "partial-count",
+      op: "RepartitionExec",
+      stage: "count",
+      keys: pair,
+    },
+    {
+      ...count,
+      id: "count",
+      input: "hash-count",
+      mode: "FinalPartitioned",
+      clustering: "None",
+    },
     trips,
-    { ...max, id: "partial-max", mode: "Partial", clustering: "None" },
-    { id: "hash-max", op: "RepartitionExec", stage: "max", keys: station },
-    { ...max, id: "max", mode: "FinalPartitioned", clustering: "None" },
+    {
+      ...max,
+      id: "partial-max",
+      input: "trips",
+      mode: "Partial",
+      clustering: "None",
+    },
+    {
+      id: "hash-max",
+      input: "partial-max",
+      op: "RepartitionExec",
+      stage: "max",
+      keys: station,
+    },
+    {
+      ...max,
+      id: "max",
+      input: "hash-max",
+      mode: "FinalPartitioned",
+      clustering: "None",
+    },
     result,
   ],
   ranges: [
     scan,
-    { ...count, id: "count", mode: "SinglePartitioned", clustering: "Full" },
+    {
+      ...count,
+      id: "count",
+      input: "scan",
+      mode: "SinglePartitioned",
+      clustering: "Full",
+    },
     trips,
-    { ...max, id: "max", mode: "SinglePartitioned", clustering: "Full" },
+    {
+      ...max,
+      id: "max",
+      input: "trips",
+      mode: "SinglePartitioned",
+      clustering: "Full",
+    },
     result,
   ],
 } as const;
@@ -295,7 +351,9 @@ export function simulateHourlyPeak(
   if (pressure && layout !== "original")
     throw new Error("Memory pressure requires the mixed layout");
   const input = hourlyPeakInput(layout);
-  const nodes = plans[layout];
+  const outline = planOutline<PeakNode>(plans[layout], "result");
+  // This lesson has only unary operators; its flow is the reverse of the tree.
+  const nodes = outline.map(({ node }) => node).reverse();
   const partitions = input.scan.length;
   const events: PeakEvent[] = [];
   let stream: PeakEvent[] = [];
@@ -340,6 +398,7 @@ export function simulateHourlyPeak(
     ...input,
     layout,
     pressure,
+    outline,
     nodes,
     events,
     hourly,
