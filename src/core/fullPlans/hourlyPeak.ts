@@ -41,7 +41,7 @@ const max = {
   keys: station,
 } as const;
 
-const plans = {
+const countBranches = {
   original: [
     scan,
     {
@@ -66,6 +66,23 @@ const plans = {
       clustering: "None",
     },
     trips,
+  ],
+  ranges: [
+    scan,
+    {
+      ...count,
+      id: "count",
+      input: "scan",
+      mode: "SinglePartitioned",
+      clustering: "Full",
+    },
+    trips,
+  ],
+} as const;
+
+const plans = {
+  original: [
+    ...countBranches.original,
     {
       ...max,
       id: "partial-max",
@@ -90,15 +107,7 @@ const plans = {
     result,
   ],
   ranges: [
-    scan,
-    {
-      ...count,
-      id: "count",
-      input: "scan",
-      mode: "SinglePartitioned",
-      clustering: "Full",
-    },
-    trips,
+    ...countBranches.ranges,
     {
       ...max,
       id: "max",
@@ -344,40 +353,60 @@ function exchange(
   return events;
 }
 
+/** The join preset shares the entire rides → COUNT → trips subplan.
+ * Resolve streams by physical input, never the previous array position. */
+export function hourlyCountBranch(layout: FullPlanLayout) {
+  return pipeline(layout, countBranches[layout], "trips", false);
+}
+
+function pipeline(
+  layout: FullPlanLayout,
+  plan: readonly PeakNode[],
+  root: NodeId,
+  pressure: boolean,
+) {
+  const input = hourlyPeakInput(layout);
+  const outline = planOutline(plan, root);
+  const nodes = outline.map(({ node }) => node).reverse();
+  const partitions = input.scan.length;
+  const events: PeakEvent[] = [];
+  const outputs = new Map<NodeId, PeakEvent[]>();
+  for (const node of nodes) {
+    const upstream = node.input === null ? [] : outputs.get(node.input);
+    if (!upstream) throw new Error(`Missing input for ${node.id}`);
+    let stream: PeakEvent[];
+    switch (node.op) {
+      case "DataSourceExec":
+        stream = scanEvents(input.scan);
+        break;
+      case "AggregateExec":
+        stream = aggregate(node, upstream, partitions, pressure);
+        break;
+      case "ProjectionExec":
+        stream = project(node, upstream);
+        break;
+      case "RepartitionExec":
+        stream = exchange(node, upstream, partitions, input.batchSize);
+        break;
+      default:
+        throw new Error("Unsupported Peak hour operator");
+    }
+    outputs.set(node.id, stream);
+    events.push(...stream);
+  }
+  // Stable sort preserves upstream-before-downstream and lane order for ties.
+  events.sort((a, b) => a.step - b.step);
+  return { ...input, layout, pressure, outline, nodes, events };
+}
+
 export function simulateHourlyPeak(
   layout: FullPlanLayout,
   { pressure = false }: { pressure?: boolean } = {},
 ) {
   if (pressure && layout !== "original")
     throw new Error("Memory pressure requires the mixed layout");
-  const input = hourlyPeakInput(layout);
-  const outline = planOutline<PeakNode>(plans[layout], "result");
-  // This lesson has only unary operators; its flow is the reverse of the tree.
-  const nodes = outline.map(({ node }) => node).reverse();
-  const partitions = input.scan.length;
-  const events: PeakEvent[] = [];
-  let stream: PeakEvent[] = [];
-  for (const node of nodes) {
-    switch (node.op) {
-      case "DataSourceExec":
-        stream = scanEvents(input.scan);
-        break;
-      case "AggregateExec":
-        stream = aggregate(node, stream, partitions, pressure);
-        break;
-      case "ProjectionExec":
-        stream = project(node, stream);
-        break;
-      case "RepartitionExec":
-        stream = exchange(node, stream, partitions, input.batchSize);
-        break;
-      default:
-        throw new Error("Unsupported Peak hour operator");
-    }
-    events.push(...stream);
-  }
-  // Stable sort preserves upstream-before-downstream and lane order for ties.
-  events.sort((a, b) => a.step - b.step);
+  const model = pipeline(layout, plans[layout], "result", pressure);
+  const { events } = model;
   const hourly: HourCount[] = [];
   const results: { station: number; trips: number }[] = [];
   const stationReady = new Map<number, number>();
@@ -395,12 +424,7 @@ export function simulateHourlyPeak(
     }
   }
   return {
-    ...input,
-    layout,
-    pressure,
-    outline,
-    nodes,
-    events,
+    ...model,
     hourly,
     results,
     modelVersion: 2,

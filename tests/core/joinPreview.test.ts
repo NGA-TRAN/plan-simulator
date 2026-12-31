@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { hourlyCountBranch } from "../../src/core/fullPlans/hourlyPeak.ts";
+import { schedulePipeline } from "../../src/core/fullPlans/peakPlayback.ts";
+import {
+  joinPreview,
+  joinPreviewFrame,
+} from "../../src/core/fullPlans/joinPreview.ts";
+
+test("incomplete pull clocks and unsynchronized exchange rounds are not modeled", () => {
+  const sorted = hourlyCountBranch("ranges");
+  assert.throws(() => schedulePipeline(sorted, [1]), /partition/);
+  assert.throws(() => schedulePipeline(sorted, [0, 1, Infinity, 1]), /time/);
+  const mixed = hourlyCountBranch("original");
+  assert.throws(() => schedulePipeline(mixed, [0, 1, 2, 3]), /synchronized/);
+});
+
+test("sorted join: separate station and ride branches converge on matching partitions", () => {
+  const run = joinPreview();
+  assert.deepEqual(
+    run.outline.map(({ node, role, branch }) => [node.id, role, branch]),
+    [
+      ["join", undefined, undefined],
+      ["stations", "build", "build"],
+      ["trips", "probe", "probe"],
+      ["count", undefined, "probe"],
+      ["scan", undefined, "probe"],
+    ],
+  );
+  const batches = run.transfers;
+  const from = (id: string) => batches.filter((b) => b.from === id);
+  assert.deepEqual(
+    from("stations").map((b) => b.rows),
+    [2, 6, 7, 9],
+  );
+  assert.equal(
+    from("scan").reduce((n, b) => n + b.rows, 0),
+    81920,
+  );
+  assert.equal(from("trips").length, 82);
+  assert.equal(from("join").length, 4);
+  for (const id of ["count", "trips", "join"]) {
+    assert.equal(
+      from(id).reduce((n, b) => n + b.rows, 0),
+      486,
+    );
+  }
+  assert.equal(new Set(batches.map((b) => b.id)).size, batches.length);
+  for (const edge of batches) {
+    assert.equal(
+      edge.to,
+      {
+        stations: "join",
+        scan: "count",
+        count: "trips",
+        trips: "join",
+        join: null,
+      }[edge.from],
+    );
+    assert.equal(
+      edge.role,
+      edge.from === "stations"
+        ? "build"
+        : edge.from === "trips"
+          ? "probe"
+          : undefined,
+    );
+    assert.equal(edge.source, edge.destination);
+    assert.ok(edge.at < edge.until);
+    assert.ok(joinPreviewFrame(run, edge.at).flights.includes(edge));
+    assert.ok(!joinPreviewFrame(run, edge.until).flights.includes(edge));
+  }
+});
+
+test("local build readiness gates pulls, not the slowest build or the first batch", () => {
+  const run = joinPreview([8, 0, 1, 2]);
+  const first = (p: number) =>
+    run.transfers.find((b) => b.from === "scan" && b.source === p)!;
+  const build = run.transfers.find(
+    (b) => b.from === "stations" && b.source === 0,
+  )!;
+  assert.ok(first(1).at < build.at);
+  assert.ok(first(0).at > run.ready[0]);
+  assert.ok(run.ready[0] > build.until);
+  const frame = joinPreviewFrame(run, first(1).at);
+  assert.equal(frame.parts[0].ready, false);
+  assert.equal(frame.parts[1].ready, true);
+  assert.throws(() => joinPreview([0, 1]), /partition/);
+  assert.throws(() => joinPreview([0, 0, -1, 0]), /time/);
+});
+
+test("matches remain buffered until each probe ends; rewind never exposes future transfers", () => {
+  const run = joinPreview();
+  const first = joinPreviewFrame(run, run.firstMatch);
+  assert.ok(first.matched > 0);
+  assert.equal(first.probeBatches, 1);
+  assert.equal(first.joinBatches, 0);
+  assert.equal(first.buffered, first.matched);
+  assert.equal(first.returned, 0);
+  const tail = joinPreviewFrame(run, run.firstReturn);
+  assert.ok(tail.returned > 0 && tail.returned < 486);
+  assert.ok(tail.buffered > 0);
+  for (const time of run.stops) {
+    const frame = joinPreviewFrame(run, time);
+    assert.equal(frame.matched, frame.buffered + frame.returned);
+    for (const [p, part] of frame.parts.entries()) {
+      if (!part.returned) continue;
+      const last = run.transfers
+        .filter((b) => b.from === "trips" && b.source === p)
+        .at(-1)!;
+      assert.ok(last.until < time);
+      assert.equal(part.buffered, 0);
+    }
+  }
+  const end = joinPreviewFrame(run, run.duration);
+  assert.equal(end.probeBatches, 82);
+  assert.equal(end.joinBatches, 4);
+  assert.equal(end.returned, 486);
+  assert.equal(end.buffered, 0);
+  assert.deepEqual(end.flights, []);
+  assert.deepEqual(joinPreviewFrame(run, run.firstMatch), first);
+  assert.equal(joinPreviewFrame(run, 0).matched, 0);
+});

@@ -1,9 +1,32 @@
 # Peak hour counts with a join: feasibility and navigation proposal
 
-Research only. The [current lesson](FULL_PLANS.md), embedding API and release
+Development preview only. The [current lesson](FULL_PLANS.md), embedding API and release
 manifest are unchanged. The question for a second lesson is **why can COUNT
 stream while MAX is still waiting?** Follow one hourly count from `rides`,
 match it to a name from `stations`, and see when the join actually returns it.
+
+## Review the branching preview
+
+Run `npm run dev` and open `/?lesson=join-preview`. The preview shows the
+five operators up to and including the join in **4 sorted station ranges**.
+Open **Plan tree**, then use **First match** and **First batch to MAX**.
+Compare matched rows with buffered and returned rows. The first partition
+can return its batch while others are still probing. At the end, all four
+buffers and all connections are empty. Double-click, tap or press Enter on
+an operator for live partition totals. Back or Escape preserves playback.
+
+The [fixture](../src/core/fullPlans/joinPreview.ts) shares the rides scan,
+COUNT and projection with Peak hour counts. The local build completes before
+pulling that partition's direct probe branch. Each match contributes one row
+because this sample has one station for every probe key. The fixture checks
+range membership and uses the scalar batch assembler to model buffering.
+It does not materialize joined names or simulate arbitrary joins. The
+staggered starts, durations, intermediate counts at each step and order of
+completion illustrate one schedule; only the totals below were observed.
+
+Mixed input, downstream MAX and projection, detailed Basic Operator views,
+Compare and host discovery are outside this preview. The dev-only route is
+not a lesson ID and must not be added to the released manifest.
 
 ## Reproduce the evidence
 
@@ -95,8 +118,8 @@ Compare equal **rides** read; report station build progress separately.
 Keep the execution view primary. Retain the short summary for the current
 linear plan. For a join, name the two inputs and the join rather than printing
 the branches as one chain. Let **Plan tree** expand a root-first outline
-beside the animation, or in a drawer on narrow screens. In Compare, reveal
-only the requested plan's outline. Keep the exact text in **View SQL & plan**.
+beside the animation, or above it on narrow screens. In Compare, keep both
+trees independently expandable. Keep the exact text in **View SQL & plan**.
 
 - Use actual DataFusion names, scan relation, aggregate function/mode and
   named **Build · stations** and **Probe · hourly counts** children. Indicate
@@ -123,16 +146,12 @@ only the requested plan's outline. Keep the exact text in **View SQL & plan**.
    for prefix `[0]` on composite keys. Test interleaved names under one ID,
    a boundary across batches and the final group at end of input. Reuse the
    existing scan, projection and exchange models with supplied assignments.
-2. **Navigation PR after integrated UI review.** Use stable node IDs and
-   explicit edges with input roles, source/target partitions and batch IDs.
-   Derive the outline and diagram from the same reviewed structure, not a
-   renderer parsing plan text. Replace [previous-index focus](../src/ui/fullPlans/PeakFocus.tsx)
-   and [linear follow](../src/ui/fullPlans/PeakDiagram.tsx) assumptions.
-   Verify the existing plans first, then a two-input fixture, both themes,
-   touch, keyboard, reduced motion, Compare and host reactivation.
-3. **Join lesson PR.** Replace the [single flowing stream](../src/core/fullPlans/hourlyPeak.ts)
-   and [one previous set of end events](../src/core/fullPlans/peakPlayback.ts)
-   with per-edge events. Respect different source partition counts. Gate a
+2. **Review the branching preview.** The shared [viewport](../src/ui/fullPlans/PlanViewport.tsx)
+   supports the existing lesson and this two-input fixture. The outline and
+   diagram use the same physical inputs. Test both themes, touch, keyboard,
+   reduced motion and rewind, plus Compare and reactivation in the first lesson.
+3. **Join lesson PR.** Connect the shared operator models to the two branches.
+   Respect different source partition counts. Gate a
    probe on its build readiness and arrival, not a global clock tick. Test
    staggered completion, no premature MAX input, no duplicate transfers and
    no future rows on rewind. Label illustrative hash routing and schedules.

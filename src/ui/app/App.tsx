@@ -5,6 +5,9 @@ import { LessonPicker } from "./LessonPicker.tsx";
 import { lessonViews } from "../lessons/views.ts";
 
 const PeakHourPage = lazy(() => import("./PeakHourPage.tsx"));
+const JoinPreview = import.meta.env.DEV
+  ? lazy(() => import("../fullPlans/JoinPreview.tsx"))
+  : null;
 
 export const App = () => {
   const [lesson, setLesson] = useState(
@@ -19,6 +22,12 @@ export const App = () => {
     url.searchParams.delete("example");
     window.history.replaceState(null, "", url);
   };
+  if (JoinPreview && lesson === "join-preview")
+    return (
+      <Suspense fallback={<main>Loading join preview…</main>}>
+        <JoinPreview />
+      </Suspense>
+    );
   if (lesson === "bike-share-hourly-peak")
     return (
       <Suspense fallback={<main>Loading Peak hour counts…</main>}>

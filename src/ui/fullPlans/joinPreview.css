@@ -1,0 +1,7 @@
+.fp-join-preview .fp-viewport {
+  max-height: clamp(440px, calc(100vh - 290px), 1020px);
+}
+
+.fp-join-preview .fp-jumps {
+  flex-wrap: wrap;
+}
