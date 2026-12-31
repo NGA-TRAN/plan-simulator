@@ -6,12 +6,12 @@ CoalescePartitions, LocalLimit, GlobalLimit and SortMergeJoin. Native validation
 is scoped by each contract. See the [template](TEMPLATE.md) for new lessons.
 For examples, see [what a plan can tell us with and without metrics](../SIMULATION.md).
 
-All twelve operators support shared playback for the cases in their contracts.
+All thirteen operators support shared playback for the cases in their contracts.
 A host can prepare each model once, then request a frame at any point on its
 own timeline. This is separate from which models the Full Plans page uses.
 
-For Filter, Buffer, CoalescePartitions, both Limits, Sort, SortPreservingMerge
-and HashJoin, start with the [shared stream types](../../src/core/planStream.ts).
+For Filter, Buffer, CoalescePartitions, both Limits, Sort, SortPreservingMerge,
+HashJoin and SortMergeJoin, start with the [shared stream types](../../src/core/planStream.ts).
 Pass the plan alone to inspect it without inventing rows or progress. For a
 bounded run, supply batches with row IDs, cells, optional lineage, availability
 times and explicit partition ends. The host also supplies any operator-specific
@@ -38,4 +38,4 @@ Incomplete numeric edits leave the last valid example in place.
 | `HashJoinExec` | Partitioned/CollectLeft, eight join types, duplicate/NULL keys; [contract and shared playback](HASH_JOIN_EXEC.md) | Build/probe dependencies and shared finalization; 96 native result-multiset cases |
 | `LocalLimitExec` | 1–4 streams, default fetch 2 each; [contract and shared playback](LIMIT_EXEC.md) | Independent counters and early stops, not a global row cap |
 | `GlobalLimitExec` | One stream, default skip 1/fetch 3; [contract and shared playback](LIMIT_EXEC.md) | Offset across batches, zero fetch, offset alone and early stop. Also shown above Merge with Skip |
-| `SortMergeJoinExec` | 2–3 hash-partitioned sorted streams, 6 join types, NULL equality toggle; [contract](SORT_MERGE_JOIN_EXEC.md) | Lockstep sorted cursor advancement, bounded duplicate key-group buffering, outer/semi/anti semantics, contrast with `HashJoinExec` |
+| `SortMergeJoinExec` | 2–3 hash-partitioned sorted streams, 6 join types, NULL equality toggle; [contract and shared playback](SORT_MERGE_JOIN_EXEC.md) | Lockstep sorted cursor advancement, bounded duplicate key-group buffering, outer/semi/anti semantics, contrast with `HashJoinExec` |

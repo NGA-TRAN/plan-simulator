@@ -4,9 +4,9 @@ Explore how Apache DataFusion physical operators work, one batch at a time.
 Choose a lesson, change its inputs, then step through the operator to see
 which rows move, wait or leave the pipeline.
 
-The [12 Basic Operators](docs/operators/README.md) cover Scan, Filter,
-Projection, Repartition, Buffer, Aggregate, HashJoin, Sort, SortPreservingMerge,
-CoalescePartitions, LocalLimit and GlobalLimit.
+The [13 Basic Operators](docs/operators/README.md) cover Scan, Filter,
+Projection, Repartition, Buffer, Aggregate, HashJoin, SortMergeJoin, Sort,
+SortPreservingMerge, CoalescePartitions, LocalLimit and GlobalLimit.
 
 The lessons use synthetic inputs. Some run DataFusion 56 in WebAssembly;
 others use deterministic models. A teaching step is not a measured duration.

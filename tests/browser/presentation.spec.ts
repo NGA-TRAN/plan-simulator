@@ -8,6 +8,7 @@ const lessons = [
   "projection-exec",
   "buffer-exec",
   "hash-join-exec",
+  "sort-merge-join-exec",
   "sort-exec",
   "sort-preserving-merge-exec",
   "coalesce-partitions-exec",

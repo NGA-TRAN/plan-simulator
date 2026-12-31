@@ -5,6 +5,37 @@ co-partitioned input streams in key order and buffer only the active matching
 key group. R/S/E/U cover the bounded profile below. C is pending. This lesson
 does not change `/plan/` or its playback modes.
 
+## Shared playback · DataFusion 56.0.0
+
+[`prepareSortMergeJoin(plan, stream?)`](../../src/core/sortMergeJoinPlan.ts)
+accepts physical `partitions`, `type` (`Inner`, `Left`, `Right`, `Full`,
+`LeftSemi`, `LeftAnti`), explicit `nullsEqual`, and `left` and `right` schemas,
+each with ordered `columns` and one nullable `key`. Optional `keyType` defaults
+to `"int32"` (also supports `"utf8"`). Optional `direction` defaults to `"asc"`
+and `nullsFirst` defaults to `true` (`ASC NULLS FIRST`, matching DataFusion 56
+`SortMergeJoinExec` defaults). Optional `projection` lists zero-based positions
+in the join-type-specific output schema (left then right for pair joins, left
+only for semi/anti). Without the two [streams](../../src/core/planStream.ts),
+`sortMergeJoinFrame(prepared, time)` returns only the plan, output columns, and
+host time.
+
+- Supply complete, bounded, per-partition sorted batches, `endAt` for both
+  edges, and a positive `outputBatchSize`. Row and batch IDs must be unique
+  within each edge.
+- Both input partitions must already be sorted in the declared `(direction,
+  nullsFirst)` order, and matchable keys (`key !== null || nullsEqual`) must be
+  colocated in the same partition. Out-of-order inputs, cross-partition key
+  conflicts, and unsupported physical options are rejected explicitly.
+- Each partition merges independently on host timestamps. Matching duplicate
+  key groups populate `snapshot.buffered[p]` while active and clear once the
+  group finishes. `snapshot.building[p]` holds emitted rows not yet flushed to
+  a returned batch, and `snapshot.outputs[p]` holds only returned batches.
+- Seeking backward only changes which work and returns are visible.
+- [Model tests](../../tests/core/sortMergeJoinPlan.test.ts) verify plan-only
+  state, projection, incremental output, rewind, validation errors, and result
+  multiset parity with DataFusion 56 WASM across all 6 join types and both NULL
+  policies.
+
 ## Identity and evidence
 
 Apache DataFusion **56.0.0**, commit `7e7ae72a820e2bf87da1205b96639fba334ed2f7`,

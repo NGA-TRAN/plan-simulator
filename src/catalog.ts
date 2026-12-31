@@ -38,7 +38,7 @@ export const LESSONS = [
   {
     id: "sort-merge-join-exec",
     category: "basic-operators",
-    label: "Sort merge join (SortMergeJoinExec)",
+    label: "SortMergeJoinExec",
   },
   {
     id: "sort-exec",

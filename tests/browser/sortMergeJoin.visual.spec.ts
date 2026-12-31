@@ -27,7 +27,6 @@ test("duplicate key buffering and incremental output in light mode", async ({
 test("full outer join with unmatched NULLs in dark mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.getByLabel("Join type", { exact: true }).selectOption("Full");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "5");
   await expect(page.getByTestId("smj-row-count")).toHaveText("2");
   await expect(page.getByTestId("smj-compare").first()).toContainText(

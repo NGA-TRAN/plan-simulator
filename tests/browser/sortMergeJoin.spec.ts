@@ -3,8 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/?lesson=sort-merge-join-exec";
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
-const apply = (page: Page) =>
-  page.getByRole("button", { name: "Apply", exact: true }).click();
 
 test("navigates to SortMergeJoinExec, steps through duplicate key buffering, inspects batches, and rewinds", async ({
   page,
@@ -59,27 +57,30 @@ test("navigates to SortMergeJoinExec, steps through duplicate key buffering, ins
   await expect(firstLeft).toHaveCount(1);
 });
 
-test("join types, NULL equality, and 3-partition execution update outputs and roles", async ({
+test("join types, NULL equality, and 3-partition execution apply immediately and pause at zero", async ({
   page,
 }) => {
   await page.goto(url);
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
 
-  // Enable IS NOT DISTINCT FROM: Inner count increases from 6 to 7.
+  // Enable IS NOT DISTINCT FROM while stepped forward: resets to 0 and Inner count increases from 6 to 7.
+  await slider(page).fill("8.4");
   await page.getByLabel("NULL keys", { exact: true }).selectOption("equal");
-  await apply(page);
+  await expect(slider(page)).toHaveValue("0");
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(page.getByTestId("smj-row-count")).toHaveText("7");
 
   // Switch to Full outer join with NULL unmatched (=): 12 rows.
   await page.getByLabel("Join type", { exact: true }).selectOption("Full");
   await page.getByLabel("NULL keys", { exact: true }).selectOption("unmatched");
-  await apply(page);
+  await expect(slider(page)).toHaveValue("0");
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(page.getByTestId("smj-row-count")).toHaveText("12");
 
   // Switch to Right outer join: Right becomes the streamed side.
   await page.getByLabel("Join type", { exact: true }).selectOption("Right");
-  await apply(page);
   await expect(page.getByTestId("sort-merge-join-lesson")).toContainText(
     "Right streamed",
   );
@@ -89,7 +90,6 @@ test("join types, NULL equality, and 3-partition execution update outputs and ro
   // Switch to Left semi join with 3 partitions: 3 lanes and 4 rows.
   await page.getByLabel("Join type", { exact: true }).selectOption("LeftSemi");
   await page.getByLabel("Partitions", { exact: true }).selectOption("3");
-  await apply(page);
   await expect(page.getByTestId("smj-lane")).toHaveCount(3);
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(page.getByTestId("smj-row-count")).toHaveText("4");

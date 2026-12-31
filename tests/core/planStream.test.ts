@@ -9,6 +9,7 @@ import {
 import { prepareBuffer } from "../../src/core/bufferPlan.ts";
 import { prepareCoalescePartitions } from "../../src/core/coalescePartitionsPlan.ts";
 import { prepareLimit } from "../../src/core/limitPlan.ts";
+import { prepareSortMergeJoin } from "../../src/core/sortMergeJoinPlan.ts";
 
 const filter = {
   partitions: 2,
@@ -28,10 +29,19 @@ test("shared playback rejects unmodeled physical options instead of silently dro
     fetch: 2,
     withTies: true,
   } as const;
+  const smjWithFilter = {
+    partitions: 2,
+    type: "Inner",
+    nullsEqual: false,
+    left: { key: "lk", columns: ["lk", "lv"] },
+    right: { key: "rk", columns: ["rk", "rv"] },
+    joinFilter: "lv <> rv",
+  } as const;
   assert.throws(() => prepareFilter(capped), /fetch/);
   assert.throws(() => prepareBuffer(limitedQueue), /fetch/);
   assert.throws(() => prepareCoalescePartitions(ordered), /preserveOrder/);
   assert.throws(() => prepareLimit(tied), /withTies/);
+  assert.throws(() => prepareSortMergeJoin(smjWithFilter), /joinFilter/);
 });
 
 test("one host schedule carries the same rows through filter, local sort and ordered merge", () => {
