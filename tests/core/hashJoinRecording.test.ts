@@ -17,6 +17,7 @@ test("both lesson timelines share one unpruned multi-partition DataFusion record
       (sql, options) => {
         calls++;
         assert.equal(options?.targetPartitions, 2);
+        assert.equal(options?.batchSize, 4);
         return runDataFusion(sql, options);
       },
       { ...DEFAULT_JOIN, mode, extraProbeRows: true, dynamicFilter: "in-list" },
@@ -47,6 +48,33 @@ test("both lesson timelines share one unpruned multi-partition DataFusion record
     );
     assert.equal(run.right.flat().length, 8);
     assert.equal(run.events.at(-1)!.state.probed.flat().length, 4);
+  }
+});
+
+test("the native join still coalesces small probe results with session coalesce_batches disabled", () => {
+  for (const enabled of ["true", "false"]) {
+    const { plan, join } = hashJoinRunFromDataFusion(
+      (sql, options) =>
+        runDataFusion(sql, {
+          ...options,
+          config: {
+            ...options?.config,
+            "datafusion.execution.coalesce_batches": enabled,
+          },
+        }),
+      {
+        ...DEFAULT_JOIN,
+        partitions: 1,
+        mode: "collect-left",
+        outputBatchSize: 4,
+      },
+    );
+    assert.deepEqual(
+      plan.flights
+        .filter((f) => f.from === join.node)
+        .map((f) => f.rows.length),
+      [4, 3],
+    );
   }
 });
 

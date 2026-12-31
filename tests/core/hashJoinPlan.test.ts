@@ -93,6 +93,284 @@ test("HashJoin plan exposes schema but no execution, and rejects unsupported phy
   assert.throws(() => hashJoinFrame(prepareHashJoin(plan), -1), /time/i);
 });
 
+const stations: HashJoinPlan = {
+  ...plan,
+  keyType: "int32",
+  build: { key: "station", columns: ["station", "name"] },
+  probe: { key: "station", columns: ["station", "hour"] },
+  projection: [3, 0, 1],
+};
+
+test("join projection addresses the unprojected physical schema, including same-name keys", () => {
+  const frame = hashJoinFrame(prepareHashJoin(stations), 10);
+  assert.deepEqual(frame.columns, ["hour", "station", "name"]);
+  assert.equal(frame.snapshot, undefined);
+  assert.deepEqual(
+    prepareHashJoin({ ...stations, type: "right-semi", projection: [1] })
+      .columns,
+    ["hour"],
+  );
+  for (const projection of [[0, 2], [1, 1], [-1], [4], [1.5]])
+    assert.throws(() => prepareHashJoin({ ...stations, projection }));
+  assert.throws(() =>
+    prepareHashJoin({ ...stations, keyType: "int64" as never }),
+  );
+});
+
+const station = (id: string, station: number | null) => ({
+  id,
+  cells: { station, name: id },
+});
+const ride = (id: string, station: number | null, hour = 9) => ({
+  id,
+  cells: { station, hour },
+});
+
+test("early upstream arrivals wait for each table, and buffered pairs share a lane with its remainder", () => {
+  const prepared = prepareHashJoin(stations, {
+    build: {
+      batches: [
+        [{ id: "b0", at: 2, rows: [station("west", -2147483648)] }],
+        [
+          {
+            id: "b1",
+            at: 1,
+            rows: [station("east", 2147483647), station("north", 0)],
+          },
+        ],
+      ],
+      endAt: [5, 1],
+    },
+    buildReadyAt: [6, 2],
+    probeTiming: "availability",
+    probe: {
+      batches: [
+        [{ id: "p0", start: 0, at: 1, rows: [ride("a", -2147483648)] }],
+        [
+          {
+            id: "p1",
+            start: 1,
+            at: 3,
+            rows: [ride("b", 2147483647), ride("c", 7, 10)],
+          },
+        ],
+      ],
+      endAt: [4, 5],
+    },
+    outputBatchSize: 4,
+  });
+  const at = (time: number) => hashJoinFrame(prepared, time);
+  assert.deepEqual(at(1).working!.probe, []);
+  assert.deepEqual(at(2).snapshot!.probeReady, [false, true]);
+  assert.equal(at(2).working!.probe[0].partition, 1);
+  const pending = at(3).snapshot!;
+  assert.deepEqual(pending.probe[0], []);
+  assert.deepEqual(pending.lookups[0], []);
+  assert.deepEqual(pending.outputs, [[], []]);
+  assert.deepEqual(
+    pending.buffered[1].map((r) => r.cells),
+    [
+      { hour: 9, station: 2147483647, name: "east" },
+      { hour: 10, station: null, name: null },
+    ],
+  );
+  const early = at(5).snapshot!;
+  assert.deepEqual(early.buildReady, [false, true]);
+  assert.deepEqual(early.ended, [false, true]);
+  assert.deepEqual(
+    early.outputs[1].map((b) => b.rows.length),
+    [3],
+  );
+  assert.deepEqual(early.outputs[1][0].rows[2].cells, {
+    hour: null,
+    station: 0,
+    name: "north",
+  });
+  assert.equal(prepared.run!.duration, 6);
+  const done = at(6).snapshot!;
+  assert.ok(done.done);
+  assert.deepEqual(done.buffered, [[], []]);
+  assert.deepEqual(done.outputs[0][0].rows[0].lineage, ["west", "a"]);
+  assert.deepEqual(at(3).snapshot, pending);
+});
+
+test("CollectLeft gates every probe, splits duplicate fanout and projects selected-side rows", () => {
+  const shared = {
+    ...stations,
+    mode: "collect-left" as const,
+    nullsEqual: true,
+  };
+  const input = {
+    build: {
+      batches: [
+        [
+          {
+            id: "b",
+            at: 1,
+            rows: Array.from({ length: 5 }, (_, i) => station(`l${i}`, null)),
+          },
+        ],
+      ],
+      endAt: [2],
+    },
+    probe: {
+      batches: [[{ id: "p", at: 3, rows: [ride("r", null)] }], []],
+      endAt: [4, 5],
+    },
+    outputBatchSize: 4,
+  };
+  const joined = prepareHashJoin(shared, input);
+  assert.deepEqual(hashJoinFrame(joined, 2).snapshot!.probeReady, [true, true]);
+  assert.deepEqual(
+    hashJoinFrame(joined, 3).snapshot!.outputs[0].map((b) => b.rows.length),
+    [4],
+  );
+  assert.deepEqual(
+    hashJoinFrame(joined, 4).snapshot!.outputs[0].map((b) => b.rows.length),
+    [4, 1],
+  );
+  const semi = prepareHashJoin(
+    { ...shared, type: "left-semi", projection: [1] },
+    input,
+  );
+  assert.deepEqual(hashJoinFrame(semi, 4).snapshot!.outputs, [[], []]);
+  const rows = hashJoinFrame(semi, 5).snapshot!.outputs[1].flatMap(
+    (b) => b.rows,
+  );
+  assert.deepEqual(
+    rows,
+    input.build.batches[0][0].rows.map(({ id }) => ({
+      id,
+      cells: { name: id },
+    })),
+  );
+  const rightSemi = prepareHashJoin(
+    { ...shared, type: "right-semi", projection: [] },
+    input,
+  );
+  assert.deepEqual(hashJoinFrame(rightSemi, 4).snapshot!.outputs[0][0].rows, [
+    { id: "r", cells: {} },
+  ]);
+  for (const station of ["1", 2.5, 2147483648, -2147483649]) {
+    Object.assign(input.probe.batches[0][0].rows[0].cells, { station });
+    assert.throws(() => prepareHashJoin(shared, input), /Int32/);
+  }
+  for (const buildReadyAt of [[], [1], [NaN], [2, 2]])
+    assert.throws(
+      () => prepareHashJoin(shared, { ...input, buildReadyAt }),
+      /build/i,
+    );
+  assert.throws(
+    () => prepareHashJoin(shared, { ...input, outputBatchSize: 0 }),
+    /batch/i,
+  );
+});
+
+test("Int32 embedded projection, coalescing, bypass and EOF tail agree with DataFusion 56", () => {
+  const build = [
+    { k: 1, city: 12 },
+    { k: 2, city: 22 },
+  ];
+  const probe = [[1], [1, 2], [2], [1, 2, 1], [2]].map((keys) =>
+    keys.map((fk) => ({ fk, qty: fk * 10 })),
+  );
+  const prepared = prepareHashJoin(
+    {
+      ...plan,
+      partitions: 1,
+      mode: "collect-left",
+      type: "inner",
+      keyType: "int32",
+      projection: [3, 0, 1],
+    },
+    {
+      outputBatchSize: 4,
+      build: {
+        batches: [
+          [
+            {
+              id: "b",
+              at: 0,
+              rows: build.map((cells, i) => ({ id: `l${i}`, cells })),
+            },
+          ],
+        ],
+        endAt: [0],
+      },
+      probe: {
+        batches: [
+          probe.map((batch, i) => ({
+            id: `p${i}`,
+            at: i + 1,
+            rows: batch.map((cells, j) => ({ id: `r${i}:${j}`, cells })),
+          })),
+        ],
+        endAt: [6],
+      },
+    },
+  );
+  const at = (time: number) => hashJoinFrame(prepared, time).snapshot!;
+  assert.deepEqual(at(2).outputs, [[]]);
+  assert.equal(at(2).buffered[0].length, 3);
+  assert.equal(at(5).buffered[0].length, 1);
+  const output = at(6).outputs[0];
+  assert.deepEqual(
+    output.map((b) => [b.at, b.rows.length]),
+    [
+      [3, 4],
+      [4, 3],
+      [6, 1],
+    ],
+  );
+  const recording = runDataFusion(
+    "SELECT qty, k, city FROM l JOIN r ON k = fk",
+    {
+      targetPartitions: 1,
+      batchSize: 4,
+      tables: {
+        l: {
+          columns: [
+            { name: "k", type: "int32" },
+            { name: "city", type: "int32" },
+          ],
+          batches: [build],
+        },
+        r: {
+          columns: [
+            { name: "fk", type: "int32" },
+            { name: "qty", type: "int32" },
+          ],
+          batches: probe,
+        },
+      },
+    },
+  );
+  const join = nodeNamed(recording, "HashJoinExec");
+  assert.match(
+    recording.nodes[join].display,
+    /projection=\[qty@3, k@0, city@1\]/,
+  );
+  const batches = completedPolls(recording).filter(
+    (e) => e.node === join && e.result === "batch",
+  );
+  assert.deepEqual(
+    output.map((b) => b.rows.length),
+    batches.map((b) => b.rows!.length),
+  );
+  assert.deepEqual(
+    output
+      .flatMap((b) =>
+        b.rows.map(({ cells }) =>
+          prepared.columns.map((c) => String(cells[c])),
+        ),
+      )
+      .sort(),
+    batches
+      .flatMap((b) => b.rows!.map((row) => prepared.columns.map((c) => row[c])))
+      .sort(),
+  );
+});
+
 test("partitioned joins respect supplied lanes, preview and rewind without leaking matches", () => {
   const input = stream();
   const join = prepareHashJoin(plan, input);
@@ -236,7 +514,7 @@ test("both layouts, all join types and both NULL policies agree with DataFusion 
       for (const nullsEqual of [false, true]) {
         const join = prepareHashJoin(
           { ...plan, mode, type, nullsEqual },
-          input,
+          { ...input, outputBatchSize: 3 },
         );
         const result = hashJoinFrame(join, 7)
           .snapshot!.outputs.flat()

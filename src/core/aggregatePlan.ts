@@ -7,6 +7,7 @@ import {
   type AggregateOrder,
   type AggregateRun,
 } from "./aggregate.ts";
+import { checkOptions } from "./planStream.ts";
 
 const stages = {
   Single: "single",
@@ -23,6 +24,8 @@ export type AggregatePlan = {
   keys: readonly string[];
   partitions: number;
   order: AggregateOrder;
+  /** With order "clustered", supply row.clusterKey for the first key only. */
+  groupClusteringMode?: AggregateConfig["groupClusteringMode"];
 };
 
 export type PreparedAggregate = { plan: AggregatePlan; run?: AggregateRun };
@@ -33,6 +36,11 @@ export function prepareAggregate(
   plan: AggregatePlan,
   input?: AggregateInputStream & { outputBatchSize: number },
 ): PreparedAggregate {
+  checkOptions(
+    plan,
+    ["mode", "fn", "keys", "partitions", "order", "groupClusteringMode"],
+    "aggregate",
+  );
   if (!Object.hasOwn(stages, plan.mode))
     throw new Error("Unsupported aggregate mode");
   if (!AGGREGATE_FUNCTIONS.includes(plan.fn))
@@ -41,6 +49,15 @@ export function prepareAggregate(
     throw new Error("Expected grouping keys");
   if (!["unordered", "sorted", "clustered"].includes(plan.order))
     throw new Error("Unsupported input order");
+  if (plan.groupClusteringMode !== undefined) {
+    if (
+      plan.groupClusteringMode !== "Partial([0])" ||
+      plan.order !== "clustered"
+    )
+      throw new Error("Unsupported group clustering mode or input order");
+    if (plan.keys.length < 2)
+      throw new Error("Partial clustering requires a composite grouping key");
+  }
   const multiple = plan.partitions > 1;
   if (
     !Number.isInteger(plan.partitions) ||
@@ -58,6 +75,7 @@ export function prepareAggregate(
       fn: plan.fn,
       rowsPerBatch: input.outputBatchSize,
       pressure: false,
+      groupClusteringMode: plan.groupClusteringMode,
     },
     plan.order,
     input,

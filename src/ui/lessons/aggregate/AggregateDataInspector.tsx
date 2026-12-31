@@ -2,15 +2,22 @@ import {
   aggregateModeName,
   aggregateSnapshot,
 } from "../../../core/aggregate.ts";
+import { RIDE_GROUP_KEYS } from "../../../core/stationExamples.ts";
+import { DataTable } from "../../common/OperatorFrame.tsx";
 import type {
   AggregateConfig,
   AggregateRow,
   AggregateRun,
 } from "../../../core/aggregate.ts";
 import {
+  aggregateKeyLabel,
   aggregateOrderName,
+  aggregateOutputReason,
   aggregateRowLabel,
+  aggregateView,
   groupLabel,
+  rideCells,
+  RIDE_KEY,
 } from "./aggregatePresentation.ts";
 
 const RunData = ({
@@ -40,13 +47,37 @@ const RunData = ({
           <p>
             Active:{" "}
             {state.groups[p]
-              .map((g) => `${g.key}: ${groupLabel(g, fn, true)}`)
+              .map(
+                (g) =>
+                  `${aggregateKeyLabel(g.key)}: ${groupLabel(g, fn, true)}`,
+              )
               .join("; ") || "none"}
           </p>
           <p>
             Output:{" "}
             {state.outputs[p].map(aggregateRowLabel).join("; ") || "none"}
           </p>
+          {state.outputs[p].length > 0 && (
+            <details>
+              <summary>Output batches and source rows</summary>
+              {run.events
+                .filter(
+                  (e) =>
+                    e.partition === p && e.at <= time && e.kind === "output",
+                )
+                .map((e) => (
+                  <p key={e.sequence}>
+                    {e.at}u · {aggregateOutputReason(run, e.reason)}:{" "}
+                    {e
+                      .rows!.map(
+                        (row) =>
+                          `${aggregateRowLabel(row)} ← ${row.lineage.join(", ")}`,
+                      )
+                      .join("; ")}
+                  </p>
+                ))}
+            </details>
+          )}
         </div>
       ))}
       <p className="row-id-list">
@@ -68,7 +99,26 @@ const RunData = ({
 export const SelectedBatch = ({ rows }: { rows: AggregateRow[] }) => (
   <div className="aggregate-data">
     <h2>Selected batch</h2>
-    <p>{rows.map(aggregateRowLabel).join(" / ")}</p>
+    {rows[0]?.key.startsWith("[") ? (
+      <DataTable
+        columns={[
+          ...RIDE_GROUP_KEYS,
+          ...(rows[0].kind === "value" ? ["count"] : []),
+          "source rows",
+        ]}
+        rows={rows.map((row) => {
+          const [stationID, time] = rideCells(row.key);
+          return {
+            stationID,
+            time,
+            count: row.kind === "value" ? row.value : undefined,
+            "source rows": row.lineage.join(", "),
+          };
+        })}
+      />
+    ) : (
+      <p>{rows.map(aggregateRowLabel).join(" / ")}</p>
+    )}
     <p className="row-id-list">
       Contributing raw rows: {rows.flatMap((r) => r.lineage).join(", ")}
     </p>
@@ -79,24 +129,27 @@ export const SelectedBatch = ({ rows }: { rows: AggregateRow[] }) => (
 export const AggregateDataInspector = ({
   runs,
   isPipeline,
+  stations,
   fn,
   time,
 }: {
   runs: AggregateRun[];
   isPipeline: boolean;
+  stations: boolean;
   fn: AggregateConfig["fn"];
   time: number;
 }) => (
   <div className="aggregate-data">
     <h2>Input, active state and output</h2>
+    {stations && (
+      <p>GROUP BY {RIDE_KEY} · COUNT(*) counts rides for each pair.</p>
+    )}
     {runs.map((run) => (
       <RunData
-        key={`${run.config.mode}-${run.order}`}
+        key={`${run.config.mode}-${aggregateView(run)}`}
         run={run}
         title={
-          isPipeline
-            ? aggregateModeName(run.config)
-            : aggregateOrderName(run.order)
+          isPipeline ? aggregateModeName(run.config) : aggregateOrderName(run)
         }
         fn={fn}
         time={time}

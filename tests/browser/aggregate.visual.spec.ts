@@ -14,7 +14,7 @@ for (const [fn, theme] of [
 ] as const) {
   test(`aggregate ${fn} calculation in ${theme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/?lesson=aggregate-exec");
+    await page.goto("/?lesson=aggregate-exec&example=letters");
     await page.getByLabel("Function", { exact: true }).selectOption(fn);
     await settle(page, "4.2");
     await expect(
@@ -23,7 +23,7 @@ for (const [fn, theme] of [
   });
 }
 test("aggregate inline lookup and SUM AVG calculations", async ({ page }) => {
-  await page.goto("/?lesson=aggregate-exec");
+  await page.goto("/?lesson=aggregate-exec&example=letters");
   await settle(page, "4.2");
   const diagram = page
     .getByTestId("aggregate-unordered")
@@ -42,7 +42,7 @@ test("aggregate inline lookup and SUM AVG calculations", async ({ page }) => {
 test("aggregate inline completion and Final merge calculation", async ({
   page,
 }) => {
-  await page.goto("/?lesson=aggregate-exec");
+  await page.goto("/?lesson=aggregate-exec&example=letters");
   await page.getByLabel("Function", { exact: true }).selectOption("AVG");
   await settle(page, "8.2");
   await expect(
@@ -65,7 +65,7 @@ test("aggregate inline completion and Final merge calculation", async ({
   await expect(final).toHaveScreenshot("inline-final-values.png");
 });
 test("aggregate sorted completion and unordered state", async ({ page }) => {
-  await page.goto("/?lesson=aggregate-exec");
+  await page.goto("/?lesson=aggregate-exec&example=letters");
   await settle(page, "8.5");
   await expect(page).toHaveScreenshot("sorted-vs-unordered.png", {
     fullPage: true,
@@ -171,7 +171,7 @@ test("ordered pipeline mobile with three inputs and AVG keeps scenario controls 
 test("aggregate SinglePartitioned uses three disjoint inputs", async ({
   page,
 }) => {
-  await page.goto("/?lesson=aggregate-exec");
+  await page.goto("/?lesson=aggregate-exec&example=letters");
   await page
     .getByRole("button", { name: "SinglePartitioned", exact: true })
     .click();
@@ -189,11 +189,13 @@ test("aggregate SinglePartitioned uses three disjoint inputs", async ({
 });
 test("aggregate mobile sorted view and optional guide", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?lesson=aggregate-exec");
-  await page.getByRole("button", { name: "Sorted", exact: true }).click();
+  await page.goto("/?lesson=aggregate-exec&example=letters");
+  await page.getByRole("button", { name: "Sorted Input", exact: true }).click();
   await settle(page, "8.1");
   await expect(page).toHaveScreenshot("mobile-sorted.png", { fullPage: true });
-  await page.getByRole("button", { name: "Clustered", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Fully Clustered Input", exact: true })
+    .click();
   await settle(page, "4.2");
   await expect(
     page.getByTestId("aggregate-clustered").getByTestId("aggregate-results"),

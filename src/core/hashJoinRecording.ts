@@ -79,7 +79,7 @@ export function hashJoinRunFromDataFusion(
   const inputs = joinFixture(config);
   const recording = dataFusion(sql, {
     targetPartitions: config.partitions,
-    batchSize: 1,
+    batchSize: config.outputBatchSize,
     config:
       config.mode === "partitioned" && config.partitions > 1
         ? partitionedJoinOptions
@@ -115,10 +115,11 @@ export function hashJoinRunFromDataFusion(
   }
 
   // Reveal the verified SQL rows in the model's stable per-probe order.
+  const verified = (parts: JoinedRow[][]) =>
+    parts.map((part) => part.map((row) => measured.get(row.id)!));
   for (const { state } of events) {
-    state.outputs = state.outputs.map((part) =>
-      part.map((row) => measured.get(row.id)!),
-    );
+    state.buffered = verified(state.buffered);
+    state.outputs = verified(state.outputs);
   }
   return {
     config: model.config,

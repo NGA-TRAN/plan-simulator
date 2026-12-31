@@ -7,6 +7,7 @@ import type { AggregatePipelineScenario } from "../../../core/aggregatePipeline.
 import {
   aggregateComparisonFromDataFusion,
   aggregatePipelineFromDataFusion,
+  stationComparisonFromDataFusion,
 } from "../../../core/aggregateRecording.ts";
 import { OperatorFrame } from "../../common/OperatorFrame.tsx";
 import type { FrameRun } from "../../common/OperatorFrame.tsx";
@@ -22,7 +23,7 @@ import { AggregateGuide } from "./AggregateGuide.tsx";
 import { OrderComparisonScene, PipelineScene } from "./AggregateScene.tsx";
 import type { OrderView } from "./AggregateScene.tsx";
 import { AggregateSettings } from "./AggregateSettings.tsx";
-import { aggregateFlights } from "./aggregatePresentation.ts";
+import { aggregateFlights, aggregateView } from "./aggregatePresentation.ts";
 
 type StageEvent = {
   at: number;
@@ -57,14 +58,22 @@ const frameRun = (
 type AggregateQuery = {
   example: AggregateExample;
   config: AggregateConfig;
+  stationTarget?: number;
   pipelineScenario: AggregatePipelineScenario;
 };
 
 const buildAggregateData = (
   dataFusion: DataFusion,
-  { example, config, pipelineScenario }: AggregateQuery,
+  { example, config, pipelineScenario, stationTarget }: AggregateQuery,
 ) => ({
-  comparison: aggregateComparisonFromDataFusion(dataFusion, config),
+  comparison:
+    stationTarget === undefined
+      ? aggregateComparisonFromDataFusion(dataFusion, config)
+      : stationComparisonFromDataFusion(
+          dataFusion,
+          config.partitions,
+          stationTarget,
+        ),
   pipeline:
     example === "pipeline"
       ? aggregatePipelineFromDataFusion(dataFusion, {
@@ -74,15 +83,49 @@ const buildAggregateData = (
       : null,
 });
 
-export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
+export const AggregateLesson = ({
+  picker,
+  initialExample,
+}: {
+  picker: ReactNode;
+  initialExample?: string | null;
+}) => {
   const [example, setExample] = useState<AggregateExample>("single");
+  const [groupByStation, setGroupByStation] = useState(
+    initialExample !== "letters",
+  );
+  const [stationTarget, setStationTarget] = useState(4);
+  const stations = example !== "pipeline" && groupByStation;
   const [config, setConfig] = useState(DEFAULT_AGGREGATE);
   const [pipelineScenario, setPipelineScenario] =
     useState<AggregatePipelineScenario>("unordered");
   const [view, setView] = useState<OrderView>("compare");
+  const selectExample = (target: AggregateExample, next: AggregateConfig) => {
+    setExample(target);
+    setConfig({
+      ...next,
+      mode: target === "pipeline" ? "partial" : "single",
+      partitions: target === "single" ? 1 : Math.max(2, next.partitions),
+      pressure: target === "pipeline",
+    });
+    if (target !== example) setView("compare");
+  };
+  const navigation = (
+    <AggregateExamples
+      example={example}
+      onExampleChange={(id) => selectExample(id, config)}
+      pipelineScenario={pipelineScenario}
+      onPipelineScenarioChange={setPipelineScenario}
+    />
+  );
   const query = useMemo(
-    () => ({ example, config, pipelineScenario }),
-    [example, config, pipelineScenario],
+    () => ({
+      example,
+      config,
+      pipelineScenario,
+      stationTarget: stations ? stationTarget : undefined,
+    }),
+    [example, config, pipelineScenario, stations, stationTarget],
   );
   const result = useDataFusionRun(query, buildAggregateData);
   const run = useMemo(() => {
@@ -95,7 +138,10 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
             { name: "repartition", events: pipeline.repartition.events },
             { name: "final", events: pipeline.final.events },
           ]
-        : comparison.runs.map((r) => ({ name: r.order, events: r.events })),
+        : comparison.runs.map((r) => ({
+            name: aggregateView(r),
+            events: r.events,
+          })),
     );
   }, [result]);
   if (!("run" in result))
@@ -112,16 +158,6 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
           ),
         ) * 10,
       ) / 10;
-  const selectExample = (target: AggregateExample, next: AggregateConfig) => {
-    setExample(target);
-    setConfig({
-      ...next,
-      mode: target === "pipeline" ? "partial" : "single",
-      partitions: target === "single" ? 1 : Math.max(2, next.partitions),
-      pressure: target === "pipeline",
-    });
-    if (target !== example) setView("compare");
-  };
   return (
     <OperatorFrame
       picker={picker}
@@ -129,21 +165,19 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
       subtitle={
         pipeline
           ? "Follow raw rows through local aggregation, hash routing and the final merge."
-          : "Compare unordered, sorted and contiguous groups with the same input values."
+          : stations
+            ? "Count rides for each (stationID, time) pair. Only the input order changes."
+            : "Compare unordered, sorted and contiguous groups with the same input values."
       }
       operator="AggregateExec"
       run={run}
       playbackEnd={end}
-      navigation={
-        <AggregateExamples
-          example={example}
-          onExampleChange={(id) => selectExample(id, config)}
-          pipelineScenario={pipelineScenario}
-          onPipelineScenarioChange={setPipelineScenario}
-        />
-      }
+      navigation={navigation}
       onDefault={() => {
         setPipelineScenario("unordered");
+        setView("compare");
+        setGroupByStation(true);
+        setStationTarget(4);
         selectExample(example, DEFAULT_AGGREGATE);
       }}
       settings={
@@ -152,6 +186,13 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
           pipelineScenario={pipelineScenario}
           config={config}
           onChange={setConfig}
+          stations={stations}
+          onStationsChange={(enabled) => {
+            setGroupByStation(enabled);
+            setView("compare");
+          }}
+          stationTarget={stationTarget}
+          onStationTargetChange={setStationTarget}
         />
       }
       guide={<AggregateGuide />}
@@ -159,7 +200,8 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
         <AggregateDataInspector
           runs={pipeline ? [pipeline.partial, pipeline.final] : comparison.runs}
           isPipeline={pipeline !== null}
-          fn={config.fn}
+          stations={stations}
+          fn={comparison.config.fn}
           time={time}
         />
       )}
@@ -177,7 +219,7 @@ export const AggregateLesson = ({ picker }: { picker: ReactNode }) => {
         ) : (
           <OrderComparisonScene
             comparison={comparison}
-            config={config}
+            stations={stations}
             view={view}
             onViewChange={setView}
             time={time}

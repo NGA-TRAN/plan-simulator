@@ -24,9 +24,11 @@ test("open input streams line up with their own build tables and probe lanes in 
   page,
 }) => {
   await page.goto("/?lesson=hash-join-exec");
-  for (const example of ["CollectLeft", "Partitioned"]) {
-    await page.getByRole("tab", { name: example, exact: true }).click();
-    for (const count of [1, 2, 3]) {
+  for (const example of ["CollectLeft", "Partitioned", "stations"]) {
+    if (example === "stations")
+      await page.getByLabel("Input data").selectOption("stations");
+    else await page.getByRole("tab", { name: example, exact: true }).click();
+    for (const count of example === "stations" ? [1, 2] : [1, 2, 3]) {
       await page.getByLabel("Probe partitions").selectOption(String(count));
       for (const nextView of ["Compact view", "Detailed view"]) {
         const expected = [example === "CollectLeft" ? 1 : count, count];
@@ -108,14 +110,28 @@ test("queues wait for demand, duplicate keys light up before output, and a miss 
   await expect(page.locator("[data-matched-build]")).toHaveCount(2);
   await expect(page.getByTestId("join-output")).toHaveText("0");
   await seek("9.2");
-  await expect(page.locator("[data-join-emitting]")).toHaveCount(2);
+  await expect(page.locator("[data-join-emitting]")).toHaveCount(0);
+  await expect(page.locator('[data-join-probe="0"]')).toContainText(
+    "Buffered · 2 / 4",
+  );
+  await seek("11.2");
+  await expect(page.locator("[data-join-emitting]")).toHaveAttribute(
+    "data-rows",
+    "4",
+  );
+  await expect(page.getByTestId("join-output")).toHaveText("4");
   await seek("12.3");
   await expect(page.locator('[data-join-probe="0"]')).toContainText(
     "D → no match",
   );
-  await expect(page.locator('[data-output-lane="0"]')).toContainText(
+  await expect(page.locator('[data-join-probe="0"]')).toContainText(
     "R5 · no output",
   );
+  await expect(page.locator("[data-join-emitting]")).toHaveAttribute(
+    "data-partition",
+    "1",
+  );
+  await seek("12.9");
   await expect(page.locator("[data-join-emitting]")).toHaveCount(0);
   await expect(page.getByTestId("join-output")).toHaveText("7");
 });
@@ -254,6 +270,7 @@ test("simultaneous join returns keep partition batch boundaries and probe inspec
 }) => {
   await page.goto("/?lesson=hash-join-exec");
   await page.getByLabel("Probe partitions").selectOption("3");
+  await page.getByLabel("Output batch target").selectOption("2");
   await page.getByRole("slider", { name: "Simulation time" }).fill("9.2");
   const batches = page.locator("[data-join-emitting]");
   await expect(batches).toHaveCount(3);
@@ -282,6 +299,59 @@ test("simultaneous join returns keep partition batch boundaries and probe inspec
   await expect(details.locator("table").last().locator("tbody tr")).toHaveCount(
     2,
   );
+});
+
+test("all three teaching tabs show an inspectable per-partition buffer before rows leave", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=hash-join-exec");
+  await expect(page.getByRole("tab")).toHaveText([
+    "CollectLeft",
+    "Partitioned",
+    "Dynamic filtering",
+  ]);
+  for (const [tab, at] of [
+    ["CollectLeft", "9"],
+    ["Partitioned", "7.5"],
+    ["Dynamic filtering", "7.5"],
+  ]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await expect(page.getByLabel("Output batch target")).toHaveValue("4");
+    await page.getByRole("slider").fill(at);
+    const lane = page.locator('[data-join-probe="0"]');
+    await expect(lane).toContainText("Buffered · 2 / 4");
+    await expect(page.locator('[data-output-lane="0"]')).toContainText(
+      "0 rows",
+    );
+    await lane.press("Enter");
+    const tables = page.getByRole("dialog").getByRole("table");
+    await expect(tables.nth(1).locator("tbody tr")).toHaveCount(2);
+    await expect(tables.last().locator("tbody tr")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Output batch target").selectOption("2");
+    await page.getByRole("slider").fill(at);
+    await expect(lane).toContainText("Buffered · 0 / 2");
+    await expect(page.locator('[data-output-lane="0"]')).toContainText(
+      "2 rows",
+    );
+    await page.getByLabel("Output batch target").selectOption("4");
+  }
+});
+
+test("final build rows in the same partition leave as separate inspectable batches", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=hash-join-exec");
+  await page.getByLabel("Join type").selectOption("left-semi");
+  await page.getByLabel("Output batch target").selectOption("2");
+  await page.getByRole("slider").fill("14");
+  const batches = page.locator("[data-join-emitting]");
+  await expect(batches).toHaveCount(2);
+  const first = (await batches.first().boundingBox())!;
+  const last = (await batches.last().boundingBox())!;
+  expect(first.y + first.height).toBeLessThan(last.y);
+  await batches.last().getByRole("button").press("Enter");
+  await expect(page.getByRole("dialog").locator("tbody tr")).toHaveCount(1);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

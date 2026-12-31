@@ -8,6 +8,8 @@ import { AggregateDiagram } from "./AggregateDiagram.tsx";
 import {
   aggregateOrderName,
   aggregateRowLabel,
+  aggregateView,
+  RIDE_KEY,
 } from "./aggregatePresentation.ts";
 
 /**
@@ -16,12 +18,14 @@ import {
  */
 export const AggregateRunCard = ({
   run,
+  stations,
   time,
   finished,
   totalRows,
   onInspect,
 }: {
   run: AggregateRun;
+  stations: boolean;
   time: number;
   finished: boolean;
   totalRows: number;
@@ -33,11 +37,20 @@ export const AggregateRunCard = ({
   return (
     <article
       className={`run-card ${finished ? "complete" : ""}`}
-      data-testid={`aggregate-${run.order}`}
+      data-testid={`aggregate-${aggregateView(run)}`}
     >
-      <AggregateRunHeader run={run} />
+      <AggregateRunHeader
+        run={run}
+        stations={stations}
+        rowsAtFirstOutput={state.rowsAtFirstOutput}
+      />
       <div className="aggregate-flow">
-        <AggregateDiagram run={run} time={time} onSelect={onInspect} />
+        <AggregateDiagram
+          run={run}
+          stations={stations}
+          time={time}
+          onSelect={onInspect}
+        />
       </div>
       <AggregateRunStats
         consumed={state.consumed}
@@ -51,7 +64,15 @@ export const AggregateRunCard = ({
   );
 };
 
-const AggregateRunHeader = ({ run }: { run: AggregateRun }) => {
+const AggregateRunHeader = ({
+  run,
+  stations,
+  rowsAtFirstOutput,
+}: {
+  run: AggregateRun;
+  stations: boolean;
+  rowsAtFirstOutput?: number;
+}) => {
   const isStreaming = run.order !== "unordered";
   const streamingLabel = isStreaming
     ? "(pipeline streaming)"
@@ -59,28 +80,51 @@ const AggregateRunHeader = ({ run }: { run: AggregateRun }) => {
   const streamingDescription = isStreaming
     ? "Completed groups can produce final values while input continues."
     : "Final values wait until this partition's input ends.";
-  const subtitle = {
-    unordered: run.config.pressure
-      ? "Flush states; continue grouping"
-      : "Keep groups until input ends",
-    sorted: "Light → dark · finish at key changes",
-    clustered: "Rows with the same key stay together, in any key order.",
-  }[run.order];
+  const key = stations ? RIDE_KEY : "key";
+  const [rule, subtitle] = {
+    unordered: [
+      "No ordering guarantee",
+      stations
+        ? "A pair can recur anywhere. Keep all counts until input ends."
+        : "Keys can recur anywhere. Keep all groups until input ends.",
+    ],
+    sorted: [
+      `Sorted by ${key}`,
+      stations
+        ? "Pairs are ascending by station, then time. A new pair closes the last one."
+        : "Keys are ascending, light to dark. A new key closes the last one.",
+    ],
+    clustered: [
+      `Clustered by ${key}`,
+      stations
+        ? "Equal pairs stay together, in any order. A new pair closes the last one."
+        : "Equal keys stay together, in any order. A new key closes the last one.",
+    ],
+    "partially-clustered": [
+      "Clustered by stationID only",
+      "Times can recur within a station. A new station closes all counts for the previous one.",
+    ],
+  }[aggregateView(run)];
 
   return (
     <div className="run-title">
       <div>
-        <h2 className="aggregate-heading">
-          <span>{aggregateOrderName(run.order)}</span>{" "}
-          <span
-            className="aggregate-streaming-label"
-            data-streaming={isStreaming}
-            title={streamingDescription}
-          >
-            {streamingLabel}
-          </span>
-        </h2>
+        <h2 className="aggregate-heading">{aggregateOrderName(run)}</h2>
+        <div className="aggregate-order-rule">{rule}</div>
         <span className="run-subtitle">{subtitle}</span>
+        <span
+          className="aggregate-streaming-label"
+          data-streaming={isStreaming}
+          title={streamingDescription}
+        >
+          {streamingLabel}
+        </span>
+        <div className="aggregate-first-output">
+          First output:{" "}
+          {rowsAtFirstOutput === undefined
+            ? "waiting"
+            : `after ${rowsAtFirstOutput} ${rowsAtFirstOutput === 1 ? "row" : "rows"}`}
+        </div>
       </div>
     </div>
   );

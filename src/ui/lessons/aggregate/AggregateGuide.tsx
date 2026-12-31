@@ -2,9 +2,29 @@ export const AggregateGuide = () => (
   <div className="repartition-guide">
     <h2>Three aggregation examples</h2>
     <p>
-      Single always has one input. SinglePartitioned has two or three disjoint
-      inputs, with a different color family for each partition. Both compare
-      unordered, sorted and clustered data.
+      Single reads one input partition and produces final results directly. It
+      can group by more than one column. SinglePartitioned does the same
+      independently for each partition. Every group must belong to just one
+      partition.
+    </p>
+    <p>
+      Choose Compare Inputs to see the same rows in different orders. By
+      default, AggregateExec groups by (stationID, time). Each row is one ride
+      and time is the hour of day. COUNT(*) counts rides per pair in every view.
+    </p>
+    <p>
+      Sorted Input orders pairs by stationID, then time. Fully Clustered Input
+      keeps identical pairs together without requiring sorted order. Partially
+      Clustered Input (Partial([0])) keeps only stationID together: station 1
+      can appear at 09:00, 10:00, then 09:00 again. At 4u it has three hours
+      open; at 6u station 2 closes them all. With Unordered Input, every pair
+      stays open until that partition ends.
+    </p>
+    <p>
+      First output counts rows consumed across all inputs when the first batch
+      leaves the operator. The counts come from DataFusion; input order, group
+      lifetimes and timing are modeled. Partial clustering is an input property,
+      not the Partial aggregation stage.
     </p>
     <p>
       Pipeline streaming means completed groups can produce final values while
@@ -55,16 +75,17 @@ export const AggregateGuide = () => (
     </p>
     <h3>Reading the ordering comparisons</h3>
     <p>
-      Defaults are SUM and four rows per batch. Each input has 28 rows in seven
-      batches. The queue pauses briefly between batches, then moves smoothly
-      into the operator. Changing batch size keeps the same input data.
+      For letter keys, defaults are SUM and four rows per batch. Each input has
+      28 rows in seven batches. The queue pauses briefly between batches, then
+      moves smoothly into the operator. Changing batch size keeps the same input
+      data.
     </p>
     <p>
       Rows stack vertically inside each batch and move upward. Each partition
-      has three shades for its three group keys; sorted input goes light to
-      dark. Clustered input uses dark, light, then medium, keeping each group
-      contiguous. Unordered input revisits shades. Σ is the running sum; n is
-      the count. AVG divides sum by count only when producing a final value.
+      uses a different shade per key; sorted input goes light to dark. Clustered
+      input uses dark, light, then medium, keeping each group contiguous.
+      Unordered input revisits shades. Σ is the running sum; n is the count. AVG
+      divides sum by count only when producing a final value.
     </p>
     <p>
       Inside the operator, values follow their key to its group. COUNT counts
@@ -85,12 +106,12 @@ export const AggregateGuide = () => (
     </p>
     <h3>One active group is a teaching view</h3>
     <p>
-      Unordered input builds a hash table. The other views show the one
+      Unordered input builds a hash table. Sorted and Clustered show the one
       unfinished group per partition after completed groups have left. This is
       logical state, not an exact memory diagram: DataFusion processes batches,
       can temporarily hold several completed groups, and may still use hashing.
       Its newer no-hash path is limited to supported fully clustered
-      multi-column keys; this lesson uses a single key.
+      multi-column keys.
     </p>
     <p>
       Clustered here is an explicit contiguity assumption, checked by the model.
@@ -104,7 +125,7 @@ export const AggregateGuide = () => (
       values. Final merges partial states. With multiple partitions,
       SinglePartitioned and FinalPartitioned require every complete key to be in
       one partition. Sorted input alone cannot guarantee that. The separate
-      SinglePartitioned tab uses disjoint key ranges A–C, D–F and G–I. In the
+      SinglePartitioned tab uses disjoint ranges of letters or stations. In the
       connected plan, hash routing establishes FinalPartitioned’s key ownership.
     </p>
     <h3>Partial can release unfinished states</h3>
@@ -122,9 +143,9 @@ export const AggregateGuide = () => (
     </p>
     <p>
       DataFusion can also skip ineffective partial grouping and convert incoming
-      rows directly to states. That optimization, partial ordering, nulls,
-      global aggregates and spilling are outside this first lesson. Unordered
-      Single/Final here keep a group table until EOF, with ample memory.
+      rows directly to states. That optimization, nulls, global aggregates and
+      spilling are outside this lesson. Unordered Single/Final here keep a group
+      table until EOF, with ample memory.
     </p>
     <h3>Why AVG needs both fields</h3>
     <p>
@@ -135,16 +156,16 @@ export const AggregateGuide = () => (
     </p>
     <p>
       Non-null finite values, eager consumption, synthetic time and batch
-      spacing. The three views compare group completion, not query performance.
+      spacing. These views compare group completion, not query performance.
       Small output batches are valid; not every completed group must become its
       own batch.
     </p>
     <a
-      href="https://github.com/apache/datafusion/blob/500744d5c25499055e3b2ca46b022bc425989203/datafusion/physical-plan/src/aggregates/mod.rs"
+      href="https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/mod.rs"
       target="_blank"
       rel="noreferrer"
     >
-      DataFusion 55.2 source ↗
+      DataFusion 56 source ↗
     </a>
   </div>
 );

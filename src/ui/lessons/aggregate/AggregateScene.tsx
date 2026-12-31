@@ -1,6 +1,6 @@
 import { aggregateModeName } from "../../../core/aggregate.ts";
+import { RIDE_GROUP_KEYS } from "../../../core/stationExamples.ts";
 import type {
-  AggregateConfig,
   AggregateRow,
   createAggregateComparison,
 } from "../../../core/aggregate.ts";
@@ -11,7 +11,12 @@ import type {
 import { shadedDataAppearance } from "../../../presentation/colors.ts";
 import { AggregatePipelineDiagram } from "./AggregatePipelineDiagram.tsx";
 import { AggregateRunCard } from "./AggregateRunCard.tsx";
-import { aggregatePartitionLabel } from "./aggregatePresentation.ts";
+import {
+  aggregateExpression,
+  aggregateOrderName,
+  aggregatePartitionLabel,
+  aggregateView,
+} from "./aggregatePresentation.ts";
 
 type AggregatePipeline = ReturnType<typeof createAggregatePipeline>;
 type AggregateComparison = ReturnType<typeof createAggregateComparison>;
@@ -49,35 +54,12 @@ export const PipelineScene = ({
   </>
 );
 
-export type OrderView = "compare" | "unordered" | "sorted" | "clustered";
+export type OrderView = "compare" | ReturnType<typeof aggregateView>;
 
-const ORDER_VIEWS: [OrderView, string][] = [
-  ["compare", "Compare"],
-  ["unordered", "Unordered"],
-  ["sorted", "Sorted"],
-  ["clustered", "Clustered"],
-];
-
-const SCHEMA: Record<AggregateConfig["mode"], string> = {
-  final: "Partial states → values",
-  partial: "Raw rows → partial states",
-  single: "Raw rows → values",
-};
-
-const partitioningNote = (config: AggregateConfig) => {
-  if (config.mode === "partial")
-    return "Same keys in each input · local group state";
-  if (config.partitions > 1)
-    return "Key-partitioned input · groups never cross partitions";
-  return "One input partition · all groups together";
-};
-
-/** The same input in unordered, sorted and clustered order, side by side or
- * one at a time.
- */
+/** Compare the same input under different ordering guarantees. */
 export const OrderComparisonScene = ({
   comparison,
-  config,
+  stations,
   view,
   onViewChange,
   time,
@@ -85,66 +67,100 @@ export const OrderComparisonScene = ({
   onInspect,
 }: {
   comparison: AggregateComparison;
-  config: AggregateConfig;
+  stations: boolean;
   view: OrderView;
   onViewChange: (view: OrderView) => void;
   time: number;
   finished: boolean;
   onInspect: (rows: AggregateRow[]) => void;
-}) => (
-  <>
-    <div className="repartition-viewbar">
-      <div className="view-selector" role="group" aria-label="Comparison view">
-        {ORDER_VIEWS.map(([v, label]) => (
-          <button
-            key={v}
-            aria-pressed={view === v}
-            onClick={() => onViewChange(v)}
-          >
-            {label}
-          </button>
-        ))}
+}) => {
+  const { config } = comparison;
+  const views = [
+    { id: "compare" as const, label: "Compare Inputs" },
+    ...comparison.runs.map((run) => ({
+      id: aggregateView(run),
+      label: aggregateOrderName(run),
+    })),
+  ];
+  return (
+    <>
+      <div className="aggregate-schema">
+        <span>
+          Execution mode: <strong>{aggregateModeName(config)}</strong> (
+          {config.partitions === 1
+            ? "one input partition"
+            : `${config.partitions} disjoint input partitions`}
+          )
+        </span>
+        <span>
+          Group by:{" "}
+          <strong>{stations ? RIDE_GROUP_KEYS.join(", ") : "key"}</strong>
+        </span>
+        <span>
+          Aggregation: <strong>{aggregateExpression(config, stations)}</strong>
+        </span>
       </div>
-      <span className="aggregate-schema">
-        {aggregateModeName(config)} · {SCHEMA[config.mode]}
-      </span>
-    </div>
-    <div className="aggregate-legend">
-      <span>{partitioningNote(config)}</span>
-      <div className="key-legend">
-        {Array.from({ length: config.partitions }, (_, p) => (
-          <span key={p}>
-            <i
-              style={{
-                background: shadedDataAppearance(
-                  config.mode === "partial" ? 0 : p,
-                  53,
-                  55,
-                ).color,
-              }}
+      <div className="repartition-viewbar">
+        <div
+          className="view-selector aggregate-orders"
+          role="group"
+          aria-label="Comparison view"
+        >
+          {views.map(({ id, label }) => (
+            <button
+              key={id}
+              aria-pressed={view === id}
+              onClick={() => onViewChange(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="aggregate-legend">
+        {config.partitions > 1 && (
+          <span>Each group belongs to one partition</span>
+        )}
+        <div className="key-legend">
+          {Array.from({ length: config.partitions }, (_, p) => (
+            <span key={p}>
+              <i
+                style={{
+                  background: shadedDataAppearance(
+                    config.mode === "partial" ? 0 : p,
+                    53,
+                    55,
+                  ).color,
+                }}
+              />
+              {aggregatePartitionLabel(config, p, stations)}
+            </span>
+          ))}
+        </div>
+        <span>
+          {stations
+            ? "Same shade = same pair · time = hour of day"
+            : "Shade = group key · light → dark = increasing key"}
+        </span>
+      </div>
+      <section
+        className={`aggregate-grid ${view !== "compare" ? "focused" : ""} ${stations ? "station-comparison" : ""}`}
+        aria-label="Aggregation comparison"
+      >
+        {comparison.runs
+          .filter((r) => view === "compare" || view === aggregateView(r))
+          .map((run) => (
+            <AggregateRunCard
+              key={aggregateView(run)}
+              stations={stations}
+              run={run}
+              time={time}
+              finished={finished}
+              totalRows={comparison.totalRows}
+              onInspect={onInspect}
             />
-            {aggregatePartitionLabel(config, p)}
-          </span>
-        ))}
-      </div>
-      <span>Shade = group key · light → dark = increasing key</span>
-    </div>
-    <section
-      className={`aggregate-grid ${view !== "compare" ? "focused" : ""}`}
-      aria-label="Aggregation comparison"
-    >
-      {comparison.runs
-        .filter((r) => view === "compare" || view === r.order)
-        .map((run) => (
-          <AggregateRunCard
-            key={run.order}
-            run={run}
-            time={time}
-            finished={finished}
-            totalRows={comparison.totalRows}
-            onInspect={onInspect}
-          />
-        ))}
-    </section>
-  </>
-);
+          ))}
+      </section>
+    </>
+  );
+};

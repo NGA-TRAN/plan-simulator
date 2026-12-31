@@ -3,14 +3,23 @@
 Status: implemented Aggregate lesson. It has three explicit
 example tabs:
 
-1. **Single**: exactly one input partition; Unordered / Sorted / Clustered comparisons.
+1. **Single**: exactly one input partition.
 2. **SinglePartitioned**: two or three disjoint input partitions, with a separate
-   color family per partition; the same three ordering comparisons.
+   color family per partition.
 3. **Partial + Repartition + FinalPartitioned**: one connected plan at a time,
    with two or three overlapping inputs and three final partitions. Buttons
    select **Unordered input**, **Sorted input · ordinary hash**, or **Sorted
    input · preserve order**. All stages share a timeline and downstream input
    is built from actual upstream output events.
+
+Single and SinglePartitioned default to **Group by → stationID, time**.
+**Compare Inputs** shows Unordered Input, Sorted Input, Fully Clustered Input
+and Partially Clustered Input. Selecting an input changes only the view;
+the execution mode, grouping key and aggregation stay the same.
+`AggregateExec` groups by both columns in every view; there is no separate
+physical GroupBy node. `time` is an integer hour of day displayed as `HH:00`.
+Partially clustered is an input guarantee, not a change to the grouping key
+or aggregation mode. **Letter key** compares three orders of a single key.
 
 ## Input partitions and schemas
 
@@ -64,13 +73,65 @@ or sort them. This is a host API; the standalone tabs keep their small fixtures.
   deterministic model on a supplied schedule, not a recording of native polls.
   See [the host examples](../../tests/core/aggregatePlan.test.ts).
 
-## Three ordering contracts
+### Composite groups with `group_clustering_mode=Partial([0])`
+
+For a shared plan with at least two keys, set `order: "clustered"` and
+`groupClusteringMode: "Partial([0])"`. Supply both `row.key` (the full tuple)
+and `row.clusterKey` (a stable nonempty string encoding just the first column).
+The host supplies both encodings; the model never splits a key on a delimiter.
+It rejects a full key mapped to different clusters or a cluster returning
+after its run closed in the same partition.
+
+For `(stationID, time)`, hours 9, 10, 9 for one station leave **two** groups
+open. The next station closes both. After each nonempty batch all groups
+before its last station are emitted in `outputBatchSize` slices, including
+when multiple stations finish together. Empty batches change nothing. Local
+EOF closes the last station. There is no ordering promise within a station.
+Ownership for partitioned final values still applies to the **full tuple**.
+
+This is independent of aggregation stage: Partial emits states, Single and
+Final emit values. Groups and output rows retain `clusterKey` as host
+metadata, not an extra accumulator field. This profile assumes ample memory;
+`pressureAt` remains limited to unordered Partial. Other clustering subsets
+are unsupported. Omitting `groupClusteringMode` keeps complete-key clustering
+for `order: "clustered"`.
+
+Open `/?lesson=aggregate-exec&example=stations` for the [comparison](../../src/ui/lessons/aggregate/AggregateScene.tsx).
+Every order uses the same ten rides per input with stable IDs and the same
+[synthetic schedule](../../src/core/stationExamples.ts): batches of 3, 2, 2
+and 3 rows at 2u intervals, then EOF. P0 handles stations 1–3; P1 and P2
+handle 4–6 and 7–9 starting one and two units later. The output target
+(4 or 2) changes the slices, not the input or counts.
+
+In the fully clustered input, `(2, 08:00)` appears twice together, followed
+by `(3, 10:00)` and then `(2, 09:00)`: a station can return, but a closed pair
+cannot. In partially clustered input the reverse holds: the same pair can
+return until the station changes.
+
+At 4u in Single, Unordered Input has five open groups, Sorted Input and Fully
+Clustered Input one each, and Partially Clustered Input three (hours 9, 10 and 11 with counts 2, 2
+and 1). At 6u station 2 closes those three. First output counts input rows
+across partitions up to the first output event, independent of animation:
+in Single, 10, 3, 3 and 7 respectively. Select an open group or a batch
+to inspect its source IDs.
+
+The browser measures the final values once per fixture using DataFusion WASM.
+All 24 combinations of four orders, one to three partitions and target 2/4
+matched locked native 56.0.0 result multisets (7, 14 or 21 groups). The native
+example used matching session partition and batch targets, otherwise defaults,
+the same non-null Int32 rows and `SELECT "stationID", "time", COUNT(*) AS agg FROM
+rides GROUP BY "stationID", "time"`. This verifies values,
+not optimizer choices or the modeled timing. See the separate boundary
+comparison under Evidence and validation.
+
+## Ordering contracts in the comparisons
 
 | View | Input guarantee | Visible working state | Completion |
 | --- | --- | --- | --- |
 | Unordered | Keys may recur | One hash table per input partition | Single/Final wait for EOF in this ample-memory profile; Partial can flush states under pressure |
 | Sorted | Complete keys are ascending and contiguous | One active group per partition | Earlier groups leave after a batch establishes their boundary |
-| Clustered | Each complete key forms one contiguous run, without ascending order | One active group per partition | Same boundary rule; a closed group must never recur |
+| Fully clustered | Each complete key forms one contiguous run, without ascending order | One active group per partition | Same boundary rule; a closed group must never recur |
+| Partially clustered | Only station is contiguous | All open hours for the current station | Station change or local EOF |
 
 Clustered uses C…A…B (and F…D…E / I…G…H), whereas sorted uses A…B…C.
 The model validates the claimed order across batches and rejects a returning
@@ -92,8 +153,7 @@ contiguous input leaves one unfinished group. Showing one active row does not me
 DataFusion universally uses no hash table. At the newer audited revision, the
 hash-free `GroupValuesClustered` path requires supported **multi-column** key types;
 single-column keys such as this lesson's string key still use specialized grouping
-structures. Partial clustering of only a subset of grouping columns can leave many
-active groups and is outside this lesson.
+structures. Partial clustering keeps multiple hours open within a station.
 
 **Contiguity must be known, not guessed.** The newer source explicitly defines
 full clustering independently of sort order. Its AggregateExec constructor still
@@ -132,8 +192,7 @@ from clustering on only part of the group key: the latter can flush unfinished
 states under pressure, whereas full clustering first emits completed groups and
 can fail if no group is complete. Single/Final cannot emit incomplete values as
 successful final results; native spill/remerge paths exist. Skip, real memory
-reservation failure, spilling and partially clustered composite keys are not
-simulated by these controls.
+reservation failure and spilling are not simulated by these controls.
 
 ## Connected aggregation plan
 
@@ -231,7 +290,7 @@ the full queue. Equal-key tie order is deterministic, not native scheduling.
 
 ## Fixtures and presentation
 
-- Defaults: **SUM**, **4 rows per batch**, **28 raw rows per input**. The seven
+- Letter-key defaults (`?lesson=aggregate-exec&example=letters`): **SUM**, **4 rows per batch**, **28 raw rows per input**. The seven
   full batches are two more than the previous default's five batches. The
   Single/SinglePartitioned base stream contains A=10,30,50,10; B=20,15,25;
   C=5,7 repeated three times, plus
@@ -239,7 +298,7 @@ the full queue. Equal-key tie order is deterministic, not native scheduling.
   The connected fixture is specified above. The original nine-row native
   reference is unchanged and explicitly uses its original function/batch
   settings independently of UI defaults.
-- Each SinglePartitioned input has three groups: disjoint ranges A–C, D–F and G–I,
+- Each letter-key SinglePartitioned input has three groups: disjoint ranges A–C, D–F and G–I,
   colored blue, amber and purple. These are declared teaching assignments.
 - In these two comparisons, shades identify increasing keys: sorted flows light
   to dark; clustered keeps identical shades together in a different order;
@@ -247,13 +306,14 @@ the full queue. Equal-key tie order is deterministic, not native scheduling.
   color families with three shades each so both final partition ownership and
   distinct groups within each partition are visible.
 - Rows stack vertically within batches with a 22-unit stride and 18-unit height
-  (20 for two-line states). Width is 112 units in ordering comparisons, 120 in
+  (20 for two-line states). Width is 112 units for letters, up to 150 for station pairs, 120 in
   the pipeline and 88 during ordinary hash routing; ordered merge heads and
   their incoming routes use 52-unit compact tokens. The connected plan flows upward from
   Partial through Repartition to FinalPartitioned. Output clips at operator
   boundaries; inspectable batches preserve state values and raw-row lineage.
   Single and SinglePartitioned use an 80-unit output window; moving the operator
-  upward gives their input queues 310 units of height in the same diagram.
+  upward gives their input queues 310 units of height. Station inputs show all
+  four batches at the start, with fixed column headers.
   Their output motion and emission times are unchanged.
   Input queues pause for 0.2 synthetic units after each batch (200 ms at 1×),
   then move smoothly, maintaining position across batch boundaries. The first
@@ -309,6 +369,18 @@ remain those specified above; no new native execution is claimed.
 [MAX](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/functions-aggregate/src/min_max.rs#L93-L126),
 [contiguous groups](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/clustered_single_stream.rs)
 and [unordered Partial pressure](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/hash_stream.rs#L292-L343).
+
+For partial clustering, see [inference from input properties](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/mod.rs#L1012-L1047),
+[run tracking and completed prefix](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/order/partial.rs#L16-L262),
+[Partial state emission](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/clustered_partial_stream.rs#L298-L353)
+and [Final emission](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/aggregates/clustered_final_stream.rs).
+The [composite COUNT test](../../tests/core/aggregateRecording.test.ts)
+ran with the locked native example and WASM: two Int32 columns, three
+four-row batches, target partitions 1, batch size 4, otherwise defaults.
+`ORDER BY fk LIMIT 100` on the 12-row input provided first-key ordering to
+Single grouped by `(fk, qty)`. The plan declared `Partial([0])`. It emitted
+2 groups after input batch two, 4 after batch three and 2 at EOF. The test
+compares the multiset at each boundary using the actual sorted child batches.
 
 The [four-partition test](../../tests/core/aggregateRecording.test.ts) uses
 non-null Utf8 keys and Float64 values, target partitions 4, batch size 1024,

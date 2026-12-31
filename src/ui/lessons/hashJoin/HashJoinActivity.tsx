@@ -63,6 +63,7 @@ type BuildProps = LaneProps & {
   }[];
   index: { key: string | null; ids: string[] }[];
   hashing?: string[];
+  indexing?: boolean;
   active: Set<string>;
   summary: string;
   title?: string;
@@ -184,6 +185,7 @@ export const BuildTable = ({
   rows,
   active,
   hashing,
+  indexing,
   index,
   chips,
   summary,
@@ -262,7 +264,7 @@ export const BuildTable = ({
                 <text x={left + 10} y={baseline} fill={COLORS.muted}>
                   {r.id}
                 </text>
-                <text x={left + 39} y={baseline}>
+                <text x={left + (r.id.length > 3 ? 53 : 39)} y={baseline}>
                   {r.key ?? "NULL"}
                 </text>
                 <text x={left + 84} y={baseline}>
@@ -297,7 +299,11 @@ export const BuildTable = ({
               fontSize="11"
               fill={COLORS.muted}
             >
-              {ready ? "No matching keys" : "After left EOF"}
+              {ready
+                ? "No matching keys"
+                : indexing
+                  ? "Building index…"
+                  : "After left EOF"}
             </text>
           )}
           {index.map((bucket, i) => (
@@ -366,7 +372,8 @@ export const LessonProbeLane = ({
   const match =
     lookup &&
     `${lookup.row.key ?? "NULL"} → ${lookup.buildIds.join(", ") || "no match"}`;
-  const result = probeResult(state, p, run.config.type);
+  const result = probeResult(state, p, run.config);
+  const buffered = state.buffered[p];
   const detail = result.remainder.length
     ? `After probe EOF → build rows ${result.remainder.map((row) => row.left?.id).join(", ")}`
     : lookup
@@ -386,6 +393,15 @@ export const LessonProbeLane = ({
           rows={state.tables[table].filter((r) =>
             lookup?.buildIds.includes(r.id),
           )}
+        />
+        <h3>{result.caption}</h3>
+        <p>
+          These rows are still inside the join. Only returned batches count as
+          output.
+        </p>
+        <DataTable
+          columns={joinOutputColumns(run.config.type)}
+          rows={joinOutputRecords(buffered, run.config.type)}
         />
         <h3>Returned rows</h3>
         <DataTable
@@ -416,8 +432,8 @@ export const LessonProbeLane = ({
       count={count}
       result={result}
       input={input}
-      chips={rows.slice(-4).map((r) => ({ text: r.id }))}
-      summary={match ?? status}
+      chips={buffered.map((r) => ({ text: r.id }))}
+      summary={result.caption}
       label={`${label} index · hash(key)`}
       match={
         match ?? (state.buildReady[table] ? "Index ready" : "Await build index")
@@ -431,7 +447,7 @@ export const LessonProbeLane = ({
 type ProbeProps = LaneProps & {
   detail: string;
   count: number;
-  result: { caption: string; value: string };
+  result: { caption: string; value: string; buffered?: boolean };
   input: string;
   label: string;
   match: string;
@@ -483,6 +499,9 @@ export const ProbeLane = ({
           name === "lookup" && progress < 1 ? COLORS.accentSurface : COLORS.lane
         }
         stroke={name === "lookup" ? BUILD : COLORS.border}
+        strokeDasharray={
+          name === "output" && result.buffered ? "4 3" : undefined
+        }
       />
       <text
         x={x}

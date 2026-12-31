@@ -27,7 +27,27 @@ npm run dev
 
 Open the URL printed by Vite. Try `/?lesson=hash-join-exec`: compare
 **Inner** and **Left semi** with duplicate keys, then inspect the output rows.
+All three join tabs show each partition’s output buffer. On CollectLeft,
+step to 9u with the default target of 4: each probe has two buffered rows.
+At 11u P0 returns four rows while P1 still holds three. Try a target of 2.
 Rebuild the WebAssembly module after changes to the recorder.
+
+### Review the station examples
+
+These are independent, synthetic DataFusion 56 models. Use **Next event**
+or drag the playhead. Click a batch to inspect rows and source IDs.
+
+- `/?lesson=hash-join-exec&example=stations` — **Hash join → Partitioned → Input data → Stations and rides**.
+  This Partitioned join matches each ride’s station ID to a station name.
+  At 3u P0 has two matches buffered. At 5u it returns four rows while P1
+  is still building. Toggle projection to compare the output columns.
+- `/?lesson=aggregate-exec` — **Aggregate → Single or SinglePartitioned → Group by → stationID, time**.
+  Choose **Compare Inputs** to see four ways to order the same rides.
+  **Sorted Input** and **Fully Clustered Input** keep equal `(stationID, time)`
+  pairs together. In **Partially Clustered Input**, station 1
+  has three hours open at 4u. At 6u station 2 closes them together. Set the
+  output target to 2 to see the same counts leave in two batches. Choose
+  **Letter key** for the single-column examples with SUM, AVG, COUNT and MAX.
 
 ## Full Plans preview
 

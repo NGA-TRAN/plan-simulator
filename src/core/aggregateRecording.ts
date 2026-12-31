@@ -10,6 +10,12 @@ import type {
   AggregateRun,
 } from "./aggregate.ts";
 import { createAggregatePipeline } from "./aggregatePipeline.ts";
+import {
+  RIDE_GROUP_KEYS,
+  stationCounts,
+  stationHour,
+  stationHourKey,
+} from "./stationExamples.ts";
 import type {
   AggregatePipeline,
   AggregatePipelineConfig,
@@ -28,13 +34,21 @@ const runAggregateValues = (
   dataFusion: DataFusion,
   fn: AggregateConfig["fn"],
   partitions: { key: string; val: number }[][][],
-): Map<string, number> => {
-  const recording = dataFusion(aggregateQuery(fn), {
-    targetPartitions: partitions.length,
-    tables: {
-      t: { columns: AGGREGATE_COLUMNS, partitions },
-    },
-  });
+): Map<string, number> =>
+  measuredGroups(
+    dataFusion(aggregateQuery(fn), {
+      targetPartitions: partitions.length,
+      tables: {
+        t: { columns: AGGREGATE_COLUMNS, partitions },
+      },
+    }),
+    (row) => row.key,
+  );
+
+function measuredGroups(
+  recording: ReturnType<DataFusion>,
+  groupKey: (row: Record<string, string | null>) => string | null,
+) {
   if (!recording.nodes.some((n) => n.name === "AggregateExec"))
     throw new Error(`Expected AggregateExec in plan:\n${recording.plan}`);
   const root = recording.nodes.at(-1)!.node;
@@ -44,13 +58,13 @@ const runAggregateValues = (
       throw new Error(`DataFusion failed: ${poll.error}`);
     if (poll.node === root && poll.result === "batch") {
       for (const row of poll.rows ?? []) {
-        if (row.key !== null && row.agg !== null)
-          values.set(row.key, Number(row.agg));
+        const key = groupKey(row);
+        if (key !== null && row.agg !== null) values.set(key, Number(row.agg));
       }
     }
   }
   return values;
-};
+}
 
 const withMeasuredValue = (
   row: AggregateRow,
@@ -102,6 +116,52 @@ export function aggregateComparisonFromDataFusion(
   return {
     ...comparison,
     runs: comparison.runs.map((run) => applyMeasuredValues(run, measured)),
+  };
+}
+
+/** Measure counts once on the same rides; each supplied order has its own
+ * illustrative group lifetime, not a replay of the SQL planner's choices. */
+export function stationComparisonFromDataFusion(
+  dataFusion: DataFusion,
+  partitions: number,
+  outputBatchSize: number,
+) {
+  const runs = (
+    ["unordered", "sorted", "clustered", "partially-clustered"] as const
+  ).map((order) => stationCounts(partitions, outputBatchSize, order).run);
+  const { inputs, config } = runs[0];
+  const recording = dataFusion(
+    'SELECT "stationID", "time", COUNT(*) AS agg FROM rides GROUP BY "stationID", "time"',
+    {
+      targetPartitions: partitions,
+      batchSize: outputBatchSize,
+      tables: {
+        rides: {
+          columns: RIDE_GROUP_KEYS.map((name) => ({
+            name,
+            type: "int32",
+            nullable: false,
+          })),
+          partitions: inputs.map((part) =>
+            part.map((b) =>
+              b.rows.map((row) => {
+                const [stationID, time] = stationHour(row.key);
+                return { stationID, time };
+              }),
+            ),
+          ),
+        },
+      },
+    },
+  );
+  const measured = measuredGroups(recording, (row) =>
+    stationHourKey(Number(row.stationID), Number(row.time)),
+  );
+  return {
+    config,
+    runs: runs.map((run) => applyMeasuredValues(run, measured)),
+    duration: Math.max(...runs.map((run) => run.duration)),
+    totalRows: inputs.flat().reduce((sum, b) => sum + b.rows.length, 0),
   };
 }
 

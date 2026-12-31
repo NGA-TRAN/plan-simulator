@@ -16,7 +16,6 @@ import {
   joinOutputColumns,
   joinOutputRecords,
   joinPredicate,
-  probeResult,
 } from "./hashJoinDisplay.ts";
 import { BUILD, PROBE, joinLayout } from "./hashJoinLayout.ts";
 import type { JoinColumn, JoinLayout } from "./hashJoinLayout.ts";
@@ -48,6 +47,22 @@ const filterStatus = ({ state, run }: FlowProps) => {
   }
 };
 
+// Final build chunks and the EOF flush can return at the same teaching time.
+// Reserve their space for the entire run so the lanes never jump.
+function outputStack(run: HashJoinRun) {
+  const heights = new Map<string, number>();
+  return run.events
+    .filter((e) => e.kind === "output" || e.kind === "build-remainder")
+    .reverse()
+    .map((event) => {
+      const key = `${event.partition}:${event.at}`;
+      const offset = heights.get(key) ?? 0;
+      heights.set(key, offset + 25);
+      return { event, offset };
+    })
+    .reverse();
+}
+
 /** The heading opens the whole partition; a moving batch opens just that return. */
 const JoinOutput = ({
   run,
@@ -56,12 +71,14 @@ const JoinOutput = ({
   inspect,
   layout,
   id,
-}: FlowProps & { layout: JoinLayout; id: string }) => {
+  stack,
+}: FlowProps & {
+  layout: JoinLayout;
+  id: string;
+  stack: ReturnType<typeof outputStack>;
+}) => {
   const { probes, top } = layout;
-  const events = run.events.filter(
-    (e) =>
-      e.at <= time && (e.kind === "output" || e.kind === "build-remainder"),
-  );
+  const events = stack.filter(({ event }) => event.at <= time);
   const open = (p: number, rows: JoinState["outputs"][number]) =>
     inspect(
       <>
@@ -79,18 +96,23 @@ const JoinOutput = ({
     );
   return (
     <>
-      {probes.map((column) => (
-        <OutputLane
-          key={column.p}
-          column={column}
-          id={id}
-          top={top}
-          open={() => open(column.p, state.outputs[column.p])}
-          count={state.outputs[column.p].length}
-          status={probeResult(state, column.p, run.config.type).lane}
-        />
-      ))}
-      {events.map((event) => {
+      {probes.map((column) => {
+        const count = events.filter(
+          ({ event }) => event.partition === column.p,
+        ).length;
+        return (
+          <OutputLane
+            key={column.p}
+            column={column}
+            id={id}
+            top={top}
+            open={() => open(column.p, state.outputs[column.p])}
+            count={state.outputs[column.p].length}
+            status={`${count} ${count === 1 ? "batch" : "batches"} returned`}
+          />
+        );
+      })}
+      {events.map(({ event, offset }) => {
         const progress = progressWithin(
           time,
           event.at,
@@ -105,10 +127,10 @@ const JoinOutput = ({
           <OutputBatch
             key={event.sequence}
             column={lane}
-            top={top}
+            top={top - offset}
             progress={progress}
             count={batch.length}
-            color={event.kind === "build-remainder" ? BUILD : PROBE}
+            color={batch.every((row) => !row.right) ? BUILD : PROBE}
             open={() => open(event.partition, batch)}
             label={
               event.ids.length > 2
@@ -205,11 +227,13 @@ export const HashJoinFlow = (props: FlowProps) => {
   const id = useId().replace(/:/g, "");
   const shared = run.config.mode === "collect-left";
   const dynamic = run.config.dynamicFilter !== undefined;
+  const stack = outputStack(run);
   const layout = joinLayout(
     run.left.map((rows) => rows.length),
     run.right.length,
     compact,
     dynamic ? Math.max(...run.right.map((rows) => rows.length)) : undefined,
+    Math.max(0, ...stack.map((b) => b.offset)),
   );
   const common = { ...props, layout, id };
   return (
@@ -219,7 +243,7 @@ export const HashJoinFlow = (props: FlowProps) => {
       shared={shared}
       subtitle={`${shared ? "CollectLeft" : "Partitioned"} · ${run.config.type} · ${joinPredicate(run.config.nullsEqual)}${run.config.nullsEqual ? "" : " · NULLs do not match"}`}
       note={dynamic ? filterStatus(props) : undefined}
-      output={<JoinOutput {...common} />}
+      output={<JoinOutput {...common} stack={stack} />}
     >
       {layout.builds.map((column) => (
         <LessonBuildTable key={column.p} {...common} column={column} />

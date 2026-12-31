@@ -1,47 +1,38 @@
-import type { JoinedRow, JoinState, JoinType } from "../../../core/hashJoin.ts";
+import type {
+  JoinedRow,
+  JoinState,
+  JoinType,
+  JoinConfig,
+} from "../../../core/hashJoin.ts";
 
-/** Keep the most recent lookup separate from the lane's cumulative total. */
-export function probeResult(state: JoinState, p: number, type: JoinType) {
+/** A lookup can complete without returning a batch, or release earlier matches. */
+export function probeResult(state: JoinState, p: number, config: JoinConfig) {
   const lookup = state.lookups[p];
   const ended = state.probeEnded[p];
   const rows = state.outputs[p];
+  const pending = state.buffered[p];
   const remainder = ended ? rows.filter((row) => !row.right) : [];
-  if (remainder.length)
-    return {
-      lane: "Build remainder",
-      caption: "After probe EOF",
-      value: `${remainder.length} build ${remainder.length === 1 ? "row" : "rows"}`,
-      remainder,
-    };
-  if (!lookup)
-    return {
-      lane: ended ? "No probe rows" : "Waiting",
-      caption: "Returned output",
-      value: "No output yet",
-      remainder,
-    };
-  const { row, outputCount } = lookup;
-  const caption = `Output for ${row.id}`;
-  if (!ended && (type === "left-semi" || type === "left-anti"))
-    return {
-      lane: "Decide at EOF",
-      caption,
-      value: "Decide at EOF",
-      remainder,
-    };
-  if (!outputCount)
-    return {
-      lane: `${row.id} · no output`,
-      caption,
-      value: "0 rows",
-      remainder,
-    };
-  const returned = rows.at(-1)?.right?.id === row.id;
-  const count = `${outputCount} ${outputCount === 1 ? "row" : "rows"}`;
+  const preview = () => {
+    if (pending.length)
+      return (
+        pending
+          .slice(0, 2)
+          .map((r) => r.id)
+          .join(" · ") + (pending.length > 2 ? ` +${pending.length - 2}` : "")
+      );
+    if (ended) return remainder.length ? "Build remainder" : "Drained";
+    if (config.type === "left-semi" || config.type === "left-anti")
+      return "Decide at EOF";
+    if (!lookup) return "Waiting";
+    const id = lookup.row.id;
+    if (!lookup.outputCount) return `${id} · no output`;
+    if (rows.at(-1)?.right?.id === id) return "Batch returned";
+    return `${id} · looking up`;
+  };
   return {
-    lane: `${row.id} · ${returned ? `+${count}` : "looking up"}`,
-    caption,
-    value: `${count} ${returned ? "returned" : "to return"}`,
+    caption: `Buffered · ${pending.length} / ${config.outputBatchSize}`,
+    buffered: !!pending.length,
+    value: preview(),
     remainder,
   };
 }

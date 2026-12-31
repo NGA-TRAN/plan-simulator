@@ -11,7 +11,7 @@ import {
   joinOutputValues,
 } from "../../src/ui/lessons/hashJoin/hashJoinDisplay.ts";
 
-test("the default lesson leaves time to see a lookup before its output and probes D without emitting it", () => {
+test("CollectLeft shares its build but buffers each output independently and flushes at local EOF", () => {
   const run = runLesson(
     new HashJoinMachine({ ...DEFAULT_JOIN, mode: "collect-left" }),
   );
@@ -27,8 +27,23 @@ test("the default lesson leaves time to see a lookup before its output and probe
   const first = run.events.find(
     (e) => e.kind === "output" && e.partition === 0,
   )!;
-  assert.equal(first.at, probes[0].at + 1);
-  assert.deepEqual(first.ids, ["L1|R1", "L2|R1"]);
+  const buffered = run.events.filter((e) => e.at === 9).at(-1)!.state;
+  assert.deepEqual(buffered.outputs, [[], []]);
+  assert.deepEqual(
+    buffered.buffered.map((part) => part.map((r) => r.id)),
+    [
+      ["L1|R1", "L2|R1"],
+      ["L1|R2", "L2|R2"],
+    ],
+  );
+  assert.equal(first.at, probes[1].at + 1);
+  assert.deepEqual(first.ids, ["L1|R1", "L2|R1", "L1|R3", "L2|R3"]);
+  const tail = run.events.find(
+    (e) => e.kind === "output" && e.partition === 1,
+  )!;
+  assert.deepEqual(tail.state.probeEnded, [false, true]);
+  assert.deepEqual(tail.ids, ["L1|R2", "L2|R2", "L3|R4"]);
+  assert.deepEqual(run.state.buffered, [[], []]);
   const miss = probes[2].state.lookups[0]!;
   assert.equal(miss.row.key, "D");
   assert.deepEqual(miss.buildIds, []);
@@ -37,6 +52,58 @@ test("the default lesson leaves time to see a lookup before its output and probe
     false,
   );
   assert.equal(run.state.outputs.flat().length, 7);
+});
+
+test("partitioned and dynamically filtered joins buffer matches, bypass large chunks and clear on stop", () => {
+  for (const dynamicFilter of [undefined, "in-list"] as const) {
+    const config = {
+      ...DEFAULT_JOIN,
+      dynamicFilter,
+      extraProbeRows: !!dynamicFilter,
+    };
+    const run = runLesson(new HashJoinMachine(config));
+    const first = run.events.find(
+      (e) => e.kind === "buffer" && e.partition === 0,
+    )!;
+    assert.equal(first.state.buffered[0].length, 2);
+    assert.equal(first.state.outputs[0].length, 0);
+    assert.deepEqual(
+      run.events
+        .filter((e) => e.kind === "output" && e.partition === 0)
+        .map((e) => e.ids.length),
+      [4, 2],
+    );
+    const small = runLesson(
+      new HashJoinMachine({ ...config, outputBatchSize: 2 }),
+    );
+    assert.equal(
+      small.events.find((e) => e.kind === "output" && e.partition === 0)!.at,
+      first.at,
+    );
+    assert.deepEqual(small.state.outputs, run.state.outputs);
+    const stopped = new HashJoinMachine(config);
+    stopped.advanceTo(first.at);
+    stopped.cancel();
+    assert.deepEqual(stopped.state.buffered, [[], []]);
+  }
+  assert.throws(
+    () => new HashJoinMachine({ ...DEFAULT_JOIN, outputBatchSize: 0 }),
+    /batch/i,
+  );
+});
+
+test("the last shared probe can return a mixed batch of probe results and final build rows", () => {
+  const run = runLesson(
+    new HashJoinMachine({
+      ...DEFAULT_JOIN,
+      mode: "collect-left",
+      type: "full",
+    }),
+  );
+  const last = run.events.find((e) => e.kind === "build-remainder")!;
+  assert.deepEqual(last.ids, ["-|R5", "L4|-"]);
+  assert.deepEqual(last.state.probeEnded, [true, true]);
+  assert.deepEqual(run.state.buffered, [[], []]);
 });
 
 test("even the fastest probe keeps a distinct, cancellable lookup before returning rows", () => {

@@ -1,5 +1,6 @@
 import { choice, integer, LessonMachine } from "./lessonTrace.ts";
 import type { LessonState } from "./lessonTrace.ts";
+import { BatchAssembler } from "./repartition.ts";
 export type JoinType =
   | "inner"
   | "left"
@@ -18,6 +19,7 @@ export type JoinConfig = {
   nullsEqual: boolean;
   buildDelay: number;
   probeDelay: number;
+  outputBatchSize: number;
   extraProbeRows?: boolean;
   dynamicFilter?: "off" | "in-list" | "hash-lookup";
   filterConsumer?: boolean;
@@ -41,6 +43,7 @@ export const DEFAULT_JOIN: JoinConfig = {
   nullsEqual: false,
   buildDelay: 1,
   probeDelay: 2,
+  outputBatchSize: 4,
 };
 export type JoinRow = { id: string; key: string | null; value: number };
 export type JoinBucket = { key: string | null; ids: string[] };
@@ -59,6 +62,7 @@ export type JoinState = LessonState & {
   tables: JoinRow[][];
   buildReady: boolean[];
   probed: JoinRow[][];
+  buffered: JoinedRow[][];
   outputs: JoinedRow[][];
   probeEnded: boolean[];
   matchedLeft: string[];
@@ -133,6 +137,7 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
   readonly config: JoinConfig;
   readonly left: JoinRow[][];
   readonly right: JoinRow[][];
+  private readonly buffers: BatchAssembler<JoinedRow>[];
   private matched = new Set<string>();
   constructor(config: JoinConfig) {
     choice(config.mode, ["partitioned", "collect-left"], "join mode");
@@ -140,6 +145,12 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
     integer(config.partitions, "Partitions", 1, 3);
     integer(config.buildDelay, "Build delay", 1, 4);
     integer(config.probeDelay, "Probe delay", 1, 4);
+    integer(
+      config.outputBatchSize,
+      "Output batch size",
+      1,
+      Number.MAX_SAFE_INTEGER,
+    );
     choice(
       config.dynamicFilter ?? "off",
       ["off", "in-list", "hash-lookup"],
@@ -156,6 +167,7 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
       tables,
       buildReady: tables.map(() => false),
       probed: parts.map(() => []),
+      buffered: parts.map(() => []),
       outputs: parts.map(() => []),
       probeEnded: parts.map(() => false),
       matchedLeft: [],
@@ -177,6 +189,9 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
       },
     });
     this.config = { ...config };
+    this.buffers = parts.map(
+      () => new BatchAssembler<JoinedRow>(config.outputBatchSize),
+    );
     this.left = tables.map(() => []);
     this.right = parts.map(() => []);
     left.forEach((r) =>
@@ -251,7 +266,7 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
   private startProbe(p: number) {
     this.state.phase[p] = "probing";
     // One teaching interval per row: pull first, then hold the lookup
-    // before returning its batch. Leave a final half interval for EOF.
+    // before passing its result to the coalescer. Leave a final half interval for EOF.
     this.right[p].forEach((row, i) =>
       this.schedule(this.time + (i + 0.5) * this.config.probeDelay, () =>
         this.readProbe(p, row),
@@ -280,22 +295,38 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
     }
     this.probe(p, row);
   }
-  private output(
+  private emit(p: number, batches: JoinedRow[][]) {
+    this.state.buffered[p] = this.buffers[p].buffered;
+    for (const batch of batches) {
+      this.state.outputs[p].push(...batch);
+      this.record(
+        batch.some((row) => !row.right) ? "build-remainder" : "output",
+        p,
+        batch.map((row) => row.id),
+      );
+    }
+  }
+  private coalesce(
     p: number,
     rows: { left: JoinRow | null; right: JoinRow | null }[],
-    kind = "output",
   ) {
-    if (!rows.length) return;
-    const output = rows.map((r) => ({
-      ...r,
-      id: `${r.left?.id ?? "-"}|${r.right?.id ?? "-"}`,
-    }));
-    this.state.outputs[p].push(...output);
-    this.record(
-      kind,
-      p,
-      output.map((r) => r.id),
-    );
+    // A teaching probe contains one row. Both its matches and final build
+    // rows enter this partition's coalescer in target-sized chunks.
+    const size = this.config.outputBatchSize;
+    for (let i = 0; i < rows.length; i += size) {
+      const chunk = rows.slice(i, i + size).map((r) => ({
+        ...r,
+        id: `${r.left?.id ?? "-"}|${r.right?.id ?? "-"}`,
+      }));
+      const batches = this.buffers[p].push(chunk);
+      this.emit(p, batches);
+      if (!batches.length)
+        this.record(
+          "buffer",
+          p,
+          chunk.map((r) => r.id),
+        );
+    }
   }
   private probe(p: number, row: JoinRow) {
     const table =
@@ -317,7 +348,7 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
     this.record("probe", p, [row.id]);
     if (batch.length)
       this.schedule(this.time + this.config.probeDelay / 2, () =>
-        this.output(p, batch),
+        this.coalesce(p, batch),
       );
   }
   private endProbe(p: number) {
@@ -329,15 +360,17 @@ export class HashJoinMachine extends LessonMachine<JoinState> {
       const table =
         this.state.tables[this.config.mode === "collect-left" ? 0 : p];
       const rows = buildRemainder(this.config.type, table, this.matched);
-      this.output(
+      this.coalesce(
         p,
         rows.map((left) => ({ left, right: null })),
-        "build-remainder",
       );
     }
+    this.emit(p, this.buffers[p].finish());
     if (all) this.complete();
   }
   protected cleanup() {
+    this.buffers.forEach((buffer) => buffer.finish());
+    this.state.buffered = this.state.buffered.map(() => []);
     this.state.tables = this.state.tables.map(() => []);
     this.state.indexes = this.state.indexes.map(() => []);
     this.state.lookups = this.state.lookups.map(() => null);

@@ -48,6 +48,136 @@ test("a plan without batches has no implied input, zero totals or invented execu
   );
 });
 
+const byStation: AggregatePlan = {
+  ...count,
+  groupClusteringMode: "Partial([0])",
+};
+
+test("Partial([0]) requires a clustered composite key and no execution is implied", () => {
+  assert.equal(
+    aggregateFrame(prepareAggregate(byStation), 10).snapshot,
+    undefined,
+  );
+  assert.throws(
+    () => prepareAggregate({ ...byStation, keys: ["station"] }),
+    /composite/i,
+  );
+  assert.throws(
+    () => prepareAggregate({ ...byStation, order: "unordered" }),
+    /cluster/i,
+  );
+  assert.throws(
+    () =>
+      prepareAggregate({
+        ...byStation,
+        groupClusteringMode: "Partial([1])" as never,
+      }),
+    /cluster/i,
+  );
+});
+
+const grouped = (id: string, key: string, clusterKey: string, n = 1) => ({
+  ...raw(id, key, 1, n),
+  clusterKey,
+});
+
+test("Partial([0]) leaves all hours open, closes earlier stations together and ends locally", () => {
+  const prepared = prepareAggregate(byStation, {
+    outputBatchSize: 2,
+    batches: [
+      [
+        {
+          id: "a",
+          partition: 0,
+          at: 1,
+          rows: [grouped("a", "x", "9", 5), grouped("b", "y", "9")],
+        },
+        { id: "empty", partition: 0, at: 2, rows: [] },
+        {
+          id: "b",
+          partition: 0,
+          at: 3,
+          rows: [
+            grouped("c", "x", "9", 3),
+            grouped("d", "z", "2"),
+            grouped("e", "v", "1"),
+            grouped("f", "w", "1"),
+          ],
+        },
+      ],
+      [{ id: "other", partition: 1, at: 1, rows: [grouped("g", "u", "9")] }],
+      [],
+      [],
+    ],
+    endAt: [5, 2, 1, 1],
+  });
+  const at = (t: number) => aggregateFrame(prepared, t).snapshot!;
+  const initial = at(2);
+  assert.deepEqual(initial.ended, [false, true, true, true]);
+  assert.deepEqual(
+    initial.groups[0].map((g) => g.key),
+    ["x", "y"],
+  );
+  assert.deepEqual(initial.outputs[0], []);
+  assert.deepEqual(
+    at(3).groups[0].map((g) => g.key),
+    ["v", "w"],
+  );
+  assert.deepEqual(
+    at(3).outputs[0].map((r) => [
+      r.key,
+      r.kind === "value" && r.value,
+      r.lineage,
+    ]),
+    [
+      ["x", 8, ["a", "c"]],
+      ["y", 1, ["b"]],
+      ["z", 1, ["d"]],
+    ],
+  );
+  assert.deepEqual(
+    prepared
+      .run!.events.filter((e) => e.partition === 0 && e.kind === "output")
+      .map((e) => [e.reason, e.rows!.length]),
+    [
+      ["boundary", 2],
+      ["boundary", 1],
+      ["eof", 2],
+    ],
+  );
+  assert.ok(at(5).done);
+  assert.deepEqual(at(2), initial);
+});
+
+test("partial clustering is independent of aggregation stage and rejects false prefix declarations", () => {
+  const stream = (rows: AggregateRow[]) => ({
+    outputBatchSize: 4,
+    batches: [[{ id: "i", partition: 0, at: 1, rows }]],
+    endAt: [2],
+  });
+  const plan = { ...byStation, partitions: 1, mode: "Partial" as const };
+  const a = grouped("a", "x", "s", 7);
+  const b = grouped("b", "y", "t");
+  const partial = prepareAggregate(plan, stream([a, b]));
+  const states = aggregateFrame(partial, 2).snapshot!.outputs[0];
+  assert.deepEqual(
+    states.map((r) => [r.kind, r.clusterKey]),
+    [
+      ["state", "s"],
+      ["state", "t"],
+    ],
+  );
+  const final = prepareAggregate({ ...plan, mode: "Final" }, stream(states));
+  const first = aggregateFrame(final, 1).snapshot!.outputs[0][0];
+  assert.equal(first.kind === "value" && first.value, 7);
+  for (const rows of [
+    [raw("a", "x", 1)],
+    [a, b, grouped("c", "z", "s")],
+    [a, grouped("b", "x", "t")],
+  ])
+    assert.throws(() => prepareAggregate(plan, stream(rows)), /cluster/i);
+});
+
 test("four partitions use only host times, including uneven batches, a spanning group and rewind", () => {
   const stream = {
     outputBatchSize: 1024,

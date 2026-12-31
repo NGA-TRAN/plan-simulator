@@ -3,6 +3,7 @@ import {
   type AggregateConfig,
 } from "../../../core/aggregate.ts";
 import type { AggregatePipelineScenario } from "../../../core/aggregatePipeline.ts";
+import { RIDE_GROUP_KEYS } from "../../../core/stationExamples.ts";
 import type { AggregateExample } from "./AggregateExamples.tsx";
 
 export const AggregateSettings = ({
@@ -10,18 +11,40 @@ export const AggregateSettings = ({
   pipelineScenario,
   config,
   onChange,
+  stations,
+  onStationsChange,
+  stationTarget,
+  onStationTargetChange,
 }: {
   example: AggregateExample;
   pipelineScenario: AggregatePipelineScenario;
   config: AggregateConfig;
   onChange: (config: AggregateConfig) => void;
+  stations: boolean;
+  onStationsChange: (enabled: boolean) => void;
+  stationTarget: number;
+  onStationTargetChange: (target: number) => void;
 }) => (
   <form className="aggregate-settings" onSubmit={(e) => e.preventDefault()}>
+    {example !== "pipeline" && (
+      <label>
+        Group by
+        <select
+          aria-label="Group by"
+          value={stations ? "stations" : "letters"}
+          onChange={(e) => onStationsChange(e.target.value === "stations")}
+        >
+          <option value="stations">{RIDE_GROUP_KEYS.join(", ")}</option>
+          <option value="letters">Letter key</option>
+        </select>
+      </label>
+    )}
     <label>
       Function
       <select
         aria-label="Function"
-        value={config.fn}
+        value={stations ? "COUNT" : config.fn}
+        disabled={stations}
         onChange={(e) =>
           onChange({
             ...config,
@@ -29,7 +52,7 @@ export const AggregateSettings = ({
           })
         }
       >
-        {AGGREGATE_FUNCTIONS.map((fn) => (
+        {(stations ? ["COUNT"] : AGGREGATE_FUNCTIONS).map((fn) => (
           <option key={fn}>{fn}</option>
         ))}
       </select>
@@ -50,15 +73,17 @@ export const AggregateSettings = ({
       </select>
     </label>
     <label>
-      Rows per batch
+      {stations ? "Output batch target" : "Rows per batch"}
       <select
-        aria-label="Rows per batch"
-        value={config.rowsPerBatch}
+        aria-label={stations ? "Output batch target" : "Rows per batch"}
+        value={stations ? stationTarget : config.rowsPerBatch}
         onChange={(e) =>
-          onChange({ ...config, rowsPerBatch: Number(e.target.value) })
+          stations
+            ? onStationTargetChange(Number(e.target.value))
+            : onChange({ ...config, rowsPerBatch: Number(e.target.value) })
         }
       >
-        {[1, 2, 3, 4].map((n) => (
+        {(stations ? [2, 4] : [1, 2, 3, 4]).map((n) => (
           <option key={n}>{n}</option>
         ))}
       </select>

@@ -10,10 +10,11 @@ export type RunStatus =
 export const useDataFusionRun = <Config, Run>(
   config: Config,
   build: (dataFusion: DataFusion, config: Config) => Run,
+  enabled = true,
 ): { run: Run } | RunStatus => {
   const [engine, setEngine] = useState<Engine>();
   useEffect(() => {
-    if (engine) return;
+    if (!enabled || engine) return;
     let isCurrent = true;
     loadDataFusion().then(
       (dataFusion) => isCurrent && setEngine({ dataFusion }),
@@ -22,9 +23,9 @@ export const useDataFusionRun = <Config, Run>(
     return () => {
       isCurrent = false;
     };
-  }, [engine]);
+  }, [enabled, engine]);
   return useMemo(() => {
-    if (!engine) return { loading: true };
+    if (!enabled || !engine) return { loading: true };
     if ("error" in engine)
       return { ...engine, retry: () => setEngine(undefined) };
     try {
@@ -32,5 +33,5 @@ export const useDataFusionRun = <Config, Run>(
     } catch (cause) {
       return { error: (cause as Error).message };
     }
-  }, [build, config, engine]);
+  }, [build, config, engine, enabled]);
 };

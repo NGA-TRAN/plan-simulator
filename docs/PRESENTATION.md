@@ -132,10 +132,18 @@ input variants, provider planning, RecordBatch streams and illustrative packing.
 Memory scans start with assigned batches, not file glyphs. Keep the solid left
 band on both inputs and returns. Use the supplied partition color when lineage
 is known and a neutral band when it is unknown, including plan-only slots.
-HashJoin uses one-row input
-teaching batches and per-event
-output batches within each partition; its row-level model does not specify native
-batch packing. This shared appearance does not add new operator semantics.
+All three HashJoin tabs show the output buffer inside each probe lane.
+The dashed stage holds pending rows; only returned batches move up the
+output arrow. The letter-key example uses one-row input teaching batches.
+**Partitioned → Stations and rides** uses the same
+[join diagram](../src/ui/lessons/hashJoin/HashJoinFlow.tsx) with multi-row inputs.
+All four `(stationID, time)` orders use the same
+[aggregation diagram](../src/ui/lessons/aggregate/AggregateDiagram.tsx).
+The grouping key stays visible inside AggregateExec. Input batches show
+`stationID` and `time` under fixed headers; output adds `count`. Each partition
+has its own hue and each pair keeps its shade across views. A station boundary
+may return several batches together.
+Counters update at the event; travel is staggered so the batches stay legible.
 
 ## Animation timing
 
