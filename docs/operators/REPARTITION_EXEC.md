@@ -274,7 +274,9 @@ The standalone presenter retains its existing operator bounds, controls and
 moving rows. Small assembly cards identify the output and, for Hash, keys from
 routes already shown. These key labels are observed from arrived route events;
 they do not derive native bucket IDs or require different keys to occupy
-different outputs. Each card shows exact rows held toward the six-row target and
+different outputs. **Buffered · n / 6** counts rows held toward the six-row
+target in that output's shared buffer. A dashed outline marks a nonempty
+buffer. Select its fragment to inspect the original row IDs. Each card shows
 whether it awaits first/more rows, is filling, or has ended. A partially ended
 input set is explicitly distinguished from all inputs ending.
 During active routing the header names the destination and the lower captions

@@ -29,12 +29,7 @@ export function probeResult(state: JoinState, p: number, config: JoinConfig) {
     if (rows.at(-1)?.right?.id === id) return "Batch returned";
     return `${id} · looking up`;
   };
-  return {
-    caption: `Buffered · ${pending.length} / ${config.outputBatchSize}`,
-    buffered: !!pending.length,
-    value: preview(),
-    remainder,
-  };
+  return { value: preview(), remainder };
 }
 
 export function joinOutputColumns(type: JoinType) {

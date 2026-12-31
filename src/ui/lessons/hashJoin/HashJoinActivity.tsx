@@ -5,7 +5,9 @@ import { COLORS, dataInk } from "../../../presentation/colors.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { HashJoinTraySide } from "../../common/HashJoinTrayView.tsx";
 import type { JoinChip } from "../../common/HashJoinTrayView.tsx";
+import { inspectAction } from "../../common/inspectAction.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
+import { bufferCaption, OutputBuffer } from "../../common/OutputBuffer.tsx";
 import {
   joinOutputColumns,
   joinOutputRecords,
@@ -24,19 +26,6 @@ type ActivityProps = {
   time: number;
   inspect: (content: ReactNode) => void;
 };
-
-export const inspectAction = (action: () => void) => ({
-  role: "button" as const,
-  tabIndex: 0,
-  className: "flow-token",
-  onClick: action,
-  onKeyDown: (event: React.KeyboardEvent<SVGGElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      action();
-    }
-  },
-});
 
 type LaneProps = {
   id: string;
@@ -374,6 +363,7 @@ export const LessonProbeLane = ({
     `${lookup.row.key ?? "NULL"} → ${lookup.buildIds.join(", ") || "no match"}`;
   const result = probeResult(state, p, run.config);
   const buffered = state.buffered[p];
+  const caption = bufferCaption(buffered.length, run.config.outputBatchSize);
   const detail = result.remainder.length
     ? `After probe EOF → build rows ${result.remainder.map((row) => row.left?.id).join(", ")}`
     : lookup
@@ -394,7 +384,7 @@ export const LessonProbeLane = ({
             lookup?.buildIds.includes(r.id),
           )}
         />
-        <h3>{result.caption}</h3>
+        <h3>{caption}</h3>
         <p>
           These rows are still inside the join. Only returned batches count as
           output.
@@ -430,10 +420,14 @@ export const LessonProbeLane = ({
       detail={detail}
       status={status}
       count={count}
-      result={result}
+      result={{
+        held: buffered.length,
+        target: run.config.outputBatchSize,
+        value: result.value,
+      }}
       input={input}
       chips={buffered.map((r) => ({ text: r.id }))}
-      summary={result.caption}
+      summary={caption}
       label={`${label} index · hash(key)`}
       match={
         match ?? (state.buildReady[table] ? "Index ready" : "Await build index")
@@ -447,7 +441,7 @@ export const LessonProbeLane = ({
 type ProbeProps = LaneProps & {
   detail: string;
   count: number;
-  result: { caption: string; value: string; buffered?: boolean };
+  result: { held: number; target: number; value: string };
   input: string;
   label: string;
   match: string;
@@ -504,9 +498,6 @@ export const ProbeLane = ({
           name === "lookup" && progress < 1 ? COLORS.accentSurface : COLORS.lane
         }
         stroke={name === "lookup" ? BUILD : COLORS.border}
-        strokeDasharray={
-          name === "output" && result.buffered ? "4 3" : undefined
-        }
       />
       <text
         x={x}
@@ -591,7 +582,19 @@ export const ProbeLane = ({
           >
             {status}
           </text>
-          {stage("output", 42, result.caption, result.value)}
+          <g data-probe-stage="output">
+            <OutputBuffer
+              x={x}
+              y={y + 42}
+              width={width - 16}
+              held={result.held}
+              target={result.target}
+            >
+              <text x={x} y={y + 73} fontSize="12">
+                {result.value}
+              </text>
+            </OutputBuffer>
+          </g>
           {stage("lookup", lookupY, label, match)}
           {stage("input", inputY, `Input · ${count} probed`, input)}
           {(showOutput ? [inputY, lookupY] : [inputY]).map((offset) => (

@@ -84,12 +84,27 @@ expressions, spilling, cancellation or native metrics are modeled.
 Follow the [shared batch flow](../PRESENTATION.md#operator-layout-and-batch-flow):
 one FilterExec box, one predicate, and one decision table per partition. Each
 column reads bottom to top. The pending input tables move up until consumed;
-the work area retains the latest batch and its decisions. A count of matches
-awaiting return is **not** another output batch. Only recorded returns emerge
+the work area retains the latest batch and its decisions. Select a buffer
+to inspect **Buffered** (rows held for assembly) and **Ready to return**
+(formed batches waiting for the recorded return). Both are modeled using
+the same per-partition assembler as shared playback. A group of more than
+half the target can bypass an empty buffer. At input EOF the tail becomes
+ready. Each ready batch must match the next recorded return in that partition,
+including its boundary, row IDs and values. Only recorded returns emerge
 above the operator. New batches push older ones up; **Inspect data** retains
 their full history. On narrow displays, scroll the partitions sideways together.
 
+At 5u in the default example, P0 still holds R2 after a rejected batch.
+P1 has returned R7, R8 and R9. With one partition at 8u, R2, R7 and R8 are
+ready together; R9 is already in the next buffer. At 10u the first three
+have returned. These pauses illustrate the distinction, not native latency.
+
 ## Validation
+
+All 74 control combinations (two partition layouts, four comparisons at nine
+thresholds, plus IS NULL) matched the modeled per-partition batch boundaries
+and values in both native DataFusion 56.0.0 and WASM, using the fixture
+and settings above. This checks returns, not internal buffer observations.
 
 Run `npm run build:datafusion` then `node --test tests/core/filter.test.ts`
 to execute the pinned fixture and check both layouts, duplicates, NULLs,

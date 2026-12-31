@@ -1,5 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import type { buildFilterRun, FilterRow, Truth } from "../../../core/filter.ts";
+import {
+  FILTER_BATCH_TARGET,
+  type buildFilterRun,
+  type FilterLane,
+  type FilterRow,
+  type Truth,
+} from "../../../core/filter.ts";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
 import {
   COLORS,
@@ -12,10 +18,13 @@ import {
 } from "../../../presentation/batchFlow.ts";
 import { MOTION } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
+import { inspectAction } from "../../common/inspectAction.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
+import { bufferCaption, OutputBuffer } from "../../common/OutputBuffer.tsx";
 
 const TOP = 188;
-const BOTTOM = TOP + 230;
+const MASK_TOP = TOP + 140;
+const BOTTOM = MASK_TOP + 162;
 const INPUT_HEIGHT = 206;
 const HEIGHT = BOTTOM + INPUT_HEIGHT + 42;
 const LANE_WIDTH = 380;
@@ -91,6 +100,22 @@ type DiagramProps = {
   time: number;
   inspect: (content: ReactNode) => void;
 };
+
+export const FilterBufferDetails = ({ lane }: { lane: FilterLane }) => (
+  <>
+    <h3>{bufferCaption(lane.buffered.length, FILTER_BATCH_TARGET)}</h3>
+    <DataTable columns={["id", "amount"]} rows={lane.buffered} />
+    <h3>Ready to return</h3>
+    <DataTable columns={["id", "amount"]} rows={lane.ready.flat()} />
+    <p>
+      These stages are modeled. Only batches returned by DataFusion count toward
+      output.
+    </p>
+  </>
+);
+
+const rowIds = (rows: FilterRow[]) =>
+  rows.map((row) => `R${row.id}`).join(" · ");
 
 export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
   const clip = useId().replace(/:/g, "");
@@ -258,7 +283,7 @@ export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
                   x="24"
                   y={TOP + 40}
                   width="352"
-                  height="176"
+                  height={BOTTOM - TOP - 54}
                   rx="8"
                   data-surface="activity"
                   fill={COLORS.activitySurface}
@@ -272,18 +297,50 @@ export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
                 >
                   P{p} · {lane.matched} matched · {returned} returned
                 </text>
+                <g
+                  {...inspectAction(() =>
+                    inspect(
+                      <>
+                        <h2>P{p} · Filter output buffer</h2>
+                        <FilterBufferDetails lane={lane} />
+                      </>,
+                    ),
+                  )}
+                  aria-label={`Inspect P${p} output buffer`}
+                >
+                  <text x="200" y={TOP + 83} fontSize="13" fill={COLORS.muted}>
+                    {lane.ready.length
+                      ? `Ready to return · ${lane.ready.map(rowIds).join(" / ")}`
+                      : lane.ended
+                        ? "Output ended"
+                        : "No batch ready"}
+                  </text>
+                  <OutputBuffer
+                    x={200}
+                    y={TOP + 91}
+                    width={330}
+                    height={44}
+                    held={lane.buffered.length}
+                    target={FILTER_BATCH_TARGET}
+                  >
+                    <text x="200" y={TOP + 125} fontSize="13">
+                      {rowIds(lane.buffered) ||
+                        (lane.inputEnded ? "Drained" : "Empty")}
+                    </text>
+                  </OutputBuffer>
+                </g>
                 {current ? (
-                  <g transform={`translate(0 ${TOP + 68})`}>
+                  <g transform={`translate(0 ${MASK_TOP})`}>
                     <FilterMask rows={current} decisions={decisions} />
                     <text x="200" y="137" fontSize="13" fill={COLORS.muted}>
                       Batch {lane.read} ·{" "}
                       {decisions.length
-                        ? `${matches} of ${current.length} pass · ${lane.matched - returned} awaiting return`
+                        ? `${matches} of ${current.length} pass`
                         : "Evaluating…"}
                     </text>
                   </g>
                 ) : (
-                  <text x="200" y={TOP + 137} fill={COLORS.muted}>
+                  <text x="200" y={MASK_TOP + 69} fill={COLORS.muted}>
                     Waiting for input
                   </text>
                 )}

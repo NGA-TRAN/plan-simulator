@@ -54,6 +54,36 @@ test("DataFusion 56 returns only matches, in their original partition, flushing 
   assert.deepEqual(at(0), run.initial);
 });
 
+test("Filter models held rows separately from ready and recorded returns", () => {
+  const run = buildFilterRun(runDataFusion, DEFAULT_FILTER);
+  const at = (time: number) => lessonSnapshot(run, time).lanes;
+  const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
+  assert.deepEqual(
+    at(2).map((l) => ids(l.buffered)),
+    [[2], []],
+  );
+  assert.deepEqual(
+    at(2).map((l) => ids(l.ready.flat())),
+    [[], [7, 8, 9]],
+  );
+  assert.deepEqual(ids(at(5)[0].buffered), [2]);
+  assert.deepEqual(ids(at(7)[0].ready.flat()), [2]);
+  assert.deepEqual(at(7)[0].buffered, []);
+  assert.deepEqual(at(7)[0].output, []);
+  assert.deepEqual(ids(at(8)[0].output.flat()), [2]);
+
+  const single = buildFilterRun(runDataFusion, {
+    ...DEFAULT_FILTER,
+    partitions: 1,
+  });
+  const split = lessonSnapshot(single, 8).lanes[0];
+  assert.deepEqual(ids(split.ready.flat()), [2, 7, 8]);
+  assert.deepEqual(ids(split.buffered), [9]);
+  assert.deepEqual(split.output, []);
+  assert.deepEqual(ids(lessonSnapshot(single, 10).lanes[0].buffered), [9]);
+  assert.deepEqual(ids(lessonSnapshot(single, 5).lanes[0].buffered), [2]);
+});
+
 test("a changed plan, wrong returned value or missing EOF cannot become a plausible simulation", () => {
   const run = (mutate: (trace: ReturnType<typeof runDataFusion>) => void) =>
     buildFilterRun((sql, options) => {

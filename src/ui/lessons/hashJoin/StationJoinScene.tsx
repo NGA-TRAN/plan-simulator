@@ -8,6 +8,7 @@ import { transferPositions } from "../../../presentation/batchFlow.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
 import { DataTable } from "../../common/OperatorFrame.tsx";
+import { bufferCaption } from "../../common/OutputBuffer.tsx";
 import { StationRows, useReducedMotion } from "../../common/StationFlow.tsx";
 import { BuildTable, ProbeLane } from "./HashJoinActivity.tsx";
 import { JoinDiagram, OutputBatch, OutputLane } from "./HashJoinFlow.tsx";
@@ -264,7 +265,7 @@ export const StationJoinScene = (props: Props) => {
                 buffered,
                 output,
               }) => {
-                const buffer = `Buffered · ${buffered.length} / ${target.toLocaleString("en-US")}`;
+                const buffer = bufferCaption(buffered.length, target);
                 // Show the same example through input, lookup and buffered
                 // output. The inspector retains the complete probe batch.
                 const sample = latest?.rows.at(-1)?.cells;
@@ -295,9 +296,9 @@ export const StationJoinScene = (props: Props) => {
                     progress={reduced ? 1 : progress}
                     showOutput={buildIds.length > 0}
                     result={{
-                      caption: buffer,
+                      held: buffered.length,
+                      target,
                       value: bufferPreview(props, p),
-                      buffered: !!buffered.length,
                     }}
                     chips={
                       latest?.rows.map((r) => ({
