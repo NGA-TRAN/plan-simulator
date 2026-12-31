@@ -1,5 +1,28 @@
 # Native operator references
 
+## Bike share: Peak hour counts
+
+With Node 24, `npm ci`, Playwright Chromium and `tar` installed, run from
+the repository root:
+
+```sh
+node tools/reference/fullPlans.mjs
+node tools/reference/peakJoin.mjs --print
+node tools/reference/peakJoin.mjs --analyze
+```
+
+Both checks use the same [pinned browser package](queryEngine.mjs) and verify
+its SHA-256 before loading it. Set `QUERY_ENGINE_TGZ` to use a local copy of
+the exact published archive instead of fetching it from npm.
+
+The first checks the existing [two-aggregate lesson](../../docs/FULL_PLANS.md).
+The [join study](../../docs/PEAK_HOUR_JOIN.md) is not a shipped lesson.
+Its default check compares unmeasured plans and unordered answers for both
+layouts and six optimizer profiles each. `--print` also prints the sample SQL
+and both partitioned plans. `--analyze` separately checks observed counters
+against the matching plan; differences need investigation, not a playback
+schedule inferred from aggregate metrics. Neither check rewrites fixtures.
+
 ## SortPreservingMergeExec
 
 From the repository root, build the native example in the same locked crate
