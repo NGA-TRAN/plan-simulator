@@ -77,7 +77,8 @@ and its state on this playhead: Waiting, Active (started but not fully
 drained) or Done. Active does not mean a worker is currently using the CPU.
 Click to locate an operator without seeking or pausing. The outline sits
 beside the animation on wide screens and above it in narrow panes. In
-Compare, opening one plan’s outline closes the other.
+Compare, each plan has its own toggle. Open both trees to compare operators
+side by side. Each layout remembers its open state and selected operator.
 
 Double-click an operator, tap it, press Enter or Space, or select it and
 choose **Inspect operator**. Use **Jump to operator** in details to switch

@@ -425,6 +425,26 @@
 .fp-tree button[aria-pressed="true"] {
   border-color: var(--accent);
 }
+/* In side-by-side panes, fit the longer plan above the diagram without
+   scrolling the root out of view. Reserve the same height for both trees. */
+@container plan (min-width: 520px) and (max-width: 979px) {
+  .fp-compare .fp-tree {
+    min-height: 252px;
+    max-height: none;
+  }
+  .fp-compare .fp-tree button {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 12px;
+    line-height: 18px;
+    padding-block: 3px;
+  }
+  .fp-compare .fp-tree small {
+    grid-area: 1 / 2;
+  }
+  .fp-compare .fp-tree li + li::before {
+    height: 21px;
+  }
+}
 @container plan (min-width: 980px) {
   .fp-workspace:not(:has(.fp-tracker)) .fp-plan:has(.fp-tree) {
     display: grid;

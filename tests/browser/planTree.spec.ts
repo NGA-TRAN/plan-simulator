@@ -58,7 +58,7 @@ test("physical tree locates work without seeking and inspects the live operator"
   await expect(tree).toBeHidden();
 });
 
-test("compare opens one tree and preserves its layout and selection on return", async ({
+test("compare keeps both trees and selections on return and closes each independently", async ({
   page,
 }) => {
   await page.goto(host);
@@ -66,8 +66,23 @@ test("compare opens one tree and preserves its layout and selection on return", 
   const buttons = page.getByRole("button", { name: "Plan tree" });
   await buttons.first().click();
   await buttons.last().click();
-  await expect(page.locator("[data-tree-node]")).toHaveCount(5);
-  const count = page.locator('[data-tree-node="count"]');
+  const trees = page.getByRole("navigation", {
+    name: "Physical operator tree",
+  });
+  await expect(trees).toHaveCount(2);
+  await expect(trees.first().getByRole("button")).toHaveCount(9);
+  await expect(trees.last().getByRole("button")).toHaveCount(5);
+  const sizes = await trees.evaluateAll((lists) =>
+    lists.map((list) => ({
+      height: list.clientHeight,
+      overflow: list.scrollHeight - list.clientHeight,
+    })),
+  );
+  expect(sizes[0].height).toBe(sizes[1].height);
+  expect(sizes.map((size) => size.overflow)).toEqual([0, 0]);
+  const exchange = trees.first().locator('[data-tree-node="hash-count"]');
+  const count = trees.last().locator('[data-tree-node="count"]');
+  await exchange.click();
   await count.click();
   await expect(
     page.locator('[data-plan-node="count"][aria-pressed=true]'),
@@ -77,9 +92,17 @@ test("compare opens one tree and preserves its layout and selection on return", 
     .last()
     .click();
   await page.getByText("Return", { exact: true }).click();
-  await expect(buttons.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(buttons.first()).toHaveAttribute("aria-expanded", "true");
   await expect(buttons.last()).toHaveAttribute("aria-expanded", "true");
+  await expect(exchange).toHaveAttribute("aria-pressed", "true");
   await expect(count).toHaveAttribute("aria-pressed", "true");
+  await buttons.first().click();
+  await expect(trees).toHaveCount(1);
+  await expect(count).toHaveAttribute("aria-pressed", "true");
+  await buttons.first().click();
+  await count.press("Escape");
+  await expect(trees).toHaveCount(1);
+  await expect(exchange).toHaveAttribute("aria-pressed", "true");
 });
 
 test.describe("narrow host", () => {

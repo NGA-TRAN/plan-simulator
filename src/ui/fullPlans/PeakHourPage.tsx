@@ -63,6 +63,7 @@ function usePlan(layout: FullPlanLayout, pressure = false) {
   const [view, setView] = useState(() => initialView(layout === "original"));
   const [selected, select] = useState<PeakNode["id"]>("scan");
   const [focused, setFocused] = useState(false);
+  const [treeOpen, setTreeOpen] = useState(false);
   return {
     run,
     frame,
@@ -74,6 +75,8 @@ function usePlan(layout: FullPlanLayout, pressure = false) {
     select,
     focused,
     setFocused,
+    treeOpen,
+    toggleTree: () => setTreeOpen((open) => !open),
   };
 }
 
@@ -458,7 +461,6 @@ export const PeakHourLesson = ({
     original: usePlan("original", pressure),
   };
   const [comparing, compare] = useState(false);
-  const [tree, showTree] = useState<FullPlanLayout>();
   const [related, link] = useState<PeakNode["stage"]>();
   const [station, follow] = useState(1);
   const [hour, chooseHour] = useState(0);
@@ -563,10 +565,6 @@ export const PeakHourLesson = ({
             <PlanPane
               key={plan.run.layout}
               plan={plan}
-              treeOpen={tree === plan.run.layout}
-              toggleTree={() =>
-                showTree(tree === plan.run.layout ? undefined : plan.run.layout)
-              }
               reduced={reduced}
               expand={comparing ? () => single(plan.run.layout) : undefined}
               related={comparing ? related : undefined}
@@ -590,8 +588,6 @@ export const PeakHourLesson = ({
 
 const PlanPane = ({
   plan,
-  treeOpen,
-  toggleTree,
   reduced,
   expand,
   related,
@@ -603,8 +599,6 @@ const PlanPane = ({
   onOpenInQueryEngine,
 }: {
   plan: Plan;
-  treeOpen: boolean;
-  toggleTree: () => void;
   reduced: boolean;
   expand?: () => void;
   related?: PeakNode["stage"];
@@ -891,8 +885,8 @@ const PlanPane = ({
             setView={setView}
             selected={selected}
             select={selectNode}
-            treeOpen={treeOpen}
-            toggleTree={toggleTree}
+            treeOpen={plan.treeOpen}
+            toggleTree={plan.toggleTree}
             comparing={!!expand}
             related={related}
             focus={focus}
