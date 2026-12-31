@@ -80,6 +80,95 @@ test("one join aligns each build, probe and return with its own partition", asyn
   await expect(page.getByTestId("join-output")).toHaveText("0");
 });
 
+test("mixed stations enter one scan, then hash to the four build indexes", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await page.getByRole("radio", { name: /mixed/ }).check();
+  await expect(page.locator("[data-plan-node]")).toHaveCount(11);
+  await expect(
+    page.locator('[data-plan-node="stations"] [data-surface="activity"]'),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "First match" }).click();
+  for (const node of await page.locator("[data-plan-node]").all()) {
+    const id = await node.getAttribute("data-plan-node");
+    await node.dblclick();
+    const focus = page.getByLabel("Operator details");
+    await expect(focus.locator('svg [data-surface="operator"]')).toBeVisible();
+    await expect(focus.locator(`option[value="${id}"]`)).toBeDisabled();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("comparison distinguishes matching and returning, and both plans finish with named results", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  await page.getByRole("button", { name: "75% of input rows" }).click();
+  const panes = page.getByLabel("Join progress");
+  await expect(panes.first()).toContainText("61,440");
+  await expect(panes.last()).toContainText("61,440");
+  await expect(panes.first()).toContainText("0 matched");
+  await expect(panes.last()).toContainText(/[1-9]\d* buffered · 0 returned/);
+  await page
+    .getByLabel("Jump both to milestone")
+    .selectOption({ label: "All results" });
+  for (const pane of await page.locator(".fp-pane").all()) {
+    await expect(pane).toContainText("22 stations ready");
+    await pane.getByRole("button", { name: "View results" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("tbody tr")).toHaveCount(22);
+    await expect(dialog).toContainText("Dock 1");
+    await expect(dialog).toContainText("1,366");
+    await page.keyboard.press("Escape");
+    await pane.getByRole("button", { name: "View SQL & plan" }).click();
+    await expect(dialog).toContainText(
+      "hash_join_single_partition_threshold = 0",
+    );
+    await expect(dialog).toContainText("HashJoinExec: mode=Partitioned");
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("opening the non-primary join plan identifies its layout and restores both views", async ({
+  page,
+}) => {
+  await page.goto("/tests/browser/fixtures/full-plans.html");
+  await page
+    .getByLabel("Query Plans")
+    .selectOption("bike-share-hourly-peak-join");
+  await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  await page
+    .getByLabel("Jump both to milestone")
+    .selectOption({ label: "First match" });
+  const mixed = page.locator(".fp-pane").first();
+  const sorted = page.locator(".fp-pane").last();
+  await mixed.getByRole("button", { name: "Plan tree" }).click();
+  await sorted.getByRole("button", { name: "Plan tree" }).click();
+  await expect(page.getByRole("navigation")).toHaveCount(2);
+  await sorted.locator('[data-tree-node="join"]').press("Enter");
+  await expect(sorted.getByTestId("join-flow-scroll")).toBeVisible();
+  const steps = () =>
+    page
+      .getByRole("slider")
+      .evaluateAll((sliders) =>
+        sliders.map((s) => (s as HTMLInputElement).value),
+      );
+  const before = await steps();
+  await mixed.getByRole("button", { name: "Open in Query Engine" }).click();
+  const reference = JSON.parse(await page.getByLabel("Opened").innerText());
+  expect(reference).toMatchObject({
+    lessonId: "bike-share-hourly-peak-join",
+    layout: "original",
+    settingsProfileId: "hourly-peak-join-df56-v1",
+  });
+  await expect(page.getByLabel("Primary")).toHaveText("ranges");
+  await page.getByRole("button", { name: "Return" }).click();
+  await expect(sorted.getByTestId("join-flow-scroll")).toBeVisible();
+  expect(await steps()).toEqual(before);
+});
+
 test("every physical node opens a live scene and switches without losing the plan position", async ({
   page,
 }) => {
@@ -140,6 +229,8 @@ test("build and probe branches share the live playhead and drain independently",
   await page.getByRole("button", { name: "Plan tree" }).click();
   const tree = page.getByRole("navigation");
   await expect(tree.locator("strong")).toHaveText([
+    "ProjectionExec",
+    "AggregateExec",
     "HashJoinExec",
     "Build · DataSourceExec",
     "Probe · ProjectionExec",
@@ -168,14 +259,16 @@ test("build and probe branches share the live playhead and drain independently",
   await expect(join).toBeFocused();
   await page.getByRole("button", { name: "First batch to MAX" }).click();
   await expect(progress).toContainText(/[1-9]\d* buffered · [1-9]\d* returned/);
-  await expect(page.locator('[data-batch-id^="join:"]')).toHaveCount(1);
+  await expect(
+    page.locator('[data-streams="join"] [data-batch-id]'),
+  ).toHaveCount(1);
   const slider = page.getByRole("slider");
   await slider.press("End");
   await expect(progress).toContainText(
     "486 matched · 0 buffered · 486 returned",
   );
   await expect(page.locator("[data-batch-id]")).toHaveCount(0);
-  await expect(tree.getByText("Done", { exact: true })).toHaveCount(5);
+  await expect(tree.getByText("Done", { exact: true })).toHaveCount(7);
   await slider.press("Home");
   await expect(progress).toContainText("0 matched · 0 buffered · 0 returned");
   await expect(incoming).toHaveCount(0);

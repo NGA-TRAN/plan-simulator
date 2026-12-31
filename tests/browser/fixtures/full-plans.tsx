@@ -2,10 +2,14 @@ import { lazy, StrictMode, Suspense, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type {
   FullPlanLayout,
+  FullPlanLessonId,
+  FullPlanManifest,
   FullPlansModule,
   QuerySampleReference,
 } from "../../../src/fullPlans/contract.ts";
+import catalog from "../../../src/fullPlans/full-plans.manifest.json" with { type: "json" };
 
+const { lessons } = catalog as FullPlanManifest;
 const Lesson = lazy(async () => {
   const module: FullPlansModule =
     await import("../../../src/embed/fullPlans.tsx");
@@ -13,13 +17,32 @@ const Lesson = lazy(async () => {
 });
 
 const Host = () => {
-  const [layout, setLayout] = useState<FullPlanLayout>("ranges");
+  const [id, setId] = useState<FullPlanLessonId>("bike-share-hourly-peak");
+  const [layouts, setLayouts] = useState<
+    Partial<Record<FullPlanLessonId, FullPlanLayout>>
+  >({});
+  const layout = layouts[id] ?? lessons.find((l) => l.id === id)!.defaultLayout;
+  const setLayout = (next: FullPlanLayout) =>
+    setLayouts((prev) => ({ ...prev, [id]: next }));
   const [active, setActive] = useState(true);
   const [request, setRequest] = useState(0);
   const [dark, setDark] = useState(false);
   const [opened, setOpened] = useState<QuerySampleReference>();
   return (
     <>
+      <label>
+        Query Plans
+        <select
+          value={id}
+          onChange={(e) => setId(e.target.value as FullPlanLessonId)}
+        >
+          {lessons.map((lesson) => (
+            <option key={lesson.id} value={lesson.id}>
+              {lesson.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <button onClick={() => setActive(!active)}>
         {active ? "Hide" : "Return"}
       </button>
@@ -31,11 +54,13 @@ const Host = () => {
       </button>
       <button onClick={() => setDark(!dark)}>Theme</button>
       <output aria-label="Primary">{layout}</output>
-      <output aria-label="Opened">{JSON.stringify(opened)}</output>
+      <output aria-label="Opened" style={{ overflowWrap: "anywhere" }}>
+        {JSON.stringify(opened)}
+      </output>
       <div hidden={!active}>
         <Suspense fallback="Loading">
           <Lesson
-            id="bike-share-hourly-peak"
+            id={id}
             active={active}
             theme={dark ? "dark" : "light"}
             layout={layout}

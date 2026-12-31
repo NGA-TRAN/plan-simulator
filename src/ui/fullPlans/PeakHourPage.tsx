@@ -1,8 +1,6 @@
 import {
   Fragment,
-  useCallback,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,7 +23,12 @@ import catalog from "../../fullPlans/full-plans.manifest.json" with { type: "jso
 import optimizerDefaults from "../../fullPlans/evidence/hourly-peak/optimizer-defaults.json" with { type: "json" };
 import original from "../../fullPlans/evidence/hourly-peak/original.txt?raw";
 import ranges from "../../fullPlans/evidence/hourly-peak/ranges.txt?raw";
-import { PlanTransport, useReducedMotion } from "./PlanTransport.tsx";
+import {
+  LayoutChoice,
+  PlanTransport,
+  usePlanNavigation,
+  useReducedMotion,
+} from "./PlanTransport.tsx";
 import { usePlayback } from "../common/usePlayback.ts";
 import {
   initialView,
@@ -40,7 +43,7 @@ import { ScanPlanning } from "./ScanPlanning.tsx";
 
 const sample = catalog.lessons.find(
   (s) => s.id === "bike-share-hourly-peak",
-) as FullPlanMetadata;
+) as FullPlanMetadata<"bike-share-hourly-peak">;
 const otherDefaults = Object.entries(optimizerDefaults).filter(
   ([name]) => !Object.hasOwn(sample.settingsProfile.optimizer, name),
 );
@@ -394,37 +397,18 @@ export const PeakHourLesson = ({
     ranges: usePlan("ranges"),
     original: usePlan("original", pressure),
   };
-  const [comparing, compare] = useState(false);
+  const navigation = usePlanNavigation(
+    { active, layout, onLayoutChange, navigationRequestId },
+    plans.original.player.pause,
+    plans.ranges.player.pause,
+  );
+  const { pause, comparing, single } = navigation;
   const [related, link] = useState<PeakNode["stage"]>();
   const [station, follow] = useState(1);
   const [hour, chooseHour] = useState(0);
   const [tracking, setTracking] = useState(false);
-  const group = useId();
   const both = [plans.original, plans.ranges];
-  const pauseMixed = plans.original.player.pause;
-  const pauseRanges = plans.ranges.player.pause;
-  const pause = useCallback(() => {
-    pauseMixed();
-    pauseRanges();
-  }, [pauseMixed, pauseRanges]);
-  const previous = useRef({ layout, navigationRequestId });
-  // A host can change the layout without a click, or queue a request while
-  // hidden. Never key the player state by either value.
-  useLayoutEffect(() => {
-    const request =
-      active &&
-      navigationRequestId !== undefined &&
-      navigationRequestId !== previous.current.navigationRequestId;
-    if (request) compare(false);
-    if (request || !active || layout !== previous.current.layout) pause();
-    if (active) previous.current = { layout, navigationRequestId };
-  }, [active, navigationRequestId, layout, pause]);
   if (!active) return null;
-  const single = (next: FullPlanLayout) => {
-    pause();
-    compare(false);
-    if (next !== layout) onLayoutChange(next);
-  };
   const tracker = { station, follow, hour, chooseHour };
   const toggleTracker = (
     <button
@@ -451,40 +435,11 @@ export const PeakHourLesson = ({
               operator behavior, not recorded from a query run.
             </p>
           </div>
-          <div className="fp-layout-choice">
-            {!comparing && (
-              <>
-                <strong>Data layout:</strong>
-                <div
-                  role="radiogroup"
-                  aria-label="Data layout"
-                  className="fp-layout"
-                >
-                  {both.map(({ run }) => (
-                    <label key={run.layout}>
-                      <input
-                        type="radio"
-                        name={group}
-                        checked={layout === run.layout}
-                        onChange={() => single(run.layout)}
-                      />
-                      {run.data.label}
-                    </label>
-                  ))}
-                </div>
-              </>
-            )}
-            <button
-              className="button secondary"
-              onClick={() => {
-                pause();
-                link(undefined);
-                compare(!comparing);
-              }}
-            >
-              {comparing ? "Single plan" : "Compare plans by layout"}
-            </button>
-          </div>
+          <LayoutChoice
+            navigation={navigation}
+            layouts={sample.layouts}
+            onToggle={() => link(undefined)}
+          />
         </div>
         {comparing && (
           <PeakComparison

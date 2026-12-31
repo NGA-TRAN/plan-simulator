@@ -7,8 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import {
-  joinPreview,
-  joinPreviewFrame,
+  type joinPreviewFrame,
   joinRideFocus,
   type BranchId,
   type JoinPreview,
@@ -22,7 +21,7 @@ import {
 } from "../../presentation/colors.ts";
 import { DataBatch } from "../common/DataBatch.tsx";
 import { StationRows } from "../common/StationFlow.tsx";
-import { usePlayback } from "../common/usePlayback.ts";
+import type { FullPlanLessonProps } from "../../fullPlans/contract.ts";
 import { StationJoinScene } from "../lessons/hashJoin/StationJoinScene.tsx";
 import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
 import {
@@ -30,28 +29,71 @@ import {
   PeakOperatorScene,
   inspectPeakBatch,
 } from "./PeakFocus.tsx";
-import { initialView, PlanViewport, type View } from "./PlanViewport.tsx";
-import { PlanTransport, useReducedMotion } from "./PlanTransport.tsx";
-import "./peakHour.css";
-import "./joinPreview.css";
+import { PlanViewport } from "./PlanViewport.tsx";
+import {
+  LayoutChoice,
+  usePlanNavigation,
+  useReducedMotion,
+} from "./PlanTransport.tsx";
+import { JoinExchange } from "./JoinExchange.tsx";
+import {
+  JoinControls,
+  JoinComparison,
+  joinSample,
+  useJoinPlan,
+  type PaneActions,
+  type JoinPlan,
+} from "./JoinControls.tsx";
 
-const details = {
-  stations: "stations · sorted by id",
-  scan: "rides · station, hour",
-  count: "COUNT · SinglePartitioned",
+const detailsFor = ({ layout }: JoinPreview): Record<BranchId, string> => ({
+  stations:
+    layout === "ranges" ? "stations · sorted by id" : "stations · one batch",
+  scan:
+    layout === "ranges" ? "rides · station, hour" : "rides · mixed stations",
+  count:
+    layout === "ranges"
+      ? "COUNT · SinglePartitioned"
+      : "COUNT · FinalPartitioned",
+  "partial-count": "COUNT · Partial",
+  "hash-count": "Hash(station_id, start_hour)",
+  "hash-stations": "Hash(id)",
+  "hash-trips": "Hash(station_id)",
   trips: "hourly counts · trips",
   join: "Inner · Partitioned · id = station_id",
-};
-const explain = {
+  max: "MAX · SinglePartitioned",
+  result: "id, name, busiest_hour_trips",
+});
+const explainFor = ({ layout }: JoinPreview): Record<BranchId, string> => ({
   stations:
-    "Each scan partition returns one batch of stations. HashJoinExec builds a local index from that batch.",
-  scan: "Each ride scan starts when its own station lookup is ready. The four ranges contain the same station IDs on both sides.",
+    layout === "original"
+      ? "One scan returns all 24 stations. RepartitionExec sends each station to its build partition."
+      : "Each scan partition returns one batch of stations. HashJoinExec builds a local index from that batch.",
+  scan:
+    layout === "original"
+      ? "The scan redistributes existing batches at planning time. It does not group rides by station."
+      : "Each ride scan starts when its own station lookup is ready. The four ranges contain the same station IDs on both sides.",
+  "partial-count":
+    "Count each station and hour within one scan partition. Other partitions may have rides for the same hour.",
+  "hash-count":
+    "Send partial counts for the same station and hour to one partition so they can be added together.",
+  "hash-stations":
+    "Route the station IDs to four build partitions. The probe side uses the same assignment.",
+  "hash-trips":
+    "Hours for one station may be in different partitions. Route all its counts to the partition holding its station index.",
   count:
-    "A new station or hour closes the previous count. The last count closes when this partition runs out of rides.",
+    layout === "original"
+      ? "Combine the partial counts for each station and hour before projecting trips."
+      : "A new station or hour closes the previous count. The last count closes when this partition runs out of rides.",
   trips:
     "Keep station_id and the count, called trips. Dropping the hour does not move rows to a different partition.",
   join: "Each probe shows one lookup from its latest batch. Select it to inspect the matches. Each partition returns its buffered rows when its input ends.",
-};
+  max:
+    layout === "ranges"
+      ? "Group by id and name. Only id is ordered, so a change of id closes the previous station’s MAX."
+      : "Group by id and name. Each station’s matches arrive in one partition, but there is no ordering to close a group early.",
+  result:
+    "Return the station id, name and highest hourly count. Stations with no rides did not match the inner join.",
+});
 type Frame = ReturnType<typeof joinPreviewFrame>;
 const width = 920;
 const gap = 82;
@@ -65,6 +107,8 @@ const top = 108;
 const cell = (column - 16) / 4;
 const partitionX = (p: number) => 8 + (p + 0.5) * cell;
 const probeX = width - column;
+const singleScan = (run: JoinPreview, id: BranchId) =>
+  id === "stations" && run.layout === "original";
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 function state(run: JoinPreview, id: BranchId, time: number) {
@@ -100,7 +144,8 @@ const Streams = ({
         {source && <rect y={height} width={column} height={50} />}
       </clipPath>
       {frame.parts.map((_, p) => {
-        const x = partitionX(p);
+        if (singleScan(run, id) && p > 0) return null;
+        const x = singleScan(run, id) ? column / 2 : partitionX(p);
         const outgoing = frame.flights.filter(
           (b) => b.from === id && b.source === p,
         );
@@ -123,7 +168,7 @@ const Streams = ({
             marker={false}
             color={PARTITION_COLORS[p]}
             className="fp-batch"
-            label={`${pending ? "Input" : details[id]} P${p} · ${fmt(b.rows)} rows`}
+            label={`${pending ? "Input" : detailsFor(run)[id]} P${p} · ${fmt(b.rows)} rows`}
             title={`${b.id} · ${b.rows} rows`}
             data-stage={pending ? "input" : "transfer"}
             data-batch-id={b.id}
@@ -328,9 +373,9 @@ const StationScan = ({
           open(
             `RecordBatch ${batch.id}`,
             <StationRows
-              title={`P${p} · ${pending ? "Not yet read" : "Returned to HashJoinExec"}`}
+              title={`P${p} · ${pending ? "Not yet read" : run.buildExchange ? "Returned to RepartitionExec" : "Returned to HashJoinExec"}`}
               columns={run.operator.plan.build.columns}
-              rows={run.operator.run.build.batches[p][0].rows}
+              rows={run.stationBatches[p].rows}
             />,
           )
         }
@@ -378,11 +423,12 @@ const OperatorDetail = ({
     dialog.current?.showModal();
   };
   const node = run.outline.find((entry) => entry.node.id === id)!.node;
+  const details = detailsFor(run);
   return (
     <PlanFocus
       {...{ node, back, switchOperator }}
       detail={details[id]}
-      explanation={explain[id]}
+      explanation={explainFor(run)[id]}
       options={run.outline.map(({ node }) => ({
         id: node.id,
         label: `${node.op} · ${details[node.id]}`,
@@ -401,6 +447,16 @@ const OperatorDetail = ({
         </div>
       ) : node.id === "stations" ? (
         <StationScan run={run} time={frame.time} open={open} />
+      ) : node.id === "hash-stations" || node.id === "hash-trips" ? (
+        <JoinExchange
+          exchange={
+            node.id === "hash-stations"
+              ? run.buildExchange!
+              : run.probeExchange!
+          }
+          time={frame.time}
+          {...{ reduced, open }}
+        />
       ) : (
         <PeakOperatorScene
           {...joinRideFocus(run, frame.time)}
@@ -432,21 +488,29 @@ const OperatorDetail = ({
   );
 };
 
-const JoinPreviewPage = () => {
-  const [run] = useState(() => joinPreview());
-  const player = usePlayback(run.duration, run);
+const JoinPane = ({
+  plan,
+  reduced,
+  ...actions
+}: PaneActions & { plan: JoinPlan; reduced: boolean }) => {
+  const {
+    run,
+    player,
+    frame,
+    selected,
+    select,
+    treeOpen,
+    setTree,
+    view,
+    setView,
+    focused,
+    setFocused,
+    fromTree,
+    setFromTree,
+    workspace,
+  } = plan;
   const { time } = player;
-  const frame = joinPreviewFrame(run, time);
-  const reduced = useReducedMotion();
-  const [selected, select] = useState<BranchId>("join");
-  const [treeOpen, setTree] = useState(false);
-  const [view, setView] = useState<View>(() => ({
-    ...initialView(true),
-    top: 0,
-    zoom: 0.9,
-  }));
-  const [focused, setFocused] = useState(false);
-  const [fromTree, setFromTree] = useState(false);
+  const details = detailsFor(run);
   const [restoreFocus, restore] = useState(false);
   const focus = (id: BranchId, tree = false) => {
     select(id);
@@ -464,209 +528,245 @@ const JoinPreviewPage = () => {
   }));
   // Follow the initial build once, then the probe front. The retained
   // hash table must not keep stealing focus from the ride scan.
-  const target = frame.matched
-    ? "join"
-    : ((["trips", "count", "scan"] as const).find(
-        (id) => state(run, id, time) !== "Waiting",
-      ) ?? "stations");
-  let step = 0;
-  while (step + 1 < run.stops.length && run.stops[step + 1] <= time) step++;
+  const target =
+    outline.find(
+      ({ node: { id }, state }) =>
+        state !== "Waiting" && (id === "max" || id === "result"),
+    )?.node.id ??
+    (frame.matched
+      ? "join"
+      : (outline.find(
+          ({ branch, state }) => branch === "probe" && state !== "Waiting",
+        )?.node.id ??
+        outline.find(
+          ({ branch, state }) => branch === "build" && state !== "Waiting",
+        )?.node.id ??
+        "stations"));
   return (
-    <main className="fp-main fp-shell fp-join-preview">
-      <div className="fp-page">
-        <div
-          className="fp-pane"
-          onKeyDown={(e) => {
-            if (focused && e.key === "Escape") back();
-          }}
-        >
-          <div className="fp-intro">
-            <div>
-              <h1>Peak hour counts · Inside the join</h1>
-              <p>
-                4 sorted station ranges · DataFusion 56 · Modeled execution, not
-                a recording. This preview stops at the input to MAX.
-              </p>
-            </div>
-            <div className="fp-jumps">
-              <button onClick={() => player.seek(run.firstMatch)}>
-                First match
-              </button>
-              <button
-                onClick={() => player.seek(run.firstReturn + run.transfer / 2)}
-              >
-                First batch to MAX
-              </button>
-            </div>
-          </div>
-          <PlanTransport
-            player={player}
-            step={step}
-            end={run.stops.length - 1}
-            seek={(i) => player.seek(run.stops[i])}
+    <div
+      className="fp-pane"
+      onKeyDown={(e) => {
+        if (focused && e.key === "Escape") back();
+      }}
+    >
+      <JoinControls plan={plan} {...actions} />
+      <div className="fp-workspace" ref={workspace}>
+        {focused ? (
+          <OperatorDetail
+            {...{ run, frame, back, reduced }}
+            switchOperator={(id) => {
+              select(id);
+              setView((prev) => ({ ...prev, follow: false }));
+            }}
+            id={selected}
+            pause={actions.pause}
           />
-          <div className="fp-summary" aria-label="Join progress">
-            <span>
-              <strong>
-                {fmt(frame.parts.reduce((n, p) => n + p.rows.scan, 0))}
-              </strong>{" "}
-              rides read
-            </span>
-            <span>
-              <strong>{frame.matched}</strong> matched ·{" "}
-              <strong>{frame.buffered}</strong> buffered ·{" "}
-              <strong>{frame.returned}</strong> returned to MAX
-            </span>
-          </div>
-          <div className="fp-workspace">
-            {focused ? (
-              <OperatorDetail
-                {...{ run, frame, back, reduced }}
-                switchOperator={(id) => {
-                  select(id);
-                  setView((prev) => ({ ...prev, follow: false }));
-                }}
-                id={selected}
-                pause={player.pause}
-              />
-            ) : (
-              <PlanViewport
-                {...{
-                  reduced,
-                  selected,
-                  select,
-                  treeOpen,
-                  focus,
-                  restoreFocus,
-                  view,
-                  setView,
-                  outline,
-                  width,
-                }}
-                comparing={false}
-                restoreTree={fromTree}
-                toggleTree={() => setTree(!treeOpen)}
-                follow={{
-                  id: target,
-                  height: target === "join" ? joinHeight : height,
-                  margin: gap,
-                  horizontal: true,
-                  bottom: target === "scan",
-                }}
-                h={top + joinHeight - height + 4 * pitch}
-              >
-                {(nodeProps) => (
-                  <>
-                    <text
-                      x={probeX + column / 2}
-                      y={14}
-                      textAnchor="middle"
-                      fontWeight="650"
+        ) : (
+          <PlanViewport
+            {...{
+              reduced,
+              selected,
+              select,
+              treeOpen,
+              focus,
+              restoreFocus,
+              view,
+              setView,
+              outline,
+              width,
+            }}
+            comparing={!!actions.expand}
+            restoreTree={fromTree}
+            toggleTree={() => setTree(!treeOpen)}
+            follow={{
+              id: target,
+              initial: "join",
+              height: target === "join" ? joinHeight : height,
+              margin: gap,
+              horizontal: true,
+              bottom: target === "scan",
+            }}
+            h={
+              top +
+              joinHeight -
+              height +
+              (Math.max(...outline.map((o) => o.depth)) + 1) * pitch
+            }
+          >
+            {(nodeProps) => (
+              <>
+                <text
+                  x={probeX + column / 2}
+                  y={14}
+                  textAnchor="middle"
+                  fontWeight="650"
+                >
+                  Query result · {frame.results.length} stations
+                </text>
+                {outline.map(({ node, depth, detail, state, branch }) => {
+                  const id = node.id;
+                  const isJoin = id === "join";
+                  const w = isJoin ? width : column;
+                  const x =
+                    branch === "probe" || id === "max" || id === "result"
+                      ? probeX
+                      : 0;
+                  const one = singleScan(run, id);
+                  return (
+                    <g
+                      key={id}
+                      transform={`translate(${x} ${top + depth * pitch + (branch ? joinHeight - height : 0)})`}
                     >
-                      To MAX · joined rows
-                    </text>
-                    {outline.map(({ node, depth, detail, state, branch }) => {
-                      const id = node.id;
-                      const root = id === "join";
-                      const w = root ? width : column;
-                      const x = branch === "probe" ? probeX : 0;
-                      return (
-                        <g
-                          key={id}
-                          transform={`translate(${x} ${top + depth * pitch + (root ? 0 : joinHeight - height)})`}
+                      <Streams
+                        {...{ run, frame, id, reduced }}
+                        inspect={focus}
+                      />
+                      <g
+                        {...nodeProps(id)}
+                        aria-label={`${node.op} · ${detail}`}
+                      >
+                        <rect
+                          data-surface="operator"
+                          x={2}
+                          width={w - 4}
+                          height={isJoin ? joinHeight : height}
+                          rx={9}
+                          fill={COLORS.operatorSurface}
+                          stroke={
+                            selected === id
+                              ? COLORS.accent
+                              : COLORS.operatorBorder
+                          }
+                          strokeWidth={selected === id ? 2 : 1}
+                        />
+                        <circle
+                          cx={18}
+                          cy={18}
+                          r={4}
+                          fill={
+                            state === "Active"
+                              ? COLORS.accent
+                              : state === "Done"
+                                ? COLORS.success
+                                : COLORS.edge
+                          }
+                        />
+                        <text x={30} y={23} fontSize={15} fontWeight="650">
+                          {node.op}
+                        </text>
+                        <text
+                          x={w - 16}
+                          y={23}
+                          textAnchor="end"
+                          fill={COLORS.muted}
                         >
-                          <Streams
-                            {...{ run, frame, id, reduced }}
-                            inspect={focus}
-                          />
-                          <g
-                            {...nodeProps(id)}
-                            aria-label={`${node.op} · ${detail}`}
-                          >
-                            <rect
-                              data-surface="operator"
-                              x={2}
-                              width={w - 4}
-                              height={root ? joinHeight : height}
-                              rx={9}
-                              fill={COLORS.operatorSurface}
-                              stroke={
-                                selected === id
-                                  ? COLORS.accent
-                                  : COLORS.operatorBorder
-                              }
-                              strokeWidth={selected === id ? 2 : 1}
+                          {detail}
+                        </text>
+                        {id === "hash-stations" &&
+                          frame.parts.map((_, p) => (
+                            <path
+                              key={p}
+                              d={`M${column / 2} ${height} L${partitionX(p)} 68`}
+                              stroke={COLORS.edge}
                             />
-                            <circle
-                              cx={18}
-                              cy={18}
-                              r={4}
-                              fill={
-                                state === "Active"
-                                  ? COLORS.accent
-                                  : state === "Done"
-                                    ? COLORS.success
-                                    : COLORS.edge
-                              }
-                            />
-                            <text x={30} y={23} fontSize={15} fontWeight="650">
-                              {node.op}
-                            </text>
-                            <text
-                              x={w - 16}
-                              y={23}
-                              textAnchor="end"
-                              fill={COLORS.muted}
-                            >
-                              {detail}
-                            </text>
-                            {root ? (
-                              <JoinSides frame={frame} target={run.batchSize} />
-                            ) : (
-                              frame.parts.map((part, p) => (
-                                <g
-                                  key={p}
-                                  transform={`translate(${12 + p * cell} 32)`}
+                          ))}
+                        {isJoin ? (
+                          <JoinSides frame={frame} target={run.batchSize} />
+                        ) : (
+                          frame.parts.map((part, p) =>
+                            one && p > 0 ? null : (
+                              <g
+                                key={p}
+                                transform={`translate(${12 + (one ? 1.5 : p) * cell} 32)`}
+                              >
+                                <rect
+                                  data-surface="activity"
+                                  width={cell - 8}
+                                  height={36}
+                                  rx={5}
+                                  fill={COLORS.activitySurface}
+                                  stroke={COLORS.border}
+                                />
+                                <text
+                                  x={8}
+                                  y={23}
+                                  fill={dataInk(PARTITION_COLORS[p])}
+                                  fontWeight="650"
                                 >
-                                  <rect
-                                    data-surface="activity"
-                                    width={cell - 8}
-                                    height={36}
-                                    rx={5}
-                                    fill={COLORS.activitySurface}
-                                    stroke={COLORS.border}
-                                  />
-                                  <text
-                                    x={8}
-                                    y={23}
-                                    fill={dataInk(PARTITION_COLORS[p])}
-                                    fontWeight="650"
-                                  >
-                                    P{p}
-                                  </text>
-                                  <text
-                                    x={cell - 17}
-                                    y={23}
-                                    textAnchor="end"
-                                    fontWeight="600"
-                                  >
-                                    {fmt(part.rows[id])}
-                                  </text>
-                                </g>
-                              ))
-                            )}
-                          </g>
-                        </g>
-                      );
-                    })}
-                  </>
-                )}
-              </PlanViewport>
+                                  P{p}
+                                </text>
+                                <text
+                                  x={cell - 17}
+                                  y={23}
+                                  textAnchor="end"
+                                  fontWeight="600"
+                                >
+                                  {fmt(part.rows[id])}
+                                </text>
+                              </g>
+                            ),
+                          )
+                        )}
+                      </g>
+                    </g>
+                  );
+                })}
+              </>
             )}
+          </PlanViewport>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const JoinPreviewPage = (props: FullPlanLessonProps) => {
+  const plans = {
+    original: useJoinPlan("original"),
+    ranges: useJoinPlan("ranges"),
+  };
+  const reduced = useReducedMotion();
+  const navigation = usePlanNavigation(
+    props,
+    plans.original.player.pause,
+    plans.ranges.player.pause,
+  );
+  if (!props.active) return null;
+  const { comparing, single, pause } = navigation;
+  return (
+    <div className="fp-shell fp-join-preview">
+      <div className={`fp-page${comparing ? " fp-compare" : ""}`}>
+        <div className="fp-intro">
+          <div>
+            <h1>{joinSample.label}</h1>
+            <p>
+              Match hourly counts to station names, then find each station’s
+              highest count.
+            </p>
+            <p>
+              Modeled from the DataFusion physical plan, not a recorded run.
+            </p>
           </div>
+          <LayoutChoice navigation={navigation} layouts={joinSample.layouts} />
+        </div>
+        {comparing && (
+          <JoinComparison mixed={plans.original} sorted={plans.ranges} />
+        )}
+        <div className="fp-plans">
+          {(comparing
+            ? [plans.original, plans.ranges]
+            : [plans[props.layout]]
+          ).map((plan) => (
+            <JoinPane
+              key={plan.run.layout}
+              {...{ plan, reduced, pause }}
+              expand={comparing ? () => single(plan.run.layout) : undefined}
+              onOpenInQueryEngine={props.onOpenInQueryEngine}
+            />
+          ))}
         </div>
       </div>
-    </main>
+    </div>
   );
 };
 

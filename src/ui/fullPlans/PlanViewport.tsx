@@ -64,6 +64,7 @@ export const PlanViewport = <Id extends string>({
   }[];
   follow: {
     id: Id;
+    initial?: Id;
     margin: number;
     height: number;
     bottom?: boolean;
@@ -99,6 +100,17 @@ export const PlanViewport = <Id extends string>({
       view.left * (el.scrollWidth - el.clientWidth),
       (view.top ?? 1) * (el.scrollHeight - el.clientHeight),
     );
+    // A branching plan starts at the build side, not the bottom of the
+    // longer probe branch. Leave saved scroll positions alone.
+    if (view.top === undefined && follow.initial) {
+      const card = el.querySelector(`[data-plan-node="${follow.initial}"]`)!;
+      el.scrollBy({
+        top:
+          card.getBoundingClientRect().top -
+          el.getBoundingClientRect().top -
+          90,
+      });
+    }
     if (mounted && restoreFocus) {
       const card = el.querySelector<SVGGElement>(
         `[data-plan-node="${selected}"]`,
@@ -114,7 +126,15 @@ export const PlanViewport = <Id extends string>({
           top: bounds.top - box.top - (box.height - bounds.height) / 2,
         });
     }
-  }, [mode, restoreFocus, restoreTree, selected, view.left, view.top]);
+  }, [
+    mode,
+    restoreFocus,
+    restoreTree,
+    selected,
+    view.left,
+    view.top,
+    follow.initial,
+  ]);
   // Keep selection visible inside the outline without scrolling the host page.
   useLayoutEffect(() => {
     const list = tree.current;
@@ -149,7 +169,9 @@ export const PlanViewport = <Id extends string>({
         : 0;
     const top = follow.bottom
       ? el.scrollHeight - el.scrollTop
-      : card.top < box.top + margin - 1 || card.bottom > box.bottom
+      : (jumping && follow.horizontal) ||
+          card.top < box.top + margin - 1 ||
+          card.bottom > box.bottom
         ? card.top - box.top - Math.max(margin, el.clientHeight / 3)
         : 0;
     if (top || left) el.scrollBy({ left, top, behavior });

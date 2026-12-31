@@ -22,7 +22,10 @@ import { DataBatch } from "../common/DataBatch.tsx";
 export const number = (value: number) => value.toLocaleString("en-US");
 export const rowCount = (rows: number) =>
   `${number(rows)} ${rows === 1 ? "row" : "rows"}`;
-export const shortMode = (node: PeakNode) => {
+export const shortMode = (
+  node:
+    PeakNode | { op: "AggregateExec"; fn: "MAX"; mode: "SinglePartitioned" },
+) => {
   switch (node.op) {
     case "AggregateExec":
       return `${node.fn} · ${node.mode}`;

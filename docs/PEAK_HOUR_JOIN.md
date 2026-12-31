@@ -1,14 +1,13 @@
-# Peak hour counts with a join: feasibility and navigation proposal
+# Peak hour counts · aggregate → join → aggregate
 
-Development preview only. The [current lesson](FULL_PLANS.md), embedding API and release
-manifest are unchanged. The question for a second lesson is **why can COUNT
+The second [Query Plans lesson](FULL_PLANS.md) asks **why can COUNT
 stream while MAX is still waiting?** Follow one hourly count from `rides`,
 match it to a name from `stations`, and see when the join actually returns it.
 
-## Review the branching preview
+## Walkthrough
 
-Run `npm run dev` and open `/?lesson=join-preview`. The preview shows the
-five operators up to and including the join in **4 sorted station ranges**.
+Run `npm run dev` and open `/?lesson=bike-share-hourly-peak-join`.
+The lesson starts in **4 sorted station ranges**.
 Open **Plan tree**, then use **First match** and **First batch to MAX**.
 Compare matched rows with buffered and returned rows. The first partition
 can return its batch while others are still probing. At the end, all four
@@ -17,8 +16,8 @@ holds four station indexes. Each probe buffer on the right sits directly
 above its input partition and below its output stream.
 
 Double-click, tap or press Enter on any operator to open its live scene.
-Use **Jump to operator** to switch between the station scan, ride scan,
-COUNT, projection and join at the same playhead. Dotted links connect each
+Use **Jump to operator** to switch between the two branches, join,
+MAX and final projection at the same playhead. Dotted links connect each
 probe to its build index. Each probe shows one example from its last
 completed batch. Select a build table, probe, moving batch or output to pause
 and inspect rows. Closing data returns to the scene; Back or Escape returns
@@ -34,9 +33,21 @@ because this sample has one station for every probe key. The shared
 staggered starts, durations, intermediate counts at each step and order of
 completion illustrate one schedule; only the totals below were observed.
 
-Mixed input, downstream MAX and projection, Compare and host discovery
-are outside this preview. The dev-only route is
-not a lesson ID and must not be added to the released manifest.
+Choose **Compare plans by layout → 75%**. At 61,440 rides each in the
+illustrative schedule, sorted has 299 completed hourly counts and 181
+buffered matches; mixed has neither. Neither join has returned rows to MAX.
+Unlike the [two-aggregate lesson](FULL_PLANS.md), streaming COUNT alone
+does not give early station results. Jump both to **First station results**,
+then **All results**. Open **View results** in each pane to compare answers.
+The table contains only rows returned by the root projection so far.
+
+On mixed input, the [station exchanges](../src/core/fullPlans/joinExchange.ts)
+use the same illustrative assignment (`station ID % 4`) on both sides.
+It shows colocation, not measured hash buckets. The earlier COUNT exchange
+has a different key. The [downstream model](../src/core/fullPlans/joinTail.ts)
+passes each join return to the shared aggregate and projection models after
+its transfer. It supports this preset's one nonempty join return per partition,
+not arbitrary join output schedules.
 
 ## Reproduce the evidence
 
@@ -123,13 +134,13 @@ That check is not a recording of partition splits, polling, memory, timing
 or first-result order. Do not reuse the first lesson's 75% station totals.
 Compare equal **rides** read; report station build progress separately.
 
-## Proposed navigator
+## Navigation and integration
 
-Keep the execution view primary. Retain the short summary for the current
-linear plan. For a join, name the two inputs and the join rather than printing
-the branches as one chain. Let **Plan tree** expand a root-first outline
-beside the animation, or above it on narrow screens. In Compare, keep both
-trees independently expandable. Keep the exact text in **View SQL & plan**.
+The [shared viewport](../src/ui/fullPlans/PlanViewport.tsx) shows a root-first
+**Plan tree** beside the animation, or above it on narrow screens. The two
+branches use the same physical inputs in the outline and animation. Both
+trees can be open in Compare. **View SQL & plan** shows the exact SQL,
+settings and native physical plan for that pane.
 
 - Use actual DataFusion names, scan relation, aggregate function/mode and
   named **Build · stations** and **Probe · hourly counts** children. Indicate
@@ -145,26 +156,9 @@ trees independently expandable. Keep the exact text in **View SQL & plan**.
   Match comparable work by function and relation, never by list position;
   do not invent a counterpart for a missing exchange.
 
-## Implementation order and review gates
-
-1. **Basic Operators, independently testable.** Extend
-   [HashJoinExec](../src/core/hashJoinPlan.ts) beyond nullable Utf8 keys and
-   per-probe returns: validate Int32 keys without coercion, support the
-   supplied projection, and track buffered matches and partition-local
-   returns. Test build readiness, empty input, multiple small probes,
-   bypass, final flush and rewind. Extend [AggregateExec](../src/core/aggregatePlan.ts)
-   for prefix `[0]` on composite keys. Test interleaved names under one ID,
-   a boundary across batches and the final group at end of input. Reuse the
-   existing scan, projection and exchange models with supplied assignments.
-2. **Review the branching preview.** The shared [viewport](../src/ui/fullPlans/PlanViewport.tsx)
-   supports the existing lesson and this two-input fixture. The outline and
-   diagram use the same physical inputs. Test both themes, touch, keyboard,
-   reduced motion and rewind, plus Compare and reactivation in the first lesson.
-3. **Join lesson PR.** Connect the shared operator models to the two branches.
-   Respect different source partition counts. Gate a
-   probe on its build readiness and arrival, not a global clock tick. Test
-   staggered completion, no premature MAX input, no duplicate transfers and
-   no future rows on rewind. Label illustrative hash routing and schedules.
-   Pin the new manifest entry, profile, SQL, both plan files and expected
-   results separately. Have the host independently verify compatibility
-   before enabling navigation. No host routing or runtime SQL dependency here.
+Use the [manifest](../src/fullPlans/full-plans.manifest.json) entry
+`bike-share-hourly-peak-join` and profile `hourly-peak-join-df56-v1`.
+The dev-only `join-preview` alias is not a lesson ID. The host independently
+checks the [native evidence](../src/fullPlans/evidence/hourly-peak-join/)
+before enabling navigation. No host routing or runtime SQL dependency is
+included here.

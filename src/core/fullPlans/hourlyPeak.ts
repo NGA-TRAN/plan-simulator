@@ -121,7 +121,7 @@ const plans = {
 
 export type PeakNode = (typeof plans)[FullPlanLayout][number];
 type NodeId = PeakNode["id"];
-type Value = { station: number; hour?: number; trips: number };
+type Value = { station: number; name?: string; hour?: number; trips: number };
 type Batch = { id: string; rows: number; values: Value[] };
 type Route = { from: number; to: number; values: Value[] };
 
@@ -139,7 +139,7 @@ export const peakGroupKey = (row: Value) =>
 /** Adapt one contribution to the Basic AggregateExec contract. Final merges
  * typed states; only a scan contribution represents multiple raw rides. */
 export function peakAggregateInput(
-  node: Extract<PeakNode, { op: "AggregateExec" }>,
+  node: Pick<Extract<PeakNode, { op: "AggregateExec" }>, "fn" | "mode">,
   input: Batch,
   index: number,
 ): AggregateRow {
@@ -161,7 +161,7 @@ export function peakAggregateInput(
 /** An update to a single partition, not a recorded DataFusion poll. At exchanges,
  * inputs and outputs are numbered independently; routes connect the two. */
 export type PeakEvent = {
-  node: NodeId;
+  node: NodeId | "join";
   partition: number;
   step: number;
   input?: Batch;
@@ -499,7 +499,9 @@ function checkStep(run: PeakRun, step: number) {
 
 /** A branch can end at the probe input, without a final result operator. */
 export function pipelineSnapshot(
-  run: Pick<PeakRun, "nodes" | "scan" | "events">,
+  run: Pick<PeakRun, "scan" | "events"> & {
+    nodes: readonly { id: PeakEvent["node"] }[];
+  },
   step: number,
 ) {
   const nodes: Record<string, Lane[]> = {};

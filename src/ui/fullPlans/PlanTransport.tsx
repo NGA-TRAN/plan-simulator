@@ -1,6 +1,105 @@
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type {
+  FullPlanLessonProps,
+  FullPlanLayout,
+} from "../../fullPlans/contract.ts";
 import { MOTION } from "../../presentation/motion.ts";
 import type { usePlayback } from "../common/usePlayback.ts";
+
+type Navigation = Pick<
+  FullPlanLessonProps,
+  "layout" | "onLayoutChange" | "navigationRequestId" | "active"
+>;
+
+/** The host controls the primary layout, never the internal comparison.
+ * A request queued while hidden is consumed once on activation. */
+export function usePlanNavigation(
+  { layout, onLayoutChange, active, navigationRequestId }: Navigation,
+  pauseMixed: () => void,
+  pauseRanges: () => void,
+) {
+  const [comparing, compare] = useState(false);
+  const pause = useCallback(() => {
+    pauseMixed();
+    pauseRanges();
+  }, [pauseMixed, pauseRanges]);
+  const previous = useRef({ layout, navigationRequestId });
+  useLayoutEffect(() => {
+    const request =
+      active &&
+      navigationRequestId !== undefined &&
+      navigationRequestId !== previous.current.navigationRequestId;
+    if (request) compare(false);
+    if (request || !active || layout !== previous.current.layout) pause();
+    if (active) previous.current = { layout, navigationRequestId };
+  }, [active, navigationRequestId, layout, pause]);
+  const single = (next: FullPlanLayout) => {
+    pause();
+    compare(false);
+    if (next !== layout) onLayoutChange(next);
+  };
+  return {
+    layout,
+    pause,
+    single,
+    comparing,
+    toggle: () => {
+      pause();
+      compare(!comparing);
+    },
+  };
+}
+
+export const LayoutChoice = ({
+  navigation,
+  layouts,
+  onToggle,
+}: {
+  navigation: ReturnType<typeof usePlanNavigation>;
+  layouts: readonly { id: FullPlanLayout; label: string }[];
+  onToggle?: () => void;
+}) => {
+  const group = useId();
+  const { comparing, layout, single, toggle } = navigation;
+  return (
+    <div className="fp-layout-choice">
+      {!comparing && (
+        <>
+          <strong>Data layout:</strong>
+          <div role="radiogroup" aria-label="Data layout" className="fp-layout">
+            {layouts.map(({ id, label }) => (
+              <label key={id}>
+                <input
+                  type="radio"
+                  name={group}
+                  checked={layout === id}
+                  onChange={() => single(id)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+      <button
+        className="button secondary"
+        onClick={() => {
+          onToggle?.();
+          toggle();
+        }}
+      >
+        {comparing ? "Single plan" : "Compare plans by layout"}
+      </button>
+    </div>
+  );
+};
 
 export function useReducedMotion() {
   const [media] = useState(() =>

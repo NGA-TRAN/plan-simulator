@@ -32,9 +32,12 @@ import { repartitionRouteRows } from "../lessons/repartition/repartitionPresenta
 import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
 import { MemoryAssignments } from "../lessons/source/MemoryAssignments.tsx";
 import { shortMode, number, rowCount, type Inspect } from "./PeakDiagram.tsx";
+import type { JoinPreview } from "../../core/fullPlans/joinPreview.ts";
+
+type StreamNode = JoinPreview["rides"]["nodes"][number];
 
 export function inspectPeakBatch(
-  nodes: readonly PeakNode[],
+  nodes: readonly StreamNode[],
   open: SceneProps["open"],
   event: PeakEvent,
   pending?: boolean,
@@ -43,6 +46,7 @@ export function inspectPeakBatch(
   const batch = event.output!;
   const { values, rows } = batch;
   const hourly = values[0].hour !== undefined;
+  const named = values[0].name !== undefined;
   open(
     `RecordBatch ${batch.id}`,
     <>
@@ -60,16 +64,19 @@ export function inspectPeakBatch(
       <table>
         <thead>
           <tr>
-            <th>station_id</th>
+            <th>{named ? "id" : "station_id"}</th>
+            {named && <th>name</th>}
             {hourly && <th>start_hour</th>}
             <th>
               {node.op === "ProjectionExec"
                 ? node.alias
-                : node.id === "scan"
-                  ? "Rides in batch"
-                  : node.stage === "count"
-                    ? "COUNT"
-                    : "MAX"}
+                : node.id === "join"
+                  ? "trips"
+                  : node.id === "scan"
+                    ? "Rides in batch"
+                    : node.stage === "count"
+                      ? "COUNT"
+                      : "MAX"}
             </th>
           </tr>
         </thead>
@@ -77,6 +84,7 @@ export function inspectPeakBatch(
           {values.map((row, i) => (
             <tr key={i}>
               <td>{row.station}</td>
+              {named && <td>{row.name}</td>}
               {hourly && <td>{String(row.hour).padStart(2, "0")}:00</td>}
               <td>{number(row.trips)}</td>
             </tr>
@@ -99,7 +107,7 @@ type SceneProps = {
     | "pressure"
     | "batchSize"
   >;
-  node: PeakNode;
+  node: Exclude<StreamNode, { id: "join" }>;
   frame: PeakFrame;
   reduced: boolean;
   snapshot: ReturnType<typeof pipelineSnapshot>;
@@ -157,9 +165,10 @@ const Scan = ({
   );
 };
 
-type Aggregate = Extract<PeakNode, { op: "AggregateExec" }>;
+type Aggregate = Extract<StreamNode, { op: "AggregateExec" }>;
 type Value = NonNullable<PeakEvent["open"]>[number];
 function key(row: Value) {
+  if (row.name) return `${row.station} · ${row.name}`;
   return row.hour === undefined
     ? `Station ${row.station}`
     : `Station ${row.station} · ${String(row.hour).padStart(2, "0")}:00`;
@@ -281,7 +290,9 @@ const GroupUpdate = ({
       </text>
     );
   const same = (v: Value) =>
-    v.station === group.station && v.hour === group.hour;
+    v.station === group.station &&
+    v.hour === group.hour &&
+    v.name === group.name;
   const before = previous?.open?.find(same);
   const inputs = event?.input?.values.filter(same) ?? [];
   const values = [...(before ? [before] : []), ...inputs].map((r) => r.trips);
@@ -407,7 +418,7 @@ const Columns = ({
   returned,
   phase,
 }: {
-  node: Extract<PeakNode, { op: "ProjectionExec" }>;
+  node: Extract<StreamNode, { op: "ProjectionExec" }>;
   event?: PeakEvent;
   partition: number;
   width: number;
@@ -416,26 +427,40 @@ const Columns = ({
   phase: number;
 }) => {
   const hourly = node.id === "trips";
+  const named = "named" in node;
   const source = hourly ? "COUNT(*)" : "MAX(trips)";
-  const inputColumns = hourly
-    ? ["station_id", "start_hour", source]
-    : ["station_id", source];
+  const inputColumns = named
+    ? ["id", "name", source]
+    : hourly
+      ? ["station_id", "start_hour", source]
+      : ["station_id", source];
   const inputs =
     event?.input?.values.slice(0, 3).map((row) => ({
-      station_id: row.station,
+      ...(named
+        ? { id: row.station, name: row.name }
+        : { station_id: row.station }),
       start_hour: row.hour,
       [source]: row.trips,
     })) ?? [];
   const batch = event?.output && {
     id: `P${partition} · projecting`,
     rows: event.output.values.slice(0, 3).map((row) => ({
-      cells: { station_id: row.station, [node.alias]: row.trips },
+      cells: {
+        ...(named
+          ? { id: row.station, name: row.name }
+          : { station_id: row.station }),
+        [node.alias]: row.trips,
+      },
     })),
   };
   return (
     <ProjectionColumnFlow
       expressions={[
-        { kind: "column", input: "station_id", output: "station_id" },
+        ...(named ? ["id", "name"] : ["station_id"]).map((column) => ({
+          kind: "column",
+          input: column,
+          output: column,
+        })),
         { kind: "column", input: source, output: node.alias },
       ]}
       inputColumns={inputColumns}
@@ -549,7 +574,8 @@ const Streams = ({
   "run" | "node" | "frame" | "reduced" | "snapshot" | "inspect"
 >) => {
   const marker = useId().replace(/:/g, "");
-  const pitch = node.op === "ProjectionExec" ? 292 : 242;
+  const pitch =
+    node.op === "ProjectionExec" ? ("named" in node ? 372 : 292) : 242;
   const x = (p: number) => 8 + (p + 0.5) * pitch;
   const width = 16 + pitch * run.scan.length;
   const bottom = node.op === "ProjectionExec" ? 410 : 310;
@@ -658,7 +684,7 @@ const Streams = ({
                     rx="8"
                     fill={COLORS.activitySurface}
                     stroke={
-                      node.clustering === "Full"
+                      node.clustering !== "None"
                         ? COLORS.successBorder
                         : COLORS.border
                     }
@@ -669,9 +695,11 @@ const Streams = ({
                       ? outgoing.length
                         ? "Sending final batch"
                         : "Complete"
-                      : node.clustering === "Full"
-                        ? "Active group"
-                        : "Hash table"}
+                      : node.clustering === "Partial([0])"
+                        ? "Cluster by id"
+                        : node.clustering === "Full"
+                          ? "Active group"
+                          : "Hash table"}
                   </text>
                   <GroupUpdate
                     node={node}

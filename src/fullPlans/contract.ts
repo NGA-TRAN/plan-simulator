@@ -1,20 +1,42 @@
 /** Full Plans v1. Type-only contract; discovery reads full-plans.manifest.json. */
 import type { ComponentType } from "react";
 
-export type FullPlanLessonId = "bike-share-hourly-peak";
+/** Each lesson owns one preset and one profile, shared by both layouts. */
+interface LessonCatalog {
+  "bike-share-hourly-peak": {
+    presetId: "hourly-peak";
+    settingsProfile: {
+      id: "hourly-peak-df56-v2";
+      optimizer: { subset_repartition_threshold: 0 };
+    };
+    layouts: readonly FullPlanLayoutMetadata[];
+  };
+  "bike-share-hourly-peak-join": {
+    presetId: "hourly-peak-join";
+    settingsProfile: {
+      id: "hourly-peak-join-df56-v1";
+      optimizer: { hash_join_single_partition_threshold: 0 };
+    };
+    layouts: readonly JoinLayoutMetadata[];
+  };
+}
+
+export type FullPlanLessonId = keyof LessonCatalog;
 export type FullPlanLayout = "original" | "ranges";
 
 /** Resolve against the host's verified catalog. Never carry SQL, plans or settings. */
-export type QuerySampleReference = Readonly<{
-  version: 1;
-  lessonId: FullPlanLessonId;
-  sampleVersion: 1;
-  datasetId: "bike-share";
-  datasetVersion: "1";
-  presetId: "hourly-peak";
-  settingsProfileId: "hourly-peak-df56-v2";
-  layout: FullPlanLayout;
-}>;
+export type QuerySampleReference = {
+  [Id in FullPlanLessonId]: Readonly<{
+    version: 1;
+    lessonId: Id;
+    sampleVersion: 1;
+    datasetId: "bike-share";
+    datasetVersion: "1";
+    presetId: LessonCatalog[Id]["presetId"];
+    settingsProfileId: LessonCatalog[Id]["settingsProfile"]["id"];
+    layout: FullPlanLayout;
+  }>;
+}[FullPlanLessonId];
 
 export interface FullPlanLessonProps {
   id: FullPlanLessonId;
@@ -54,27 +76,23 @@ export interface FullPlanManifest {
   lessons: readonly FullPlanMetadata[];
 }
 
-export interface FullPlanMetadata {
-  id: FullPlanLessonId;
+export type FullPlanMetadata<Id extends FullPlanLessonId = FullPlanLessonId> = {
+  [K in Id]: { id: K } & LessonCatalog[K];
+}[Id] & {
   sampleVersion: QuerySampleReference["sampleVersion"];
   label: string;
   dataset: {
     id: QuerySampleReference["datasetId"];
     version: QuerySampleReference["datasetVersion"];
   };
-  presetId: QuerySampleReference["presetId"];
   defaultLayout: FullPlanLayout;
   rideCount: number;
   settingsProfile: {
-    id: QuerySampleReference["settingsProfileId"];
     targetPartitions: number;
     batchSize: number;
     previewRows: number;
-    /** Explicit Query Engine overrides only, identical for both layouts. */
-    optimizer: { subset_repartition_threshold: 0 };
   };
   sql: { text: string; encoding: "utf-8"; bytes: number; sha256: string };
-  layouts: readonly FullPlanLayoutMetadata[];
   /** Evidence paths are relative to the manifest; digests cover the file bytes. */
   result: string;
   resultSha256: string;
@@ -88,8 +106,9 @@ export interface FullPlanMetadata {
     runtime: "browser-wasm";
     action: "run";
   };
-}
+};
 
+/** Source, scan, range and ordering fields here describe rides only. */
 export type FullPlanLayoutMetadata = {
   label: string;
   sourcePartitions: number;
@@ -113,3 +132,21 @@ export type FullPlanLayoutMetadata = {
       ordering: { scope: "partition"; ascending: readonly string[] };
     }
 );
+
+/** The stations scan has one batch per supplied partition, before any exchange. */
+type JoinLayoutMetadata = FullPlanLayoutMetadata &
+  (
+    | {
+        id: "original";
+        stations: { batchRows: readonly number[]; ordering: null };
+      }
+    | {
+        id: "ranges";
+        stations: {
+          batchRows: readonly number[];
+          rangeKey: "id";
+          cuts: readonly number[];
+          ordering: { scope: "partition"; ascending: readonly ["id"] };
+        };
+      }
+  );

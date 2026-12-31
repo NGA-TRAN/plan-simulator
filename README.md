@@ -49,7 +49,7 @@ or drag the playhead. Click a batch to inspect rows and source IDs.
   output target to 2 to see the same counts leave in two batches. Choose
   **Letter key** for the single-column examples with SUM, AVG, COUNT and MAX.
 
-## Full Plans preview
+## Query Plans preview
 
 Open `/?lesson=bike-share-hourly-peak` on the dev server. Play the sorted
 ranges and double-click the `AggregateExec` above `DataSourceExec`. Watch
@@ -63,6 +63,12 @@ when it returns its first station. The steps are illustrative, not timings.
 The lesson uses the 81,920-ride Bike share sample from
 [Query Engine 0.1.0-alpha.4](https://www.npmjs.com/package/plan-query-engine/v/0.1.0-alpha.4).
 See [Full Plans](docs/FULL_PLANS.md) for the evidence and teaching assumptions.
+
+Choose **Peak hour counts · aggregate → join → aggregate** from Query Plans
+or open `/?lesson=bike-share-hourly-peak-join`. In **Compare plans by layout**,
+select **75%**, then **First batch to MAX**. The sorted plan streams completed
+counts into `HashJoinExec`, but a match is not yet a returned batch. See
+[the join walkthrough](docs/PEAK_HOUR_JOIN.md) for both physical plans.
 
 ## Contributing
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hourlyCountBranch } from "../../src/core/fullPlans/hourlyPeak.ts";
+import native from "../../src/fullPlans/evidence/hourly-peak-join/result.json" with { type: "json" };
 import {
   prepareMemoryScan,
   scanFrame,
@@ -25,6 +26,8 @@ test("sorted join: separate station and ride branches converge on matching parti
   assert.deepEqual(
     run.outline.map(({ node, role, branch }) => [node.id, role, branch]),
     [
+      ["result", undefined, undefined],
+      ["max", undefined, undefined],
       ["join", undefined, undefined],
       ["stations", "build", "build"],
       ["trips", "probe", "probe"],
@@ -54,13 +57,7 @@ test("sorted join: separate station and ride branches converge on matching parti
   for (const edge of batches) {
     assert.equal(
       edge.to,
-      {
-        stations: "join",
-        scan: "count",
-        count: "trips",
-        trips: "join",
-        join: null,
-      }[edge.from],
+      run.outline.find((o) => o.node.id === edge.from)!.consumer?.id ?? null,
     );
     assert.equal(
       edge.role,
@@ -76,6 +73,72 @@ test("sorted join: separate station and ride branches converge on matching parti
     assert.ok(!joinPreviewFrame(run, edge.until).flights.includes(edge));
   }
 });
+
+for (const layout of ["original", "ranges"] as const) {
+  test(`${layout} follows the supplied branches through the join, MAX and final projection`, () => {
+    const run = joinPreview(undefined, layout);
+    const mixed = layout === "original";
+    assert.deepEqual(
+      run.outline.map((e) => e.node.id),
+      mixed
+        ? [
+            "result",
+            "max",
+            "join",
+            "hash-stations",
+            "stations",
+            "hash-trips",
+            "trips",
+            "count",
+            "hash-count",
+            "partial-count",
+            "scan",
+          ]
+        : ["result", "max", "join", "stations", "trips", "count", "scan"],
+    );
+    assert.deepEqual(
+      run.stations.plan.partitionSizes,
+      mixed ? [1] : [1, 1, 1, 1],
+    );
+    assert.equal(run.operator.run.probe.batches.flat().length, mixed ? 4 : 82);
+    const outputs = run.transfers.filter((b) => b.from === "result");
+    assert.equal(outputs.length, mixed ? 4 : 8);
+    assert.equal(
+      new Set(run.transfers.map((b) => b.id)).size,
+      run.transfers.length,
+    );
+    const end = joinPreviewFrame(run, run.duration);
+    const actual = end.results.map(({ station, name, trips }) => [
+      String(station),
+      name,
+      String(trips),
+    ]);
+    assert.deepEqual(actual.sort(), [...native.rows].sort());
+    assert.equal(end.results.length, 22);
+    assert.deepEqual(end.flights, []);
+    assert.equal(end.returned, 486);
+    assert.equal(joinPreviewFrame(run, run.firstReturn).results.length, 0);
+    assert.equal(
+      joinPreviewFrame(run, run.firstStation).results.length > 0,
+      true,
+    );
+    assert.equal(joinPreviewFrame(run, 0).results.length, 0);
+    for (const event of run.tail.events) {
+      if (!event.input) continue;
+      const producer = run.transfers.find((t) => t.id === event.input!.id)!;
+      assert.equal(producer.until, event.start);
+      assert.ok(event.at > event.start);
+      assert.equal(producer.to, event.node);
+    }
+    const prefix = joinPreviewFrame(
+      run,
+      run.stops[run.inputProgress.stepAt(75)!],
+    );
+    assert.equal(prefix.read, 61440);
+    assert.equal(prefix.returned, 0);
+    assert.equal(prefix.matched > 0, !mixed);
+  });
+}
 
 test("local build readiness gates pulls, not the slowest build or the first batch", () => {
   const run = joinPreview([8, 0, 1, 2]);
@@ -111,10 +174,11 @@ test("focused sources, COUNT and projection share staggered plan returns and dra
       }
     }
     assert.deepEqual(
-      detail.frame.flights.map((e) => e.output!.id),
+      detail.frame.flights.map((e) => e.output!.id).sort(),
       frame.flights
-        .filter((e) => e.from !== "stations" && e.from !== "join")
-        .map((e) => e.id),
+        .filter((e) => e.from !== "stations")
+        .map((e) => e.id)
+        .sort(),
     );
   }
 });
