@@ -5,12 +5,9 @@ import type { HashJoinRun } from "../../../core/hashJoinRecording.ts";
 import { COLORS, dataInk } from "../../../presentation/colors.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
+import { inspectAction } from "../../common/inspectAction.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
-import {
-  LessonBuildTable,
-  LessonProbeLane,
-  inspectAction,
-} from "./HashJoinActivity.tsx";
+import { LessonBuildTable, LessonProbeLane } from "./HashJoinActivity.tsx";
 import { HashJoinInputs } from "./HashJoinInputs.tsx";
 import {
   joinOutputColumns,

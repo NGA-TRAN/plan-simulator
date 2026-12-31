@@ -108,13 +108,34 @@ test("Filter separates matching from delivery, with inspectable batches and rewi
     "Drop",
   ]);
   await expect(lane).toContainText("1 matched · 0 returned");
+  const buffer = lane.getByRole("button", { name: "Inspect P0 output buffer" });
+  await expect(buffer).toContainText("Buffered · 1 / 3");
+  await expect(buffer).toContainText("R2");
+  await expect(buffer.locator("rect")).toHaveAttribute(
+    "stroke-dasharray",
+    "4 3",
+  );
+  const other = page.getByRole("group", { name: "Partition 1" });
+  await expect(other).toContainText("Ready to return · R7 · R8 · R9");
+  await expect(other).toContainText("Buffered · 0 / 3");
   await clock.fill("5");
   await expect(lane).toContainText("0 of 3 pass");
-  await expect(lane).toContainText("1 awaiting return");
+  await expect(buffer).toContainText("R2");
+  await buffer.press("Enter");
+  await expect(page.getByRole("table").first().getByRole("cell")).toHaveText([
+    "2",
+    "20",
+  ]);
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("group", { name: "Partition 1" })).toContainText(
     "3 returned",
   );
+  await clock.fill("7");
+  await expect(buffer).toContainText("Ready to return · R2");
+  await expect(buffer).toContainText("Buffered · 0 / 3");
+  await expect(lane).toContainText("1 matched · 0 returned");
   await clock.fill((await clock.getAttribute("max"))!);
+  await expect(buffer).toContainText("Drained");
   await expect(lane).toContainText("1 matched · 1 returned");
   await lane
     .getByRole("button", { name: "Inspect P0 output batch 1" })
@@ -126,6 +147,39 @@ test("Filter separates matching from delivery, with inspectable batches and rewi
     0,
   );
   await expect(lane).toContainText("0 matched · 0 returned");
+  await expect(buffer).not.toContainText("R2");
+});
+
+test("Filter can hold a new tail while the previous batch is ready", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=filter-exec");
+  await page.getByLabel("Partitions", { exact: true }).selectOption("1");
+  const clock = page.getByRole("slider");
+  const buffer = page.getByRole("button", { name: "Inspect P0 output buffer" });
+  await clock.fill("8");
+  await expect(buffer).toContainText("Ready to return · R2 · R7 · R8");
+  await expect(buffer.locator("[data-output-buffer]")).toContainText("R9");
+  await expect(page.locator("[data-flow-output]")).toHaveCount(0);
+  await buffer.click();
+  const tables = page.getByRole("dialog").getByRole("table");
+  await expect(tables.first().getByRole("cell")).toHaveText(["9", "45"]);
+  await expect(tables.last().getByRole("cell")).toHaveText([
+    "2",
+    "20",
+    "7",
+    "50",
+    "8",
+    "20",
+  ]);
+  await page.keyboard.press("Escape");
+  await clock.fill("10");
+  await expect(page.locator("[data-flow-output]")).toHaveCount(1);
+  await expect(buffer).toContainText("No batch ready");
+  await expect(buffer).toContainText("R9");
+  await clock.fill("5");
+  await expect(buffer).toContainText("R2");
+  await expect(buffer).not.toContainText("R9");
 });
 
 test("batch movement follows the playhead and respects reduced motion", async ({

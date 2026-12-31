@@ -1,4 +1,5 @@
 import { RowBatch } from "../../common/DataBatch.tsx";
+import { OutputBuffer } from "../../common/OutputBuffer.tsx";
 import { MOTION } from "../../../presentation/motion.ts";
 import { COLORS } from "../../../presentation/colors.ts";
 import { useId } from "react";
@@ -286,6 +287,7 @@ export const RepartitionDiagram = ({
       />
       {visiblePartitions(outputs).map((output) => {
         if (output === null) return null;
+        const x = laneX(output, outputs);
         const held = assembly.outputs[output].buffered;
         const sent = activity.outputs[output];
         const routing = routes.some((event) => event.output === output);
@@ -319,7 +321,7 @@ export const RepartitionDiagram = ({
               for all senders.
             </title>
             <rect
-              x={laneX(output, outputs) - 56}
+              x={x - 56}
               y={ASSEMBLY_TOP - 24}
               width="112"
               height="124"
@@ -328,7 +330,7 @@ export const RepartitionDiagram = ({
               fill={COLORS.activitySurface}
             />
             <text
-              x={laneX(output, outputs)}
+              x={x}
               y={ASSEMBLY_TOP - 9}
               textAnchor="middle"
               className="repartition-cue-heading"
@@ -340,39 +342,28 @@ export const RepartitionDiagram = ({
                   ? ` · ${activity.keys[output].length ? `key ${activity.keys[output].join("/")}` : "by key"}`
                   : " · assembly"}
             </text>
-            {held.length > 0 ? (
-              <BatchStack
-                rows={held}
-                kind="batch-fragment"
-                x={laneX(output, outputs)}
-                y={ASSEMBLY_TOP}
-                onSelect={onSelectRows}
-              />
-            ) : routing ? null : (
-              <text
-                x={laneX(output, outputs)}
-                y={ASSEMBLY_TOP + 35}
-                textAnchor="middle"
-                className="repartition-assembly-label"
-              >
-                {assembly.outputs[output].done
-                  ? "Drained"
-                  : `Target ${OUTPUT_BATCH_TARGET}`}
-              </text>
-            )}
             <g visibility={routing ? "hidden" : "visible"}>
-              <text
-                x={laneX(output, outputs)}
-                y={ASSEMBLY_TOP + 77}
-                textAnchor="middle"
-                className="repartition-cue-heading"
-                data-assembly-held="true"
+              <OutputBuffer
+                x={x}
+                y={ASSEMBLY_TOP - 4}
+                width={104}
+                height={86}
+                held={held.length}
+                target={OUTPUT_BATCH_TARGET}
               >
-                {held.length}/{OUTPUT_BATCH_TARGET} held
-              </text>
+                {!held.length && (
+                  <text
+                    x={x}
+                    y={ASSEMBLY_TOP + 49}
+                    className="repartition-assembly-label"
+                  >
+                    {assembly.outputs[output].done ? "Drained" : "Empty"}
+                  </text>
+                )}
+              </OutputBuffer>
               <text
-                x={laneX(output, outputs)}
-                y={ASSEMBLY_TOP + 92}
+                x={x}
+                y={ASSEMBLY_TOP + 95}
                 textAnchor="middle"
                 className="repartition-cue-detail"
                 data-assembly-reason="true"
@@ -380,6 +371,15 @@ export const RepartitionDiagram = ({
                 {explanation}
               </text>
             </g>
+            {held.length > 0 && (
+              <BatchStack
+                rows={held}
+                kind="batch-fragment"
+                x={x}
+                y={ASSEMBLY_TOP + 17}
+                onSelect={onSelectRows}
+              />
+            )}
           </g>
         );
       })}

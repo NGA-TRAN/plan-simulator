@@ -39,13 +39,14 @@ export const RepartitionGuide = ({
       </p>
       <h3>This example</h3>
       <p>
-        Each output’s assembly area shows its held rows against the target and
-        why it is waiting. Sent labels describe the latest returned batch: a
-        whole batch or piece, assembled rows, or an EOF tail after every input
-        ends. The small input labels show actual destinations; Last marks an
-        earlier batch. These cues follow the existing visual routing delay and
-        add no simulation time. The six-row target is not a required output
-        size.
+        Each output has one buffer shared by all inputs. “Buffered” shows the
+        rows still inside the operator against the target. Select a dashed
+        fragment to inspect its row IDs. Sent labels describe the latest
+        returned batch: a whole batch or piece, assembled rows, or an EOF tail
+        after every input ends. The small input labels show actual destinations;
+        Last marks an earlier batch. These cues follow the existing visual
+        routing delay and add no simulation time. The six-row target is not a
+        required output size.
       </p>
       <p>
         {comparison.totalRows} rows:{" "}

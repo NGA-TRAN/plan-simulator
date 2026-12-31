@@ -13,7 +13,7 @@ import {
 } from "../../common/OperatorFrame.tsx";
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
-import { FilterDiagram } from "./FilterDiagram.tsx";
+import { FilterBufferDetails, FilterDiagram } from "./FilterDiagram.tsx";
 
 const guide = (
   <>
@@ -31,22 +31,22 @@ const guide = (
       comparison with NULL is UNKNOWN, so that row also drops out. Try IS NULL
       to keep just the missing amounts.
     </p>
-    <h3>2. Watch for a return</h3>
+    <h3>2. Follow the output buffer</h3>
     <p>
-      A match need not come out immediately. DataFusion can combine matches from
-      different input batches in the same partition. Here the target is three
-      rows. A batch with no matches contributes nothing. Remaining matches are
-      flushed when input ends.
+      A dashed buffer holds matches across input batches in one partition. The
+      target is three rows. A large group of matches can bypass an empty buffer.
+      When input ends, any remaining rows become ready to return. Select the
+      buffer to inspect both stages. Only returned batches count toward output.
     </p>
     <h3>3. Compare partitions</h3>
     <p>
-      With the defaults, P0 keeps R2 but its next batch has no matches. P1
-      returns three rows right away. Try one partition: R2, R7 and R8 now leave
-      together. No row changes partition during filtering.
+      With the defaults, P0 keeps R2 but its next batch has no matches. P1 has
+      three matches ready right away. Try one partition at 8u: R2, R7 and R8 are
+      ready together while R9 stays buffered.
     </p>
     <p>
-      The batches come from DataFusion. The truth labels explain this predicate;
-      the animation does not measure how long evaluation took.
+      DataFusion supplies the input and returned batches. The decisions, buffer
+      contents and timing illustrate how those batches form.
     </p>
   </>
 );
@@ -64,7 +64,7 @@ export const FilterLesson = ({ picker }: { picker: ReactNode }) => {
       title="Which rows pass the filter?"
       subtitle="Only TRUE passes. Follow 12 rows through the predicate and see when matches leave as batches."
       run={run}
-      modelNote={`DataFusion ${run.version ?? "(version unknown)"} · Synthetic input · Recorded batches, illustrative timing and partition overlap`}
+      modelNote={`DataFusion ${run.version ?? "(version unknown)"} · Synthetic input · Recorded batches, modeled buffers and timing`}
       onDefault={() => setConfig({ ...DEFAULT_FILTER })}
       settings={
         <form onSubmit={(e) => e.preventDefault()}>
@@ -116,6 +116,7 @@ export const FilterLesson = ({ picker }: { picker: ReactNode }) => {
                   })),
                 )}
               />
+              <FilterBufferDetails lane={lane} />
               <h3>P{p} · Returned rows</h3>
               <DataTable
                 columns={["batch", "id", "amount"]}

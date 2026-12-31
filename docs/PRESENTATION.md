@@ -153,9 +153,15 @@ input variants, provider planning, RecordBatch streams and illustrative packing.
 Memory scans start with assigned batches, not file glyphs. Keep the solid left
 band on both inputs and returns. Use the supplied partition color when lineage
 is known and a neutral band when it is unknown, including plan-only slots.
-All three HashJoin tabs show the output buffer inside each probe lane.
-The dashed stage holds pending rows; only returned batches move up the
-output arrow. The letter-key example uses one-row input teaching batches.
+Filter, unordered Repartition and detailed HashJoin share the
+[output buffer](../src/ui/common/OutputBuffer.tsx). **Buffered · n / target**
+counts rows held for assembly. A dashed outline means rows are held. Filter
+and HashJoin have a buffer per stream; Repartition shares each output buffer
+across senders. Ready batches are no longer assembling, but only returned
+batches count as output. This is not a separate BufferExec queue.
+
+All three HashJoin tabs show the buffer inside each probe lane. Only returned
+batches move up the output arrow. The letter-key example uses one-row input teaching batches.
 **Partitioned → Stations and rides** uses the same
 [join diagram](../src/ui/lessons/hashJoin/HashJoinFlow.tsx) with multi-row inputs.
 All four `(stationID, time)` orders use the same

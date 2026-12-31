@@ -23,7 +23,7 @@ test("Repartition explains per-input round-robin and retained Hash rows on the s
     rr.locator('[data-route-cue="1"] [data-route-destination]'),
   ).toHaveText("→ O1 · batch");
   await expect(
-    hash.locator('[data-assembly-output="1"] [data-assembly-held]'),
+    hash.locator('[data-assembly-output="1"] [data-buffer-caption]'),
   ).not.toBeVisible();
   await expect(hash.locator('[data-assembly-output="1"]')).toContainText(
     "routing",
@@ -38,8 +38,8 @@ test("Repartition explains per-input round-robin and retained Hash rows on the s
   await expect(
     rr.locator('[data-assembly-output="0"] [data-assembly-reason]'),
   ).toHaveText("Sent 6 · whole batch");
-  await expect(hash.locator("[data-assembly-held]")).toHaveText(
-    Array(3).fill("4/6 held"),
+  await expect(hash.locator("[data-buffer-caption]")).toHaveText(
+    Array(3).fill("Buffered · 4 / 6"),
   );
   await expect(hash.locator("[data-assembly-reason]")).toHaveText(
     Array(3).fill("Waiting for rows"),
@@ -58,8 +58,8 @@ test("Repartition explains per-input round-robin and retained Hash rows on the s
   );
   await expect(hash.getByTestId("rows-emitted")).toHaveText("18/72");
   await slider.fill("3");
-  await expect(hash.locator("[data-assembly-held]")).toHaveText(
-    Array(3).fill("4/6 held"),
+  await expect(hash.locator("[data-buffer-caption]")).toHaveText(
+    Array(3).fill("Buffered · 4 / 6"),
   );
   await hash
     .getByRole("button", { name: "Inspect output 0", exact: true })
@@ -67,8 +67,8 @@ test("Repartition explains per-input round-robin and retained Hash rows on the s
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(
-    hash.locator('[data-assembly-output="0"] [data-assembly-held]'),
-  ).toHaveText("4/6 held");
+    hash.locator('[data-assembly-output="0"] [data-buffer-caption]'),
+  ).toHaveText("Buffered · 4 / 6");
 });
 
 test("Repartition distinguishes hot whole pieces and EOF tails on mobile", async ({
@@ -88,8 +88,8 @@ test("Repartition distinguishes hot whole pieces and EOF tails on mobile", async
     card.locator('[data-assembly-output="0"] [data-assembly-reason]'),
   ).toHaveText("Sent 4 · whole piece");
   await expect(
-    card.locator('[data-assembly-output="1"] [data-assembly-held]'),
-  ).toHaveText("2/6 held");
+    card.locator('[data-assembly-output="1"] [data-buffer-caption]'),
+  ).toHaveText("Buffered · 2 / 6");
   await expect(card.getByTestId("rows-emitted")).toHaveText("9/72");
   const operator = (await card
     .getByTestId("repartition-operator")
@@ -108,8 +108,8 @@ test("Repartition distinguishes hot whole pieces and EOF tails on mobile", async
     card.locator('[data-assembly-output="2"] [data-assembly-reason]'),
   ).toHaveText("Sent 3 · EOF tail");
   await expect(card.getByTestId("rows-emitted")).toHaveText("72/72");
-  await expect(card.locator("[data-assembly-held]")).toHaveText(
-    Array(3).fill("0/6 held"),
+  await expect(card.locator("[data-buffer-caption]")).toHaveText(
+    Array(3).fill("Buffered · 0 / 6"),
   );
   expect(
     await page.evaluate(

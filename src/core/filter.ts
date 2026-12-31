@@ -2,7 +2,9 @@ import { completedPolls, nodeNamed } from "./datafusionRecording.ts";
 import type { DataFusion, RecordedRow } from "./datafusionRecording.ts";
 import { choice, integer, LessonMachine, runLesson } from "./lessonTrace.ts";
 import type { LessonState } from "./lessonTrace.ts";
+import { BatchAssembler } from "./repartition.ts";
 
+export const FILTER_BATCH_TARGET = 3;
 export const COMPARISONS = [">=", ">", "=", "<", "IS NULL"] as const;
 export type FilterConfig = {
   comparison: (typeof COMPARISONS)[number];
@@ -40,6 +42,9 @@ export type FilterLane = {
   read: number;
   decisions: Truth[][];
   matched: number;
+  /** Modeled intermediate rows; only output contains recorded returns. */
+  buffered: FilterRow[];
+  ready: FilterRow[][];
   output: FilterRow[][];
   inputEnded: boolean;
   ended: boolean;
@@ -91,6 +96,8 @@ class FilterRun extends LessonMachine<FilterState> {
         read: 0,
         decisions: [],
         matched: 0,
+        buffered: [],
+        ready: [],
         output: [],
         inputEnded: false,
         ended: false,
@@ -104,7 +111,7 @@ class FilterRun extends LessonMachine<FilterState> {
     const recording = engine(
       `SELECT id, amount FROM sales WHERE ${this.predicate}`,
       {
-        batchSize: 3,
+        batchSize: FILTER_BATCH_TARGET,
         targetPartitions: partitions,
         tables: {
           sales: {
@@ -136,7 +143,10 @@ class FilterRun extends LessonMachine<FilterState> {
       let read = 0;
       let inputEnded = false;
       let ended = false;
-      const pending: FilterRow[] = [];
+      // Validate the inferred assembly against each recorded batch. A full
+      // batch may be ready while the next batch already has a partial row set.
+      const assembler = new BatchAssembler<FilterRow>(FILTER_BATCH_TARGET);
+      const ready: FilterRow[][] = [];
       for (const poll of polls.filter((e) => e.partition === p)) {
         if (poll.result === "error")
           throw new Error(poll.error ?? "Filter failed");
@@ -145,8 +155,12 @@ class FilterRun extends LessonMachine<FilterState> {
         if (poll.result === "end") {
           if (poll.node === source) {
             inputEnded = true;
+            const tail = assembler.finish();
+            ready.push(...tail);
             this.schedule(at++, () => {
               lane.inputEnded = true;
+              lane.buffered = [];
+              lane.ready.push(...tail);
               this.record("input ended", p);
             });
           } else {
@@ -165,7 +179,9 @@ class FilterRun extends LessonMachine<FilterState> {
             filterResult(row.amount, config),
           );
           const matches = batch.filter((_, i) => decisions[i] === "TRUE");
-          pending.push(...matches);
+          const batches = assembler.push(matches);
+          const buffered = assembler.buffered;
+          ready.push(...batches);
           this.schedule(at++, () => {
             lane.read++;
             this.record(
@@ -177,15 +193,20 @@ class FilterRun extends LessonMachine<FilterState> {
           this.schedule(at, () => {
             lane.decisions.push(decisions);
             lane.matched += matches.length;
+            lane.buffered = buffered;
+            lane.ready.push(...batches);
             this.record("evaluate", p, decisions);
           });
           at += 2;
         } else {
-          const batch = checkedBatch(
-            poll.rows,
-            pending.splice(0, poll.rows?.length ?? 0),
-          );
+          const expected = ready.shift();
+          if (!expected)
+            throw new Error(
+              "Incomplete or inconsistent FilterExec recording: return before batch ready",
+            );
+          const batch = checkedBatch(poll.rows, expected);
           this.schedule(at, () => {
+            lane.ready.shift();
             lane.output.push(batch);
             this.record(
               "output",
@@ -196,7 +217,7 @@ class FilterRun extends LessonMachine<FilterState> {
           at += 2;
         }
       }
-      if (!inputEnded || !ended || pending.length || read !== input.length)
+      if (!inputEnded || !ended || ready.length || read !== input.length)
         throw new Error("Incomplete FilterExec recording");
     });
   }

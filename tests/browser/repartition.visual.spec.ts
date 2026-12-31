@@ -17,8 +17,8 @@ test("repartition inline cues explain waiting and assembled output", async ({
   const diagram = page
     .getByTestId("repartition-hash")
     .locator(".repartition-diagram");
-  await expect(diagram.locator("[data-assembly-held]")).toHaveText(
-    Array(3).fill("2/6 held"),
+  await expect(diagram.locator("[data-buffer-caption]")).toHaveText(
+    Array(3).fill("Buffered · 2 / 6"),
   );
   await expect(diagram).toHaveScreenshot("inline-waiting.png");
   await page.getByRole("slider", { name: "Simulation time" }).fill("6.9");
