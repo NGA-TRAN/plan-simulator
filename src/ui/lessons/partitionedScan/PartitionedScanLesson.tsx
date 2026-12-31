@@ -75,7 +75,7 @@ export const PartitionedScanLesson = ({
       subtitle={
         config.filesPerPartition === 1
           ? "One file per partition. Both scans use the same file order."
-          : "Same partitions. Same data. Compare mixed order with light-to-dark order."
+          : "Compare mixed file order with sorted file order across the same partitions."
       }
       operator="DataSourceExec"
       run={run}

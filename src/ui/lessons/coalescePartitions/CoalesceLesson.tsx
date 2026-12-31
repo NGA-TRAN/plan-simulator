@@ -18,7 +18,7 @@ export const CoalesceLesson = ({ picker }: { picker: ReactNode }) => {
     <OperatorFrame
       picker={picker}
       operator="CoalescePartitionsExec"
-      title="How do several partitions become one stream?"
+      title="Partition coalescing"
       subtitle="Follow a whole batch from any ready input. The output has one partition, but no guaranteed sort order."
       run={run}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded browser batches and stream ends · Illustrative timing`}
@@ -52,19 +52,19 @@ export const CoalesceLesson = ({ picker }: { picker: ReactNode }) => {
         <>
           <h2>One output, no sorting</h2>
           <p>
-            Step up from the inputs below. Each table previews a recorded batch,
-            not a measured queue. Click it or press Enter or Space to inspect
-            it. The color and From label identify the input partition and batch.
-            They are not extra SQL columns. On narrow screens, scroll sideways
-            to see the outer partitions.
+            Step up from the inputs below. Each table previews a recorded batch
+            rather than a measured queue. Click it or press Enter or Space to
+            inspect it. The color and From label identify the input partition
+            and batch. They are not extra SQL columns. On narrow screens, scroll
+            sideways to see the outer partitions.
           </p>
           <h3>Watch the IDs</h3>
           <p>
             In the default recording, P0 returns IDs 1, 2, 3 before P1 supplies
             6, 7. IDs 4 and 5 arrive later. Unlike SortPreservingMergeExec, this
             operator does not compare rows or wait for a head from every input.
-            It combines streams, not small batches. Try four partitions to see
-            P3 confirmed empty only when it ends.
+            It combines streams without coalescing small batches. Try four
+            partitions to see P3 confirmed empty only when it ends.
           </p>
           <h3>Fetch counts rows across all inputs</h3>
           <p>
@@ -87,8 +87,8 @@ export const CoalesceLesson = ({ picker }: { picker: ReactNode }) => {
             The browser polls streams cooperatively. Native DataFusion runs
             input tasks feeding a shared channel. Neither promises round-robin
             delivery. Without ORDER BY even the rows selected by LIMIT can
-            differ. Motion explains the recorded sequence, not worker placement
-            or elapsed time.
+            differ. Motion illustrates the recorded sequence rather than worker
+            placement or elapsed time.
           </p>
         </>
       }

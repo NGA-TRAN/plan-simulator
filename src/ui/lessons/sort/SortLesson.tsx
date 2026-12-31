@@ -22,15 +22,11 @@ export const SortLesson = ({ picker }: { picker: ReactNode }) => {
     <OperatorFrame
       picker={picker}
       operator="SortExec"
-      title={
-        run.fetch === null
-          ? "When can a partition start returning rows?"
-          : `Which rows make the top ${run.fetch}?`
-      }
+      title={run.fetch === null ? "Partitioned sort" : `Top-${run.fetch} sort`}
       subtitle={
         run.fetch === null
           ? "Each partition buffers its own input, then sorts and returns batches without waiting for the others."
-          : "Each partition keeps up to K candidates. Watch the inferred decisions, then compare the recorded outputs."
+          : "Each partition keeps up to K candidates. Inspect the inferred decisions and compare the recorded outputs."
       }
       run={run}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches, ${run.fetch === null ? "illustrative timing and partition overlap" : "inferred candidate decisions and illustrative timing"}`}

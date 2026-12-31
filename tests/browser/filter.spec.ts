@@ -55,7 +55,7 @@ test("embedded Filter keeps its paused position and scopes the inspector to the 
   await page.getByRole("button", { name: "Open Filter lesson" }).click();
   // The initial full-plan player also has a simulation time slider.
   await expect(
-    page.getByRole("heading", { name: "Which rows pass the filter?" }),
+    page.getByRole("heading", { name: "Row filtering" }),
   ).toBeVisible();
   const clock = page.getByRole("slider", { name: "Simulation time" });
   await expect(clock).toHaveValue("0");

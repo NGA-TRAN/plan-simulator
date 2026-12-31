@@ -26,7 +26,7 @@ export const ProjectionGuide = ({ isDateBin }: { isDateBin: boolean }) => (
         omitted.
       </p>
     )}
-    <h3>Follow the values</h3>
+    <h3>Reading the diagram</h3>
     <p>
       Batches travel upward. Read each table from top to bottom. Click a batch,
       or focus it and press Enter or Space, to inspect its values and row
@@ -51,7 +51,7 @@ export const ProjectionGuide = ({ isDateBin }: { isDateBin: boolean }) => (
       workers or processing delays. Before the first output, the panel labels
       its sample as a first-batch preview.
     </p>
-    <h3>One batch in, one batch out</h3>
+    <h3>Batch-by-batch evaluation</h3>
     <p>
       DataFusion ProjectionExec polls its input only when downstream requests a
       batch. It evaluates the expressions on that batch and returns the result
@@ -82,8 +82,7 @@ export const ProjectionGuide = ({ isDateBin }: { isDateBin: boolean }) => (
       These are fixed small-integer arithmetic and fixed-second DATE_BIN
       examples. Arbitrary expressions, arithmetic NULLs/overflow, calendar
       intervals and timezone conversion need their own contracts. Row IDs are
-      inspection labels, not extra data columns. Batch travel time is
-      illustrative.
+      labels for inspection only. Batch travel time is illustrative.
     </p>
   </>
 );

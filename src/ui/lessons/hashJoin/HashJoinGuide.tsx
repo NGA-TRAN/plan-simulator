@@ -1,6 +1,6 @@
 export const HashJoinGuide = () => (
   <>
-    <h2>Left builds; right probes</h2>
+    <h2>Build and probe sides</h2>
     <p>
       DataFusion runs SQL in your browser to check the joined rows. The
       simulation uses your selected layout and timing. DataFusion may swap
@@ -10,25 +10,26 @@ export const HashJoinGuide = () => (
     <p>
       When downstream asks for a result, the join pulls batches from the left
       until that build input ends. It then uses the index to probe right-side
-      batches as needed. The queues show upcoming input, not measured buffers.
-      This example assumes no probe prefetch.
+      batches as needed. The queues display upcoming input batches rather than
+      measured buffers. This example assumes no probe prefetch.
     </p>
     <p>
       Read from the bottom up. Blue input batches feed build tables on the left;
       amber batches feed probe partitions on the right. Each probe partition has
-      its own output arrow, even when it returns no rows. Arrows represent
-      streams, not workers. Dashed links above the tables show which index each
-      probe uses. Select an output heading to inspect all rows returned by that
-      partition, or a moving batch to inspect just that batch.
+      its own output arrow, even when it returns no rows. Arrows represent data
+      streams rather than worker threads. Dashed links above the tables show
+      which index each probe uses. Select an output heading to inspect all rows
+      returned by that partition, or a moving batch to inspect just that batch.
     </p>
     <p>
       First collect the left rows, then build an index after the end of input.
-      The index groups keys by matching row IDs, not physical hash buckets. Read
-      each partition from bottom to top: probe row, lookup, output buffer.
-      Select a partition to inspect its most recent lookup or switch to Compact
-      view to see the same step in the plan diagram’s build/probe layout.
+      The index groups keys by matching row IDs rather than physical hash
+      buckets. Read each partition from bottom to top: probe row, lookup, output
+      buffer. Select a partition to inspect its most recent lookup or switch to
+      Compact view to see the same step in the plan diagram’s build/probe
+      layout.
     </p>
-    <h3>When do matches leave the join?</h3>
+    <h3>Output batch buffering</h3>
     <p>
       Each output partition has its own buffer, even with a shared build. With a
       target of 4, the first two matches wait inside the join. Two more in the
@@ -71,13 +72,13 @@ export const HashJoinGuide = () => (
     </p>
     <p>
       NULL keys normally do not match; the explicit null-equality option changes
-      that. This is not SQL NOT IN’s null-aware anti-join behavior. Auto is a
-      planning choice resolved before execution, not a runnable mode here.
+      that. This is not SQL NOT IN’s null-aware anti-join behavior. Auto is
+      resolved during planning before execution starts.
     </p>
     <h3>Dynamic filtering</h3>
     <p>
-      Follow the dashed links down from the build indexes. They carry keys, not
-      rows. With two partitioned inputs, P0 holds A and C; P1 holds B. Once both
+      Follow the dashed links down from the build indexes. They carry key values
+      only. With two partitioned inputs, P0 holds A and C; P1 holds B. Once both
       builds finish, the published set is A, C and B. Each probe input shows the
       keys relevant to its partition. P1 keeps B but drops D before it can reach
       the join. CollectLeft sends the same keys to every probe input.

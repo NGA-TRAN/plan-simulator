@@ -58,7 +58,8 @@ export function inspectPeakBatch(
         <p>
           {"source" in batch &&
             `Input partition ${batch.source} → scan partition ${event.partition}. `}
-          Contributions grouped within this batch, not final hourly counts.
+          Contributions grouped within this batch before final hourly
+          aggregation.
         </p>
       )}
       <table>

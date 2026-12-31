@@ -16,7 +16,7 @@ export const ParallelScanGuide = ({
     comparison.totals.outputRows / comparison.input.fileCount;
   return (
     <div className="guide-content">
-      <h2 id="panel-title">Files in, batches out</h2>
+      <h2 id="panel-title">Reading files into RecordBatches</h2>
       <p>
         Read each plan from bottom to top. Files queue below{" "}
         <code>DataSourceExec</code>; Arrow RecordBatches leave above it.
@@ -108,8 +108,8 @@ export const ParallelScanGuide = ({
         returned no batch yet; it does not mean the stream ended. Highlights
         explain existing events and add no processing time. Packing within a
         file and flushing its tail are teaching policies; native readers can
-        pack differently. Await data represents waiting, not a CPU busy loop or
-        one required I/O request per batch.
+        pack differently. Await data represents waiting on upstream input rather
+        than a CPU busy loop or a 1:1 I/O request per batch.
       </p>
       <h3>Why the speedup is ideal</h3>
       <p>
@@ -134,8 +134,9 @@ export const ParallelScanGuide = ({
             This lesson applies the same percentage to each file, rounds
             retained rows down per file, and never mixes files in a batch. All
             input chunks still take one unit to read. Filtering changes output
-            counts, not scan speed; progress follows reads even at 0%. The
-            polling inspector shows rows read, kept, removed and buffered.
+            counts while leaving scan speed unchanged, so progress follows reads
+            even at 0%. The polling inspector shows rows read, kept, removed and
+            buffered.
           </p>
           <p>
             Packing and flushing at each file boundary are teaching assumptions.

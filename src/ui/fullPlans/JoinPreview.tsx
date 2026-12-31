@@ -744,7 +744,8 @@ const JoinPreviewPage = (props: FullPlanLessonProps) => {
               highest count.
             </p>
             <p>
-              Modeled from the DataFusion physical plan, not a recorded run.
+              Modeled from the DataFusion physical plan rather than a recorded
+              run.
             </p>
           </div>
           <LayoutChoice navigation={navigation} layouts={joinSample.layouts} />

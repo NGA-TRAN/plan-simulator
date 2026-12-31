@@ -14,7 +14,7 @@ test("operator selection preserves Scan and starts Repartition paused", async ({
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByLabel("Basic operators").selectOption("repartition-exec");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Same rows. Different destinations.",
+    "Batch repartitioning",
   );
   await expect(page.getByTestId("time")).toContainText("0.0");
   await expect(

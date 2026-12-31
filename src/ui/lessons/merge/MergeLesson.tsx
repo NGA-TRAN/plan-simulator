@@ -22,7 +22,7 @@ export const MergeLesson = ({ picker }: { picker: ReactNode }) => {
     <OperatorFrame
       picker={picker}
       operator="SortPreservingMergeExec"
-      title="How do sorted partitions become one ordered stream?"
+      title="Sort-preserving merge"
       subtitle={
         !run.limit
           ? "Compare the first unread row in each partition. Only the winning partition advances."

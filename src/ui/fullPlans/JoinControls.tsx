@@ -119,7 +119,7 @@ export const JoinComparison = ({
       : a.read === b.read && b.hours > a.hours
         ? `After ${number(b.read)} rides each: sorted has ${b.hours} completed counts and ${b.buffered} buffered matches. Mixed has ${a.hours} completed counts.${!a.returned && !b.returned ? " Neither join has returned rows to MAX yet." : ""}`
         : b.buffered && !b.returned
-          ? "COUNT is streaming, but MAX is still waiting. The join has matches, not a full output batch."
+          ? "COUNT is streaming, but MAX is still waiting. The join has buffered matches waiting to fill an output batch."
           : "Compare at 75% input, then jump to the first batch to MAX. A match is not a returned batch.";
   return (
     <ComparisonControls
@@ -129,7 +129,7 @@ export const JoinComparison = ({
         label,
         step: (run: JoinPreview) => run.stops.indexOf(time(run)),
       }))}
-      note="Only rides count toward input progress. Both plans also read 24 stations. Steps illustrate execution, not elapsed time."
+      note="Only rides count toward input progress. Both plans also read 24 stations. Steps illustrate execution order rather than elapsed time."
     />
   );
 };

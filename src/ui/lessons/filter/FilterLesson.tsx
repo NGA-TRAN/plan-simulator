@@ -61,7 +61,7 @@ export const FilterLesson = ({ picker }: { picker: ReactNode }) => {
     <OperatorFrame
       picker={picker}
       operator="FilterExec"
-      title="Which rows pass the filter?"
+      title="Row filtering"
       subtitle="Only TRUE passes. Follow 12 rows through the predicate and see when matches leave as batches."
       run={run}
       modelNote={`DataFusion ${run.version ?? "(version unknown)"} · Synthetic input · Recorded batches, modeled buffers and timing`}

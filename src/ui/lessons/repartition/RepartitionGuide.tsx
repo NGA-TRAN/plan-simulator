@@ -9,7 +9,7 @@ export const RepartitionGuide = ({
   const allRows = comparison.inputs.flat().flatMap((b) => b.rows);
   return (
     <div className="repartition-guide">
-      <h2>Follow the rows</h2>
+      <h2>Reading the diagram</h2>
       <p>
         Each colored cell is one row, stacked vertically within its solid batch
         envelope. Dashed envelopes show unfinished assembly; hash-routing cells
@@ -28,7 +28,8 @@ export const RepartitionGuide = ({
       <p>
         Rows with the same key go to the same output partition. Different keys
         can share a partition too. This example uses A→O0, B→O1 and C→O2. These
-        are teaching assignments, not DataFusion’s native hash values.
+        buckets are illustrative and differ from DataFusion’s native hash
+        values.
       </p>
       <h3>Why batches change</h3>
       <p>
@@ -55,8 +56,7 @@ export const RepartitionGuide = ({
           .join(", ")}
         . Small custom examples approximate the requested key proportions.
         Inputs arrive every two illustrative time units. Both modes use
-        identical input; this is a distribution comparison, not a speed
-        benchmark.
+        identical input to compare row distribution rather than speed.
       </p>
       <p>
         Finite unordered inputs, eager consumers, ample memory. Input ties

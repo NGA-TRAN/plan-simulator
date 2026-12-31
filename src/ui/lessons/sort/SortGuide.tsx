@@ -13,9 +13,10 @@ export const SortGuide = ({ fetch }: { fetch: number | null }) => (
           LIMIT {fetch} makes SortExec use TopK. It still has to read the last
           batch: a better key might be there. When the set is full its worst key
           is the cutoff. Better rows evict a candidate; ties at the cutoff and
-          worse rows are rejected. NULL is a key, not an unset cutoff.
+          worse rows are rejected. NULL counts as a key value rather than an
+          unset cutoff.
         </p>
-        <h3>Why can a partition return fewer than K?</h3>
+        <h3>Why a partition can return fewer than K</h3>
         <p>
           At batch boundaries a full set can tighten a filter shared by all
           partitions. Each row in a new batch must beat that threshold to enter
@@ -23,14 +24,14 @@ export const SortGuide = ({ fetch }: { fetch: number | null }) => (
           filter does not remove candidates already held elsewhere.
         </p>
         <p>
-          Decisions and cutoffs are inferred, not measured. Candidates are shown
-          best first, not in heap layout. The recorded output identifies which
-          tied rows survived and their final order. K bounds candidate count,
-          not memory in bytes.
+          Decisions and cutoffs are inferred rather than measured, and
+          candidates appear best-first rather than in heap layout. The recorded
+          output identifies which tied rows survived and their final order. K
+          bounds candidate count rather than memory in bytes.
         </p>
       </>
     )}
-    <h3>Follow the rows</h3>
+    <h3>Reading the diagram</h3>
     <p>
       Input batches are assigned in turn to P0, P1 and so on. They enter from
       below. Each row keeps its key k, value v and original batch label as it
@@ -38,7 +39,7 @@ export const SortGuide = ({ fetch }: { fetch: number | null }) => (
       first. Sorted batches leave at the top, in the same partition. Click a
       batch, or focus it and press Enter or Space, to see its rows.
     </p>
-    <h3>Local order is not global order</h3>
+    <h3>Local order vs. global order</h3>
     <p>
       Compare the first keys returned by each partition. For a global ORDER BY,
       DataFusion adds a separate SortPreservingMergeExec above these streams.
@@ -47,7 +48,7 @@ export const SortGuide = ({ fetch }: { fetch: number | null }) => (
     </p>
     {fetch === null ? (
       <>
-        <h3>Concatenate, sort, split</h3>
+        <h3>In-memory sort steps</h3>
         <p>
           For these small inputs, DataFusion sorts each partition as one batch,
           combining batches if needed, and splits the result into batch_size

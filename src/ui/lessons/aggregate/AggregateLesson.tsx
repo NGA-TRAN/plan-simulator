@@ -161,7 +161,7 @@ export const AggregateLesson = ({
   return (
     <OperatorFrame
       picker={picker}
-      title="When can a group finish?"
+      title="Grouped aggregation"
       subtitle={
         pipeline
           ? "Follow raw rows through local aggregation, hash routing and the final merge."

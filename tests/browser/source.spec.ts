@@ -149,7 +149,7 @@ test("the guide is available on demand and restores keyboard focus on close", as
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(
-    dialog.getByRole("heading", { name: "Files in, batches out" }),
+    dialog.getByRole("heading", { name: "Reading files into RecordBatches" }),
   ).toBeVisible();
   await expect(dialog.getByText(/300 rows per batch/)).toBeVisible();
   await dialog
