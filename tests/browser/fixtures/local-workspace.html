@@ -10,6 +10,7 @@
     <button id="filter">Open Filter lesson</button>
     <button id="merge">Open Merge lesson</button>
     <button id="coalesce">Open Coalesce lesson</button>
+    <button id="union">Open Union lesson</button>
     <button id="toggle">Toggle active</button>
     <main id="root"></main>
     <script type="module">
@@ -45,6 +46,7 @@
         openLesson("sort-preserving-merge-exec");
       document.getElementById("coalesce").onclick = () =>
         openLesson("coalesce-partitions-exec");
+      document.getElementById("union").onclick = () => openLesson("union-exec");
       document.getElementById("toggle").onclick = () => {
         active = !active;
         render();

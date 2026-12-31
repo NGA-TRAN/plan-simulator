@@ -13,6 +13,7 @@ const lessons = [
   "coalesce-partitions-exec",
   "local-limit-exec",
   "global-limit-exec",
+  "union-exec",
 ];
 
 test("the lesson picker lists the supported operators in order", async ({

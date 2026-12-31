@@ -9,6 +9,7 @@ const ids = [
   "coalesce-partitions-exec",
   "local-limit-exec",
   "global-limit-exec",
+  "union-exec",
 ];
 async function seek(page: Page, time: string) {
   await page.getByRole("slider", { name: "Simulation time" }).fill(time);
