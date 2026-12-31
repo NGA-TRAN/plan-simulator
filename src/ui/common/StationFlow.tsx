@@ -32,9 +32,9 @@ export const StationRows = ({
   <>
     <h3>{title}</h3>
     <DataTable
-      columns={["id", ...columns, "source IDs"]}
+      columns={["row ID", ...columns, "source IDs"]}
       rows={rows.map((r) => ({
-        id: r.id,
+        "row ID": r.id,
         ...r.cells,
         "source IDs": (r.lineage ?? [r.id]).join(", "),
       }))}

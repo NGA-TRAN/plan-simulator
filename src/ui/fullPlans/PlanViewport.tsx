@@ -135,15 +135,17 @@ export const PlanViewport = <Id extends string>({
     if (!jumping && (!view.follow || (last.follow && last.target === target)))
       return;
     const el = viewport.current!;
-    const card = el
-      .querySelector(`[data-plan-node="${target}"]`)!
-      .getBoundingClientRect();
+    const node = el.querySelector(`[data-plan-node="${target}"]`)!;
+    const card = node.getBoundingClientRect();
+    const anchor =
+      node.querySelector("[data-follow-anchor]")?.getBoundingClientRect() ??
+      card;
     const box = el.getBoundingClientRect();
     const margin = follow.margin * (card.height / follow.height);
     const behavior = reduced || jumping ? "instant" : "smooth";
     const left =
-      follow.horizontal && (card.left < box.left || card.right > box.right)
-        ? card.left - box.left - Math.max(12, (box.width - card.width) / 2)
+      follow.horizontal && (anchor.left < box.left || anchor.right > box.right)
+        ? anchor.left - box.left - Math.max(12, (box.width - anchor.width) / 2)
         : 0;
     const top = follow.bottom
       ? el.scrollHeight - el.scrollTop

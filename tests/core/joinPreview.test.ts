@@ -89,6 +89,33 @@ test("local build readiness gates pulls, not the slowest build or the first batc
   assert.throws(() => joinPreview([0, 0, -1, 0]), /time/);
 });
 
+test("the join inspector exposes only ready indexes and completed local lookups", () => {
+  const run = joinPreview();
+  const indexing = joinPreviewFrame(run, run.build[0].until).parts[0];
+  assert.equal(indexing.building, true);
+  assert.equal(indexing.ready, false);
+  const ready = joinPreviewFrame(run, run.ready[0]).join;
+  assert.equal(ready.buildReady[0], true);
+  assert.deepEqual(
+    ready.build[0][0].rows.map((row) => row.cells),
+    [
+      { id: 1, name: "Dock 1" },
+      { id: 2, name: "Dock 2" },
+    ],
+  );
+  assert.deepEqual(ready.lookups[0], []);
+  const first = run.operator.run.probe.batches[0][0];
+  const part = joinPreviewFrame(run, first.at);
+  assert.deepEqual(part.join.buffered[0][0].cells, {
+    id: 1,
+    name: "Dock 1",
+    trips: 1366,
+  });
+  assert.deepEqual(part.join.lookups[0][0].matches[0].buildIds, ["S1"]);
+  assert.equal(first.rows.length, part.parts[0].matched);
+  assert.deepEqual(joinPreviewFrame(run, first.at - 0.01).join.lookups[0], []);
+});
+
 test("matches remain buffered until each probe ends; rewind never exposes future transfers", () => {
   const run = joinPreview();
   const first = joinPreviewFrame(run, run.firstMatch);

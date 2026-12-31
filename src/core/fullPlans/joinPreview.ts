@@ -1,11 +1,11 @@
-import { checkTime } from "../planStream.ts";
-import { BatchAssembler } from "../repartition.ts";
+import { checkTime, type PlanBatch } from "../planStream.ts";
+import { hashJoinFrame, prepareHashJoin } from "../hashJoinPlan.ts";
 import { hourlyCountBranch, type PeakNode } from "./hourlyPeak.ts";
 import { schedulePipeline, transfer } from "./peakPlayback.ts";
 import { planOutline } from "./planOutline.ts";
 
 // Sorted hourly-peak-join subplan, stopping at the input to MAX. See
-// docs/PEAK_HOUR_JOIN.md. This fixture accounts for row counts, not payloads.
+// docs/PEAK_HOUR_JOIN.md. Bike share v1 has exactly one Dock per station ID.
 const stations = { id: "stations", op: "DataSourceExec", input: null } as const;
 const join = {
   id: "join",
@@ -67,20 +67,14 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
   }
 
   // One station batch, then local build EOF and index construction.
-  const build = buildStarts.map((start, p) => {
-    const batch = send(
-      "stations",
-      p,
-      start + 1,
-      `stations:P${p}`,
-      cuts[p + 1] - cuts[p],
-    );
-    return batch;
-  });
+  const build = buildStarts.map((start, p) =>
+    send("stations", p, start + 1, `stations:P${p}`, cuts[p + 1] - cuts[p]),
+  );
   const ready = build.map((b) => b.until + 1);
   const events = schedulePipeline(branch, ready);
-  const buffers = ready.map(() => new BatchAssembler<number>(branch.batchSize));
-  const matches: { partition: number; at: number; rows: number }[] = [];
+  const batches = ready.map((): PlanBatch[] => []);
+  const endAt: number[] = [];
+  let rowId = 0;
   for (const event of events) {
     const { node, output, partition: p } = event;
     if (node !== "scan" && node !== "count" && node !== "trips")
@@ -88,25 +82,59 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
     if (output) send(node, p, event.at, output.id, output.rows);
     if (node !== "trips") continue;
 
-    // Every probe key in this fixture has exactly one local build row.
-    // Reject changes to this assumption rather than modeling a general join.
+    // Transfer ends when lookup starts. The Basic HashJoin model commits
+    // the lookup on this clock and decides when each partition returns.
     const done = event.until + 0.625;
-    if (output) {
-      const keys = output.values.map((row) => row.station);
-      if (keys.some((key) => key < cuts[p] || key >= cuts[p + 1]))
-        throw new Error("Station outside its build partition");
-      if (buffers[p].push(keys).length)
-        throw new Error(
-          "Expected only end-of-stream tails in the sorted sample",
-        );
-      matches.push({ partition: p, at: done, rows: keys.length });
-    }
-    if (event.ended) {
-      const [tail] = buffers[p].finish();
-      if (tail) send("join", p, done, `join:P${p}`, tail.length);
-    }
+    if (output)
+      batches[p].push({
+        id: output.id,
+        start: event.until,
+        at: done,
+        rows: output.values.map(({ station, trips }) => ({
+          id: `R${++rowId}`,
+          cells: { station_id: station, trips },
+        })),
+      });
+    if (event.ended) endAt[p] = done;
   }
-  const outputs = transfers.filter((b) => b.from === "join");
+  const prepared = prepareHashJoin(
+    {
+      partitions: ready.length,
+      mode: "partitioned",
+      type: "inner",
+      nullsEqual: false,
+      keyType: "int32",
+      build: { key: "id", columns: ["id", "name"] },
+      probe: { key: "station_id", columns: ["station_id", "trips"] },
+      projection: [0, 1, 3],
+    },
+    {
+      build: {
+        batches: build.map((b, p) => [
+          {
+            id: b.id,
+            at: b.until,
+            rows: Array.from({ length: b.rows }, (_, i) => {
+              const id = cuts[p] + i;
+              return { id: `S${id}`, cells: { id, name: `Dock ${id}` } };
+            }),
+          },
+        ]),
+        endAt: build.map((b) => b.until),
+      },
+      buildReadyAt: ready,
+      probe: { batches, endAt },
+      outputBatchSize: branch.batchSize,
+    },
+  );
+  if (!prepared.run) throw new Error("Missing join execution");
+  const operator = { ...prepared, run: prepared.run };
+  const outputs = operator.run.parts
+    .flatMap(({ outputs }, p) =>
+      outputs.map((b) => send("join", p, b.at, `join:${b.id}`, b.rows.length)),
+    )
+    .sort((a, b) => a.at - b.at);
+  const lookups = batches.flat().map((b) => b.at);
   const duration = Math.max(...outputs.map((b) => b.until));
   const lifecycle = new Map(
     outline.map(({ node: { id } }) => {
@@ -127,7 +155,7 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
       0,
       ...ready,
       ...transfers.map((b) => b.at),
-      ...matches.map((m) => m.at),
+      ...lookups,
       duration,
     ]),
   ].sort((a, b) => a - b);
@@ -136,13 +164,13 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
     lifecycle,
     transfers,
     build,
+    operator,
     ready,
-    matches,
     batchSize: branch.batchSize,
     duration,
     stops,
     transfer,
-    firstMatch: matches[0].at,
+    firstMatch: Math.min(...lookups),
     firstReturn: outputs[0].at,
   };
 }
@@ -150,7 +178,7 @@ export function joinPreview(buildStarts = [0, 0.25, 0.5, 0.75]) {
 export type JoinPreview = ReturnType<typeof joinPreview>;
 
 export function joinPreviewFrame(run: JoinPreview, time: number) {
-  checkTime(time);
+  const join = hashJoinFrame(run.operator, time).snapshot!;
   const flights = run.transfers.filter((b) => b.at <= time && time < b.until);
   const parts = run.ready.map((ready, p) => {
     const rows = { stations: 0, scan: 0, count: 0, trips: 0, join: 0 };
@@ -160,29 +188,29 @@ export function joinPreviewFrame(run: JoinPreview, time: number) {
         rows[b.from] += b.rows;
         batches[b.from]++;
       }
-    let matched = 0;
-    for (const match of run.matches)
-      if (match.partition === p && match.at <= time) matched += match.rows;
+    const buffered = join.buffered[p].length;
     return {
       rows,
       batches,
+      buildRows: join.build[p].reduce((n, b) => n + b.rows.length, 0),
       building: run.build[p].until <= time && time < ready,
-      ready: ready <= time,
-      matched,
+      ready: join.buildReady[p],
+      matched: buffered + rows.join,
       returned: rows.join,
-      buffered: matched - rows.join,
+      buffered,
     };
   });
   const total = (field: "matched" | "buffered" | "returned") =>
     parts.reduce((n, part) => n + part[field], 0);
   return {
     time,
+    join,
     flights,
     parts,
     matched: total("matched"),
     buffered: total("buffered"),
     returned: total("returned"),
-    probeBatches: run.matches.filter((match) => match.at <= time).length,
+    probeBatches: join.probe.reduce((n, b) => n + b.length, 0),
     joinBatches: parts.reduce((n, part) => n + part.batches.join, 0),
   };
 }

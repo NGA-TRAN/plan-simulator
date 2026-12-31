@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import console from "node:console";
 import process from "node:process";
 import { simulateHourlyPeak } from "../../src/core/fullPlans/hourlyPeak.ts";
-import { BatchAssembler } from "../../src/core/repartition.ts";
+import { joinPreview } from "../../src/core/fullPlans/joinPreview.ts";
 import { sha256, version, withQueryEngine } from "./queryEngine.mjs";
 
 const sqlDigest =
@@ -36,20 +36,37 @@ const profiles = [
 const multiset = (values) => values.map((row) => JSON.stringify(row)).sort();
 const normalize = (plan) => `${plan.trimEnd()}\n`;
 
-// Diagnostic only: one match per projected hourly row in the aligned ranges.
-// Exercise the existing scalar assembler, not a second join implementation.
-function checkRangeBuffering(model) {
-  const buffers = model.scan.map(() => new BatchAssembler(1024));
-  let batches = 0;
-  for (const { node, partition, output } of model.events) {
-    if (node !== "trips" || !output) continue;
-    batches++;
-    assert.deepEqual(buffers[partition].push(output.values), []);
-  }
-  assert.equal(batches, 82);
-  const tails = buffers.flatMap((buffer) => buffer.finish());
-  assert.equal(tails.length, 4);
-  assert.equal(tails.flat().length, 486);
+// Compare the actual focus model with the diagnostic query, dropping hour
+// just as the physical join projection does. Compare duplicates, not order.
+function checkRangeBuffering(stations, matches) {
+  const {
+    operator: { run },
+  } = joinPreview();
+  assert.deepEqual(
+    multiset(
+      run.build.batches
+        .flat()
+        .flatMap((b) =>
+          b.rows.map(({ cells }) => [String(cells.id), cells.name]),
+        ),
+    ),
+    multiset(stations),
+  );
+  assert.equal(run.probe.batches.flat().length, 82);
+  const outputs = run.parts.flatMap((part) => part.outputs);
+  assert.equal(outputs.length, 4);
+  assert.deepEqual(
+    multiset(
+      outputs.flatMap((b) =>
+        b.rows.map(({ cells }) => [
+          String(cells.id),
+          cells.name,
+          String(cells.trips),
+        ]),
+      ),
+    ),
+    multiset(matches.map(([id, name, , trips]) => [id, name, trips])),
+  );
 }
 
 // Match the *entire* analyzed tree before looking at any counters. Never
@@ -194,7 +211,7 @@ await withQueryEngine(async (page) => {
           ]),
         ),
       );
-      if (rangeLayout) checkRangeBuffering(model);
+      if (rangeLayout) checkRangeBuffering(stationRows, matches.result.rows);
       const answers = results.map(({ station, trips }) => [
         String(station),
         names.get(String(station)),

@@ -28,7 +28,10 @@ export function joinLayout(
 ) {
   const builds = buildSizes.length;
   const dynamic = sourceRows !== undefined;
-  const pitch = compact ? (dynamic ? 148 : 130) : probes >= 3 ? 166 : 194;
+  // The four-partition station join has three-digit output counts and
+  // a four-digit buffer target even in compact view.
+  const compactPitch = probes >= 4 ? 156 : dynamic ? 148 : 130;
+  const pitch = compact ? compactPitch : probes >= 3 ? 166 : 194;
   const buildPitch = builds === 1 ? (compact ? 180 : 232) : pitch;
   const margin = 24;
   const gap = 22;
@@ -42,9 +45,11 @@ export function joinLayout(
     }));
   const top = 88 + extraOutputHeight;
   const cardY = top + (dynamic ? 90 : 70);
-  const cardHeight = compact ? 78 : 214;
   // Reserve space for each input row and at most one index entry per row.
   // Use the supplied input size, not the current snapshot, so arrows stay put.
+  const cardHeight = compact
+    ? 78
+    : Math.max(214, 78 + 32 * Math.max(...buildSizes));
   const buildHeight = buildSizes.map((size) =>
     Math.min(cardHeight, 78 + 32 * size),
   );

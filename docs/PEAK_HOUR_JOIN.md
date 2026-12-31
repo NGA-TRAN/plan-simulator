@@ -12,19 +12,27 @@ five operators up to and including the join in **4 sorted station ranges**.
 Open **Plan tree**, then use **First match** and **First batch to MAX**.
 Compare matched rows with buffered and returned rows. The first partition
 can return its batch while others are still probing. At the end, all four
-buffers and all connections are empty. Double-click, tap or press Enter on
-an operator for live partition totals. Back or Escape preserves playback.
+buffers and all connections are empty. The left half of `HashJoinExec`
+holds four station indexes. Each probe buffer on the right sits directly
+above its input partition and below its output stream.
+
+Double-click, tap or press Enter on `HashJoinExec` to open the Basic Operator
+scene at the same playhead. Each probe shows one example from its last
+completed batch. Select a build table, probe, moving batch or output to pause
+and inspect rows. Closing data returns to the scene; Back or Escape returns
+to the plan. Opening or leaving the scene does not pause playback.
 
 The [fixture](../src/core/fullPlans/joinPreview.ts) shares the rides scan,
 COUNT and projection with Peak hour counts. The local build completes before
 pulling that partition's direct probe branch. Each match contributes one row
-because this sample has one station for every probe key. The fixture checks
-range membership and uses the scalar batch assembler to model buffering.
-It does not materialize joined names or simulate arbitrary joins. The
+because this sample has one station for every probe key. The shared
+[HashJoin model](../src/core/hashJoinPlan.ts) uses Int32 keys, projection
+`[0, 1, 3]` and the 1,024-row output target. The native check compares all
+24 build rows and all 486 projected matches as multisets. The
 staggered starts, durations, intermediate counts at each step and order of
 completion illustrate one schedule; only the totals below were observed.
 
-Mixed input, downstream MAX and projection, detailed Basic Operator views,
+Mixed input, downstream MAX and projection, detailed views of the other operators,
 Compare and host discovery are outside this preview. The dev-only route is
 not a lesson ID and must not be added to the released manifest.
 

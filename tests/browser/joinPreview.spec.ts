@@ -1,6 +1,76 @@
 import { expect, test } from "@playwright/test";
 
 const preview = "/?lesson=join-preview";
+test("one join aligns each build, probe and return with its own partition", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await page.getByRole("button", { name: "First match" }).click();
+  const join = page.locator('[data-plan-node="join"]');
+  await expect(join).toHaveCount(1);
+  await expect(
+    page.getByText("Inside HashJoinExec", { exact: true }),
+  ).toHaveCount(0);
+  const centers = (selector: string) =>
+    page.locator(selector).evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return Math.round(box.left + box.width / 2);
+      }),
+    );
+  const builds = await centers(
+    '[data-join-side="build"] [data-surface="activity"]',
+  );
+  const probes = await centers(
+    '[data-join-side="probe"] [data-surface="activity"]',
+  );
+  expect(builds).toHaveLength(4);
+  expect(probes).toHaveLength(4);
+  expect(builds[3]).toBeLessThan(probes[0]);
+  expect(builds).toEqual(
+    await centers('[data-plan-node="stations"] [data-surface="activity"]'),
+  );
+  expect(probes).toEqual(
+    await centers('[data-plan-node="trips"] [data-surface="activity"]'),
+  );
+  expect(probes).toEqual(
+    await centers('[data-streams="join"] path[data-stream]'),
+  );
+  await expect(join.locator("[data-buffer]")).toHaveCount(4);
+  await expect(join).toContainText("/ 1,024");
+  await page.getByRole("button", { name: "First batch to MAX" }).click();
+  await expect(join).toContainText("returned");
+  await join.dblclick();
+  const flow = page.getByTestId("join-flow-scroll");
+  await expect(flow.locator("[data-join-table]")).toHaveCount(4);
+  await expect(flow.locator("[data-join-probe]")).toHaveCount(4);
+  await expect(flow.locator('[data-join-table="0"]')).toContainText("Dock 1");
+  await expect(flow.locator("[data-join-emitting]")).toHaveCount(1);
+  await expect(flow).toContainText("station_id · trips");
+  await flow
+    .getByRole("button", { name: "Inspect probe P0", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Dock 1");
+  await expect(dialog).toContainText("trips");
+  await page.keyboard.press("Escape");
+  await expect(flow).toBeVisible();
+  await page.getByRole("button", { name: "Compact view" }).click();
+  await expect(page.locator(".operator-result-card")).toHaveCount(0);
+  await page.getByRole("button", { name: "Joined rows" }).click();
+  await expect(dialog).toContainText("132 rows returned");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Detailed view" }).click();
+  await page.getByRole("slider").press("End");
+  await expect(
+    flow.locator("[data-join-row],[data-join-emitting]"),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("join-output")).toHaveText("486");
+  await page.getByRole("slider").press("Home");
+  await expect(flow).not.toContainText("Dock 1");
+  await expect(page.getByTestId("join-output")).toHaveText("0");
+});
+
 test("build and probe branches share the live playhead and drain independently", async ({
   page,
 }) => {
@@ -60,6 +130,10 @@ test.describe("narrow join preview", () => {
   }) => {
     await page.goto(preview);
     await page.getByRole("button", { name: "First match" }).tap();
+    await expect(page.locator('[data-join-side="probe"]')).toBeInViewport();
+    await page.getByRole("button", { name: "Inspect operator" }).tap();
+    await expect(page.locator('[data-join-probe="1"]')).toBeInViewport();
+    await page.getByRole("button", { name: "Back to plan" }).tap();
     await page.getByRole("button", { name: "Fit plan" }).tap();
     const slider = page.getByRole("slider");
     const step = await slider.inputValue();

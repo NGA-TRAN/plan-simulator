@@ -1,4 +1,10 @@
-import { useId, useState } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   joinPreview,
   joinPreviewFrame,
@@ -13,6 +19,7 @@ import {
 } from "../../presentation/colors.ts";
 import { DataBatch } from "../common/DataBatch.tsx";
 import { usePlayback } from "../common/usePlayback.ts";
+import { StationJoinScene } from "../lessons/hashJoin/StationJoinScene.tsx";
 import { initialView, PlanViewport, type View } from "./PlanViewport.tsx";
 import { PlanTransport, useReducedMotion } from "./PlanTransport.tsx";
 import "./peakHour.css";
@@ -39,21 +46,14 @@ type Frame = ReturnType<typeof joinPreviewFrame>;
 const width = 920;
 const gap = 82;
 const height = 78;
-const ports = 24;
+const joinHeight = 124;
 const column = 446;
 const pitch = gap + height;
 const token = 22;
-const top = 94;
-const cellWidth = (id: BranchId) => ((id === "join" ? width : column) - 16) / 4;
+const top = 108;
+const cell = (column - 16) / 4;
+const probeX = width - column;
 const fmt = (n: number) => n.toLocaleString("en-US");
-
-function partitionLabel(id: BranchId, part: Frame["parts"][number]) {
-  if (id !== "join") return fmt(part.rows[id]);
-  if (part.returned) return `${part.returned} returned`;
-  if (part.matched) return `${part.buffered} buffered`;
-  if (part.ready) return "Build ready";
-  return part.building ? "Building" : "Waiting";
-}
 
 function state(run: JoinPreview, id: BranchId, time: number) {
   const { start, end } = run.lifecycle.get(id)!;
@@ -78,15 +78,17 @@ const Streams = ({
   const clip = useId().replace(/:/g, "");
   const source = id === "scan" || id === "stations";
   const { time } = frame;
-  const step = cellWidth(id);
   return (
-    <g>
+    <g
+      data-streams={id}
+      transform={`translate(${id === "join" ? probeX : 0} 0)`}
+    >
       <clipPath id={clip}>
         <rect y={-gap} width={width} height={gap} />
         {source && <rect y={height} width={column} height={50} />}
       </clipPath>
       {frame.parts.map((_, p) => {
-        const x = 8 + (p + 0.5) * step;
+        const x = 8 + (p + 0.5) * cell;
         const outgoing = frame.flights.filter(
           (b) => b.from === id && b.source === p,
         );
@@ -129,6 +131,7 @@ const Streams = ({
         return (
           <g key={p}>
             <path
+              data-stream={p}
               d={`M${x} 0v-${gap - 2}m-4 5 4-5 4 5`}
               stroke={COLORS.edge}
               fill="none"
@@ -166,70 +169,143 @@ const Streams = ({
   );
 };
 
-const Buffers = ({ frame, target }: { frame: Frame; target: number }) => {
-  return (
-    <g transform={`translate(18 ${top + ports + 2 * pitch + 16})`}>
-      <text fontSize="16" fontWeight="650">
-        Inside HashJoinExec
-      </text>
-      <text y="24" fill={COLORS.muted}>
-        Matches waiting for a batch of {fmt(target)} rows
-      </text>
-      {frame.parts.map((part, p) => (
-        <g key={p} transform={`translate(0 ${59 + p * 34})`}>
-          <text fontWeight="650" fill={dataInk(PARTITION_COLORS[p])}>
-            P{p}
+const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
+  <>
+    <line
+      x1={width / 2}
+      x2={width / 2}
+      y1={34}
+      y2={joinHeight - 10}
+      stroke={COLORS.border}
+    />
+    {(["build", "probe"] as const).map((side) => {
+      const build = side === "build";
+      return (
+        <g
+          key={side}
+          data-join-side={side}
+          data-follow-anchor={!build || undefined}
+          transform={`translate(${build ? 0 : probeX} 0)`}
+        >
+          <text x="14" y="46" fontWeight="650">
+            {build ? "Build · station index" : "Probe · buffered matches"}
           </text>
-          <rect
-            x="34"
-            y="-10"
-            height="10"
-            width="244"
-            rx="4"
-            fill={COLORS.border}
-          />
-          <rect
-            x="34"
-            y="-10"
-            height="10"
-            width={(244 * part.buffered) / target}
-            rx="2"
-            fill={PARTITION_COLORS[p]}
-          />
-          <text x="292">
-            {part.returned
-              ? `${part.returned} returned`
-              : `${part.buffered} buffered`}
+          <text
+            x={column - 14}
+            y="46"
+            fill={COLORS.muted}
+            textAnchor="end"
+            fontSize="12"
+          >
+            {build
+              ? "One index per partition"
+              : `${frame.probeBatches} ${frame.probeBatches === 1 ? "batch" : "batches"} in · ${frame.joinBatches} out`}
           </text>
+          {frame.parts.map((part, p) => {
+            const color = PARTITION_COLORS[p];
+            const label = build
+              ? part.ready
+                ? "Ready"
+                : part.building
+                  ? "Indexing"
+                  : "Waiting"
+              : part.returned
+                ? "Done"
+                : part.ready
+                  ? ""
+                  : "Waiting";
+            const meter = cell - 24;
+            return (
+              <g key={p} transform={`translate(${12 + p * cell} 54)`}>
+                <rect
+                  data-surface="activity"
+                  width={cell - 8}
+                  height={60}
+                  rx={5}
+                  fill={COLORS.activitySurface}
+                  stroke={COLORS.border}
+                />
+                <text x={8} y={18} fill={dataInk(color)} fontWeight="650">
+                  P{p}
+                </text>
+                <text
+                  x={cell - 16}
+                  y={18}
+                  textAnchor="end"
+                  fontSize="11.5"
+                  fill={part.ready && build ? COLORS.success : COLORS.muted}
+                >
+                  {label}
+                </text>
+                <text x={8} y={build ? 43 : 36} fontSize="12" fontWeight="600">
+                  {build
+                    ? `${part.buildRows} stations`
+                    : part.returned
+                      ? `${part.returned} returned`
+                      : `${part.buffered} / ${fmt(target)}`}
+                </text>
+                {!build && (
+                  <g data-buffer={part.buffered}>
+                    <rect
+                      x={8}
+                      y={45}
+                      width={meter}
+                      height={6}
+                      rx={3}
+                      fill={COLORS.border}
+                    />
+                    <rect
+                      x={8}
+                      y={45}
+                      width={(meter * part.buffered) / target}
+                      height={6}
+                      rx={2}
+                      fill={color}
+                    />
+                  </g>
+                )}
+              </g>
+            );
+          })}
         </g>
-      ))}
-      <text y="206" fill={COLORS.muted}>
-        No partition fills a batch. Each sends its remaining
-      </text>
-      <text y="226" fill={COLORS.muted}>
-        matches to MAX when its own probe input ends.
-      </text>
-      <text y="260" fontWeight="650">
-        Probe batches processed: {frame.probeBatches} · Join batches returned:{" "}
-        {frame.joinBatches}
-      </text>
-    </g>
-  );
-};
+      );
+    })}
+  </>
+);
 
 const OperatorDetail = ({
   run,
   frame,
   id,
   back,
+  pause,
 }: {
   run: JoinPreview;
   frame: Frame;
   id: BranchId;
   back: () => void;
+  pause: () => void;
 }) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const probing = frame.time >= run.firstMatch;
+  useLayoutEffect(() => {
+    const scroll = detail.current?.querySelector(".hashjoin-flow-scroll");
+    if (!scroll || !probing || scroll.scrollLeft > 0) return;
+    const probe = scroll
+      .querySelector("[data-join-probe]")!
+      .getBoundingClientRect();
+    const box = scroll.getBoundingClientRect();
+    if (probe.right > box.right) scroll.scrollLeft = probe.left - box.left - 12;
+  }, [probing]);
+  const [selection, setSelection] = useState<ReactNode>();
+  const inspect = (content: ReactNode) => {
+    pause();
+    setSelection(content);
+    dialog.current?.showModal();
+  };
   return (
-    <section className="fp-panel fp-focus">
+    <section className="fp-panel fp-focus" ref={detail}>
       <div className="fp-heading">
         <button autoFocus className="button secondary" onClick={back}>
           ← Back to plan
@@ -237,44 +313,62 @@ const OperatorDetail = ({
         <h2>{run.outline.find(({ node }) => node.id === id)!.node.op}</h2>
         <strong>{details[id]}</strong>
       </div>
-      <div
-        className="fp-dialog-body"
-        style={{ padding: "16px 20px", overflowX: "auto" }}
-      >
-        <p>{explain[id]}</p>
-        <table>
-          <thead>
-            <tr>
-              <th>Partition</th>
-              {id === "join" && (
-                <>
-                  <th>Build</th>
-                  <th>Matched</th>
-                  <th>Buffered</th>
-                </>
-              )}
-              <th>Rows returned</th>
-              <th>Batches returned</th>
-            </tr>
-          </thead>
-          <tbody>
-            {frame.parts.map((part, p) => (
-              <tr key={p}>
-                <th style={{ color: dataInk(PARTITION_COLORS[p]) }}>P{p}</th>
-                {id === "join" && (
-                  <>
-                    <td>{part.ready ? "Ready" : "Pending"}</td>
-                    <td>{part.matched}</td>
-                    <td>{part.buffered}</td>
-                  </>
-                )}
-                <td>{fmt(part.rows[id])}</td>
-                <td>{part.batches[id]}</td>
+      {id === "join" ? (
+        <>
+          <p className="fp-join-note">
+            Each probe shows one lookup from its latest batch. Select a probe to
+            inspect all matches. Each partition returns its remaining matches at
+            end of input, even below {fmt(run.batchSize)} rows.
+          </p>
+          <StationJoinScene
+            join={run.operator}
+            state={frame.join}
+            time={frame.time}
+            transfer={run.transfer}
+            target={run.batchSize}
+            inspect={inspect}
+          />
+          <dialog
+            ref={dialog}
+            aria-label="Join data"
+            onKeyDown={(e) => e.stopPropagation()}
+            onClose={() => setSelection(null)}
+          >
+            <div className="fp-heading">
+              <strong>Join data</strong>
+              <button
+                className="button secondary"
+                onClick={() => dialog.current?.close()}
+              >
+                Close
+              </button>
+            </div>
+            <div className="fp-dialog-body">{selection}</div>
+          </dialog>
+        </>
+      ) : (
+        <div className="fp-dialog-body">
+          <p>{explain[id]}</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Partition</th>
+                <th>Rows returned</th>
+                <th>Batches returned</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {frame.parts.map((part, p) => (
+                <tr key={p}>
+                  <th style={{ color: dataInk(PARTITION_COLORS[p]) }}>P{p}</th>
+                  <td>{fmt(part.rows[id])}</td>
+                  <td>{part.batches[id]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 };
@@ -367,7 +461,11 @@ const JoinPreviewPage = () => {
           </div>
           <div className="fp-workspace">
             {focused ? (
-              <OperatorDetail {...{ run, frame, back }} id={selected} />
+              <OperatorDetail
+                {...{ run, frame, back }}
+                id={selected}
+                pause={player.pause}
+              />
             ) : (
               <PlanViewport
                 {...{
@@ -387,17 +485,17 @@ const JoinPreviewPage = () => {
                 toggleTree={() => setTree(!treeOpen)}
                 follow={{
                   id: target,
-                  height: target === "join" ? height + ports : height,
+                  height: target === "join" ? joinHeight : height,
                   margin: gap,
                   horizontal: true,
                   bottom: target === "scan",
                 }}
-                h={top + ports + 4 * pitch}
+                h={top + joinHeight - height + 4 * pitch}
               >
                 {(nodeProps) => (
                   <>
                     <text
-                      x={width / 2}
+                      x={probeX + column / 2}
                       y={14}
                       textAnchor="middle"
                       fontWeight="650"
@@ -408,12 +506,11 @@ const JoinPreviewPage = () => {
                       const id = node.id;
                       const root = id === "join";
                       const w = root ? width : column;
-                      const x = branch === "probe" ? width - column : 0;
-                      const cell = cellWidth(id);
+                      const x = branch === "probe" ? probeX : 0;
                       return (
                         <g
                           key={id}
-                          transform={`translate(${x} ${top + depth * pitch + (root ? 0 : ports)})`}
+                          transform={`translate(${x} ${top + depth * pitch + (root ? 0 : joinHeight - height)})`}
                         >
                           <Streams
                             {...{ run, frame, id, reduced }}
@@ -427,7 +524,7 @@ const JoinPreviewPage = () => {
                               data-surface="operator"
                               x={2}
                               width={w - 4}
-                              height={root ? height + ports : height}
+                              height={root ? joinHeight : height}
                               rx={9}
                               fill={COLORS.operatorSurface}
                               stroke={
@@ -460,64 +557,45 @@ const JoinPreviewPage = () => {
                             >
                               {detail}
                             </text>
-                            {frame.parts.map((part, p) => (
-                              <g
-                                key={p}
-                                transform={`translate(${12 + p * cell} 32)`}
-                              >
-                                <rect
-                                  data-surface="activity"
-                                  width={cell - 8}
-                                  height={36}
-                                  rx={5}
-                                  fill={COLORS.activitySurface}
-                                  stroke={COLORS.border}
-                                />
-                                <text
-                                  x={8}
-                                  y={23}
-                                  fill={dataInk(PARTITION_COLORS[p])}
-                                  fontWeight="650"
+                            {root ? (
+                              <JoinSides frame={frame} target={run.batchSize} />
+                            ) : (
+                              frame.parts.map((part, p) => (
+                                <g
+                                  key={p}
+                                  transform={`translate(${12 + p * cell} 32)`}
                                 >
-                                  P{p}
-                                </text>
-                                <text
-                                  x={cell - 17}
-                                  y={23}
-                                  textAnchor="end"
-                                  fontWeight="600"
-                                >
-                                  {partitionLabel(id, part)}
-                                </text>
-                              </g>
-                            ))}
-                            {root &&
-                              outline
-                                .filter((e) => e.role)
-                                .map(({ node, role }) => (
-                                  <g
-                                    key={role}
-                                    transform={`translate(${role === "build" ? 0 : width - column} ${height + 12})`}
+                                  <rect
+                                    data-surface="activity"
+                                    width={cell - 8}
+                                    height={36}
+                                    rx={5}
+                                    fill={COLORS.activitySurface}
+                                    stroke={COLORS.border}
+                                  />
+                                  <text
+                                    x={8}
+                                    y={23}
+                                    fill={dataInk(PARTITION_COLORS[p])}
+                                    fontWeight="650"
                                   >
-                                    {frame.parts.map((_, p) => (
-                                      <text
-                                        key={p}
-                                        textAnchor="middle"
-                                        x={8 + (p + 0.5) * cellWidth(node.id)}
-                                        fontWeight="600"
-                                        fill={dataInk(PARTITION_COLORS[p])}
-                                      >
-                                        {role === "build" ? "Build" : "Probe"} P
-                                        {p}
-                                      </text>
-                                    ))}
-                                  </g>
-                                ))}
+                                    P{p}
+                                  </text>
+                                  <text
+                                    x={cell - 17}
+                                    y={23}
+                                    textAnchor="end"
+                                    fontWeight="600"
+                                  >
+                                    {fmt(part.rows[id])}
+                                  </text>
+                                </g>
+                              ))
+                            )}
                           </g>
                         </g>
                       );
                     })}
-                    <Buffers frame={frame} target={run.batchSize} />
                   </>
                 )}
               </PlanViewport>
