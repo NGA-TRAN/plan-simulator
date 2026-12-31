@@ -67,7 +67,8 @@ same `Partitioning::Hash([k@0], P)` layout.
 | Speed, seek, theme, reduced motion | Display | Paused at 1× | None. Does not alter recorded batches or poll order. | Changes playback pacing, color scheme, or spatial travel. |
 
 Runtime settings are fixed to `batchSize = 2`, default optimizer rules aside
-from `prefer_existing_union`, and an unbounded memory pool.
+from `prefer_existing_union`, and an unbounded memory pool. Changing any
+setting records a fresh query immediately and pauses at zero.
 
 ## Execution contract
 
@@ -104,6 +105,31 @@ from `prefer_existing_union`, and an unbounded memory pool.
   `BaselineMetrics` records per-partition `output_rows`, `output_batches`,
   `output_bytes`, `elapsed_compute`, and start/end timestamps. This lesson
   counts completed polls directly instead of reading aggregated metrics.
+
+## Host-scheduled physical plan
+
+[`prepareInterleave({ inputs, partitions }, streams?)`](../../src/core/interleavePlan.ts)
+models the supplied `InterleaveExec` node for shared playback without running
+SQL. Both `inputs` and `partitions` must be positive safe integers, and any
+unmodeled physical option is rejected. Without `streams`,
+`interleaveFrame(prepared, time)` returns the validated plan with no snapshot
+or work estimate.
+
+When `streams` is supplied, the host provides one complete
+[PlanStream](../../src/core/planStream.ts) per input branch, each with
+`partitions` partitions. Batch and row IDs must be unique across all branches.
+Output partitions execute independently. For each output partition `p`, `at`
+determines batch delivery and `start` only previews work. When two batches from
+different branches arrive at the same `at` in partition `p`, `order[p]` must
+list all batch IDs for partition `p` in delivery order while preserving
+per-branch order and non-decreasing timestamps. Empty batches are forwarded
+intact, and output partition `p` ends only after every branch's `endAt[p]` is
+reached.
+
+[Model tests](../../tests/core/interleavePlan.test.ts) verify plan-only
+inspection, validation of invalid counts, options, duplicate IDs, and illegal
+orders, independent per-partition completion, rewind stability, and parity with
+recorded DataFusion 56.0.0 `InterleaveExec` outputs.
 
 ## Teaching scenario and UI
 

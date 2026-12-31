@@ -3,8 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/?lesson=interleave-exec";
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
-const apply = (page: Page) =>
-  page.getByRole("button", { name: "Apply", exact: true }).click();
 
 test("InterleaveExec preserves hash partitions with stepping, inspection, and rewind", async ({
   page,
@@ -77,9 +75,19 @@ test("UnionExec contrast doubles output partitions and splits keys across lanes"
   page,
 }) => {
   await page.goto(url);
-  await page.getByLabel("Operator", { exact: true }).selectOption("union");
-  await apply(page);
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toHaveCount(0);
+  const operator = page.getByLabel("Operator", { exact: true });
+  await slider(page).fill("2");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await operator.focus();
+  await operator.selectOption("union");
+  await expect(operator).toBeFocused();
   await expect(slider(page)).toHaveValue("0");
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId("interleave-output-partitions")).toHaveText(
     "6",
   );
@@ -115,7 +123,6 @@ test("three inputs show branch C empty in P2 while A and B still supply P2", asy
 }) => {
   await page.goto(url);
   await page.getByLabel("Inputs", { exact: true }).selectOption("3");
-  await apply(page);
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(page.getByTestId("interleave-row-count")).toHaveText("20");
   const p2 = page.getByRole("group", { name: "Output partition 2" });

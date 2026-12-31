@@ -30,7 +30,6 @@ test("InterleaveExec with three inputs and empty C P2 in dark mode", async ({
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.getByLabel("Inputs", { exact: true }).selectOption("3");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page);
   await expect(page.getByTestId("interleave-row-count")).toHaveText("20");
   await expect(
@@ -43,7 +42,6 @@ test("InterleaveExec with three inputs and empty C P2 in dark mode", async ({
 
 test("UnionExec contrast with six output partitions", async ({ page }) => {
   await page.getByLabel("Operator", { exact: true }).selectOption("union");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page);
   await expect(page.getByTestId("interleave-output-partitions")).toHaveText(
     "6",
@@ -57,7 +55,6 @@ test("UnionExec contrast with six output partitions", async ({ page }) => {
 test("InterleaveExec two partitions on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByLabel("Partitions", { exact: true }).selectOption("2");
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await settle(page, "3");
   await expect(page.getByTestId("interleave-output-partitions")).toHaveText(
     "2",

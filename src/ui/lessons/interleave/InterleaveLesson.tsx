@@ -2,75 +2,59 @@ import { useState, type ReactNode } from "react";
 import {
   buildInterleaveRun,
   DEFAULT_INTERLEAVE,
-  type InterleaveConfig,
   type InterleaveMode,
 } from "../../../core/interleaveRecording.ts";
+import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { OperatorFrame, SelectSetting } from "../../common/OperatorFrame.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
 import { InterleaveInspector, InterleaveScene } from "./InterleaveScene.tsx";
 
 export const InterleaveLesson = ({ picker }: { picker: ReactNode }) => {
   const [config, setConfig] = useState(DEFAULT_INTERLEAVE);
-  const [draft, setDraft] = useState(config);
   const result = useDataFusionRun(config, buildInterleaveRun);
-  const apply = (next: InterleaveConfig) => {
-    setDraft(next);
-    setConfig({ ...next });
-  };
 
-  if (!("run" in result)) {
-    return (
-      <main className="app-shell">
-        {picker}
-        <p role="status">
-          {"error" in result ? result.error : "Loading DataFusion…"}
-        </p>
-      </main>
-    );
-  }
+  if (!("run" in result))
+    return <DataFusionStatus result={result} picker={picker} />;
 
   const { run } = result;
   return (
     <OperatorFrame
-      key={JSON.stringify(config)}
       picker={picker}
       operator={run.operator}
       title="InterleaveExec preserves hash partitioning across unioned inputs"
       subtitle="Combine multiple hash-partitioned input plans into the same number of output partitions by interleaving ready batches within each partition."
       run={run}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded browser batches and stream ends · Illustrative cross-partition timing`}
-      onDefault={() => apply(DEFAULT_INTERLEAVE)}
+      onDefault={() => setConfig({ ...DEFAULT_INTERLEAVE })}
       settings={
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            apply(draft);
-          }}
-        >
+        <form onSubmit={(e) => e.preventDefault()}>
           <SelectSetting
             label="Operator"
-            value={draft.mode}
+            value={config.mode}
             options={[
               { value: "interleave", label: "InterleaveExec (default)" },
               { value: "union", label: "UnionExec (prefer_existing_union)" },
             ]}
-            onChange={(v) => setDraft({ ...draft, mode: v as InterleaveMode })}
+            onChange={(v) =>
+              setConfig({ ...config, mode: v as InterleaveMode })
+            }
           />
           <SelectSetting
             label="Partitions"
-            value={draft.partitions}
+            value={config.partitions}
             options={[2, 3]}
             onChange={(v) =>
-              setDraft({ ...draft, partitions: Number(v) as 2 | 3 })
+              setConfig({ ...config, partitions: Number(v) as 2 | 3 })
             }
           />
           <SelectSetting
             label="Inputs"
-            value={draft.inputs}
+            value={config.inputs}
             options={[2, 3]}
-            onChange={(v) => setDraft({ ...draft, inputs: Number(v) as 2 | 3 })}
+            onChange={(v) =>
+              setConfig({ ...config, inputs: Number(v) as 2 | 3 })
+            }
           />
-          <button className="button secondary">Apply</button>
         </form>
       }
       guide={
@@ -113,10 +97,10 @@ export const InterleaveLesson = ({ picker }: { picker: ReactNode }) => {
             <code>{run.sql}</code>
           </p>
           <p>
-            Apply executes a fresh DataFusion {run.version} recording with batch
-            size 2. Cross-partition timing stagger is illustrative so parallel
-            lanes advance together while every recorded event remains reachable
-            with Next event.
+            Each settings change records a fresh DataFusion {run.version} query
+            with batch size 2. Cross-partition timing stagger is illustrative so
+            parallel lanes advance together while every recorded event remains
+            reachable with Next event.
           </p>
         </>
       }
