@@ -545,6 +545,11 @@
 .fp-focus .fp-heading {
   justify-content: flex-start;
 }
+.fp-focus > .inspect-hint {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
 .fp-explanation,
 .fp-source {
   margin: 14px 18px;

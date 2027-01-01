@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { InspectMark } from "../common/Inspection.tsx";
 import { PlanViewport, type PlanControls } from "./PlanViewport.tsx";
 export { initialView } from "./PlanViewport.tsx";
 import type {
@@ -350,6 +351,10 @@ export const PeakDiagram = ({
                   aria-label={`${node.op} · ${shortMode(node)}`}
                   data-related={linked || undefined}
                 >
+                  <title>
+                    Select {node.op} · Double-click or use the magnifier for
+                    details
+                  </title>
                   <rect
                     data-surface="operator"
                     x="3"
@@ -385,6 +390,7 @@ export const PeakDiagram = ({
                   <text x="33" y="45" fill={COLORS.muted} fontSize="12">
                     {shortMode(node)}
                   </text>
+                  <InspectMark x={20} y={41} size={20} />
                   {partitions.map((state, p) => {
                     const x = partitionX(p),
                       color = PARTITION_COLORS[p];

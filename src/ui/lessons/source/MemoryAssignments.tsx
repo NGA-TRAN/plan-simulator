@@ -39,7 +39,6 @@ export const MemoryAssignments = ({
                     y={2}
                     width={31}
                     height={28}
-                    marker={false}
                     label={`Inspect ${label}`}
                     title={label}
                     className="flow-token"
@@ -59,7 +58,7 @@ export const MemoryAssignments = ({
                     <text
                       fill={COLORS.ink}
                       x="17.5"
-                      y="18"
+                      y="21"
                       textAnchor="middle"
                       fontSize="12"
                     >

@@ -1,4 +1,6 @@
 import { RowBatch } from "../../common/DataBatch.tsx";
+import { InspectMark } from "../../common/Inspection.tsx";
+import { inspectAction } from "../../common/inspectAction.ts";
 import { OutputBuffer } from "../../common/OutputBuffer.tsx";
 import { MOTION } from "../../../presentation/motion.ts";
 import { COLORS } from "../../../presentation/colors.ts";
@@ -173,18 +175,12 @@ export const RepartitionDiagram = ({
           return (
             <g
               key={`out-${slot}`}
-              role="button"
-              tabIndex={0}
+              {...inspectAction(() => onInspect(2))}
               aria-label={`Inspect ${outputs - 4} hidden output streams`}
-              onClick={() => onInspect(2)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onInspect(2);
-                }
-              }}
               className="partition-lane"
             >
+              <title>Inspect hidden output streams</title>
+              <InspectMark x={x + 25} y={105} />
               <text x={x} y="110" textAnchor="middle" className="stream-dots">
                 ···
               </text>
@@ -204,18 +200,11 @@ export const RepartitionDiagram = ({
         return (
           <g key={output}>
             <g
-              role="button"
-              tabIndex={0}
+              {...inspectAction(() => onInspect(output))}
               aria-label={`Inspect output ${output}`}
               className="partition-lane"
-              onClick={() => onInspect(output)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onInspect(output);
-                }
-              }}
             >
+              <title>Inspect output {output}</title>
               <rect
                 x={x - 42}
                 y="37"
@@ -233,6 +222,7 @@ export const RepartitionDiagram = ({
               >
                 O{output}
               </text>
+              <InspectMark x={x + 29} y={49} />
               <text
                 x={x}
                 y="74"
@@ -457,18 +447,12 @@ export const RepartitionDiagram = ({
           return (
             <g
               key={`in-${slot}`}
-              role="button"
-              tabIndex={0}
+              {...inspectAction(() => onInspect(0))}
               className="partition-lane"
               aria-label={`Inspect ${inputs - 4} hidden input streams`}
-              onClick={() => onInspect(0)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onInspect(0);
-                }
-              }}
             >
+              <title>Inspect hidden input streams</title>
+              <InspectMark x={x + 25} y={586} />
               <rect
                 x={x - 40}
                 y="565"

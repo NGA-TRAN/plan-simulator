@@ -98,7 +98,6 @@ export const ProjectionFlow = ({
         width={tokenWidth}
         height={batchTableHeight(rows.length)}
         color={FLOW_COLORS[p]}
-        marker={false}
         label={`Inspect ${label}`}
         className="flow-token"
         onInspect={() => inspect(detail)}

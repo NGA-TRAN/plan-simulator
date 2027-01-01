@@ -12,6 +12,7 @@ import { COLORS, PARTITION_COLORS } from "../../../presentation/colors.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
 import { inspectAction } from "../../common/inspectAction.ts";
+import { InspectMark } from "../../common/Inspection.tsx";
 import { OutputBuffer } from "../../common/OutputBuffer.tsx";
 import type { RideFilter } from "../../../core/memoryScan.ts";
 
@@ -135,6 +136,11 @@ const ScanFilterBuffer = ({
       {...(held > 0 && inspectAction(open))}
       aria-label={held ? `Inspect P${partition} filter buffer` : undefined}
     >
+      {held > 0 && (
+        <title>
+          Inspect P{partition} filter buffer and contributing batches
+        </title>
+      )}
       <OutputBuffer
         x={0}
         y={filterTop + 62}
@@ -151,6 +157,7 @@ const ScanFilterBuffer = ({
               : "Empty"}
         </text>
       </OutputBuffer>
+      {held > 0 && <InspectMark x={67} y={filterTop + 73} size={12} />}
     </g>
   );
 };
@@ -293,7 +300,6 @@ export const MemoryScanFlow = ({
                               y={y}
                               width={tokenWidth}
                               height={tokenHeight}
-                              marker={false}
                               className="flow-token"
                               title={`From ${batch.from.join(" + ")} · ${batch.amount}`}
                               label={`Inspect P${p} filter output ${index + 1} · ${batch.amount}`}
@@ -384,7 +390,6 @@ export const MemoryScanFlow = ({
                     y={y}
                     width={tokenWidth}
                     height={tokenHeight}
-                    marker={batch.id.length <= 5}
                     label={`Inspect ${label}`}
                     title={label}
                     className="flow-token"

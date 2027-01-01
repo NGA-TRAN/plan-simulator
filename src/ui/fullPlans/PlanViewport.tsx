@@ -7,6 +7,7 @@ import {
   type SVGProps,
   type SetStateAction,
 } from "react";
+import { InspectIcon } from "../common/Inspection.tsx";
 export type View = {
   zoom: number;
   // Fractions of the scrollable extent survive a change in pane width.
@@ -229,9 +230,14 @@ export const PlanViewport = <Id extends string>({
     "aria-pressed": selected === id,
     "data-plan-node": id,
     className: "fp-node",
-    onClick: () => {
+    onClick: (event) => {
       explore();
-      if (touch.current) focus(id);
+      if (
+        touch.current ||
+        (event.target instanceof Element &&
+          event.target.closest("[data-inspect-mark]"))
+      )
+        focus(id);
       else select(id);
     },
     onDoubleClick: () => focus(id),
@@ -257,9 +263,10 @@ export const PlanViewport = <Id extends string>({
             Plan tree
           </button>
         </div>
-        <span className="fp-direction">
-          ↑ Read bottom to top · Double-click an operator to focus
+        <span className="inspect-hint">
+          <InspectIcon /> Select a magnifier for details.
         </span>
+        <span className="fp-direction">↑ Read bottom to top</span>
         <label className="fp-follow">
           <input
             type="checkbox"

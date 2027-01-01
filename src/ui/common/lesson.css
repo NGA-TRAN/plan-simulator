@@ -1283,6 +1283,11 @@ summary {
   height: 15px;
 }
 .operator-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   font-size: 12px;
   color: var(--muted);
   min-height: 23px;
@@ -1350,12 +1355,29 @@ summary {
   font-size: 9px;
   fill: var(--muted);
 }
-.flow-token:focus {
-  outline: none;
+.inspect-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
-.flow-token:focus rect {
-  stroke: var(--accent-border);
-  stroke-width: 3px;
+.inspect-hint svg {
+  flex: none;
+}
+/* Highlight the whole target, not every cell in its table. */
+g[role="button"]:has(> [data-inspect-mark]):is(:hover, :focus-visible),
+button:has(> svg > [data-inspect-mark]):is(:hover, :focus-visible) {
+  cursor: pointer;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+g[role="button"]:is(:hover, :focus-visible) > [data-inspect-mark] circle {
+  fill: var(--accent);
+}
+g[role="button"]:is(:hover, :focus-visible) > [data-inspect-mark] path {
+  stroke: var(--surface);
 }
 .operator-results,
 .operator-result-card {
@@ -1699,12 +1721,16 @@ summary {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  flex: 1 0 28px;
-  min-width: 28px;
+  flex: 1 0 52px;
+  min-width: 52px;
   border: 0;
   border-radius: 4px;
   padding: 6px 0;
   font-size: 10px;
+}
+.partition-order-row > button svg:last-child {
+  width: 12px;
+  height: 12px;
 }
 .partition-order-row > button[data-read="true"] {
   box-shadow: inset 0 -3px var(--shadow);

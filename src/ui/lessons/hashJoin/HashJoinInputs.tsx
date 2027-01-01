@@ -53,7 +53,6 @@ const InputBatch = ({
     y={y}
     width={width}
     height={tileHeight(batch)}
-    marker={false}
     color={side === "build" ? BUILD : PROBE}
     opacity={opacity}
     label={`Inspect ${side} P${p} ${batch.id}`}
@@ -68,7 +67,7 @@ const InputBatch = ({
         <text x={width * 0.46} y="17" textAnchor="middle">
           {row.key ?? "NULL"}
         </text>
-        <text x={width - 9} y="17" textAnchor="end">
+        <text x={width - 15} y="17" textAnchor="end">
           {row.value}
         </text>
       </g>
@@ -219,7 +218,6 @@ const ProbeSource = ({
             y={y}
             width={gateWidth}
             height={25}
-            marker={false}
             color={PROBE}
             emphasis={current ? BUILD : undefined}
             className="flow-token"
@@ -254,21 +252,21 @@ const ProbeSource = ({
             >
               {row.key ?? "NULL"}
             </text>
-            <text x={gateWidth - 36} y={17} textAnchor="end" fontSize={11}>
+            <text x={gateWidth - 43} y={17} textAnchor="end" fontSize={11}>
               {row.value}
             </text>
             {drop && (
               <>
                 <line
                   x1={6}
-                  x2={gateWidth - 33}
+                  x2={gateWidth - 40}
                   y1={13}
                   y2={13}
                   stroke={COLORS.warning}
                   strokeWidth="1.5"
                 />
                 <text
-                  x={gateWidth - 5}
+                  x={gateWidth - 13}
                   y={17}
                   fontSize={11}
                   textAnchor="end"

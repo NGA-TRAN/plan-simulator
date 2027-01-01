@@ -16,6 +16,8 @@ import {
   stateLabel,
 } from "../lessons/aggregate/aggregatePresentation.ts";
 import type { aggregateActivity } from "./aggregateActivity.ts";
+import { InspectMark } from "./Inspection.tsx";
+import { inspectAction } from "./inspectAction.ts";
 
 export const AGGREGATE_LAYOUT = {
   headerOffset: 17,
@@ -184,20 +186,13 @@ export const GroupRows = ({
         return (
           <g
             key={group.key}
-            role="button"
+            {...inspectAction(inspect)}
             className="aggregate-batch"
-            tabIndex={0}
             aria-label={`Inspect group ${label} · ${groupLabel(group, run.config.fn, true)}`}
-            onClick={inspect}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                inspect();
-              }
-            }}
             data-group-key={group.key}
             data-aggregate-highlight={selected}
           >
+            <title>Inspect rows contributing to {label}</title>
             <rect
               x={x - rowWidth / 2}
               y={rowY(index)}
@@ -218,6 +213,11 @@ export const GroupRows = ({
             >
               {label} · {groupLabel(group, run.config.fn, stations)}
             </text>
+            <InspectMark
+              x={x + rowWidth / 2 - 7}
+              y={rowY(index) + 9}
+              size={11}
+            />
           </g>
         );
       })
@@ -424,18 +424,11 @@ export const SourceRowChips = ({
           transform={`translate(${sourceX(index) - chipWidth / 2} ${y})`}
           data-aggregate-source={row.id}
           data-source-key={row.key}
-          role="button"
-          tabIndex={0}
+          {...inspectAction(() => onSelect([row]))}
           className="aggregate-batch"
           aria-label={`Inspect input ${row.id}`}
-          onClick={() => onSelect([row])}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onSelect([row]);
-            }
-          }}
         >
+          <title>Inspect input {row.id}</title>
           <rect
             width={chipWidth}
             height={row.kind === "state" && row.fn === "AVG" ? 24 : 20}
@@ -468,6 +461,7 @@ export const SourceRowChips = ({
               n {row.count}
             </text>
           )}
+          <InspectMark x={chipWidth - 4} y={16} size={8} />
         </g>
       );
     })}
