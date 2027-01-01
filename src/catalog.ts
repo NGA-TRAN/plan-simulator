@@ -60,5 +60,10 @@ export const LESSONS = [
     category: "basic-operators",
     label: "GlobalLimitExec",
   },
+  {
+    id: "union-exec",
+    category: "basic-operators",
+    label: "Union (UnionExec)",
+  },
 ] as const;
 export type LessonId = (typeof LESSONS)[number]["id"];
