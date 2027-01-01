@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import type { StationExchange } from "../../core/fullPlans/joinExchange.ts";
 import type { PlanBatch } from "../../core/planStream.ts";
 import { repartitionSnapshot } from "../../core/repartition.ts";
@@ -9,8 +9,24 @@ import { DataBatch } from "../common/DataBatch.tsx";
 import { StationRows } from "../common/StationFlow.tsx";
 import { RepartitionOperator } from "../lessons/repartition/RepartitionDiagram.tsx";
 import { exchangeBottom, PeakAssembly, PeakRoutes } from "./PeakExchange.tsx";
+import type { OpenInspector } from "./usePlanInspector.tsx";
 
 const x = (p: number, count: number) => 10 + ((p + 0.5) * 880) / count;
+
+export function inspectExchangeBatch(
+  open: OpenInspector,
+  key: StationExchange["key"],
+  batch: PlanBatch,
+) {
+  open(
+    `RecordBatch ${batch.id}`,
+    <StationRows
+      title={`${batch.rows.length} rows`}
+      columns={key === "id" ? ["id", "name"] : ["station_id", "trips"]}
+      rows={batch.rows}
+    />,
+  );
+}
 
 /** One input batch per stream in these two exchanges. Only the connected
  * transfers move outside the box; the paths inside are example keys. */
@@ -23,7 +39,7 @@ export const JoinExchange = ({
   exchange: StationExchange;
   time: number;
   reduced: boolean;
-  open: (title: string, content: ReactNode) => void;
+  open: OpenInspector;
 }) => {
   const { inputs, outputs, key, work } = exchange;
   const snapshot = repartitionSnapshot(exchange.run, time);
@@ -31,16 +47,7 @@ export const JoinExchange = ({
     ({ batch }) => batch.start <= time && time < batch.at,
   );
   const clip = useId().replace(/:/g, "");
-  const columns = key === "id" ? ["id", "name"] : ["station_id", "trips"];
-  const inspect = (batch: PlanBatch) =>
-    open(
-      `RecordBatch ${batch.id}`,
-      <StationRows
-        title={`${batch.rows.length} rows`}
-        columns={columns}
-        rows={batch.rows}
-      />,
-    );
+  const inspect = (batch: PlanBatch) => inspectExchangeBatch(open, key, batch);
   const streams = (parts: PlanBatch[], input: boolean) =>
     parts.map((batch, p) => {
       const color = PARTITION_COLORS[p];

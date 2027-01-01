@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
   FullPlanLayout,
   FullPlanLessonProps,
@@ -19,6 +19,7 @@ import { initialView, type View } from "./PlanViewport.tsx";
 import { ComparisonControls, MilestoneMenu } from "./PeakComparison.tsx";
 import { number } from "./PeakDiagram.tsx";
 import { PlanTransport } from "./PlanTransport.tsx";
+import type { OpenInspector } from "./usePlanInspector.tsx";
 import {
   CountGroups,
   PressureJumps,
@@ -227,10 +228,11 @@ export type PaneActions = {
 };
 export const JoinControls = ({
   plan,
+  open,
   pause,
   expand,
   onOpenInQueryEngine,
-}: PaneActions & { plan: JoinPlan }) => {
+}: PaneActions & { plan: JoinPlan; open: OpenInspector }) => {
   const {
     run,
     frame,
@@ -239,14 +241,6 @@ export const JoinControls = ({
     snapshot: { step },
   } = plan;
   const { layout } = run;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [results, setResults] = useState(false);
-  const title = useId();
-  const open = (showResults: boolean) => {
-    pause();
-    setResults(showResults);
-    dialog.current?.showModal();
-  };
   const sample = joinSample;
   return (
     <>
@@ -264,7 +258,10 @@ export const JoinControls = ({
           {summary(run)}
         </div>
         <div className="fp-query-actions">
-          <button className="text-button" onClick={() => open(false)}>
+          <button
+            className="text-button"
+            onClick={() => open("SQL & plan", <QueryDetails run={run} />)}
+          >
             View SQL &amp; plan
           </button>
           {onOpenInQueryEngine && (
@@ -316,7 +313,11 @@ export const JoinControls = ({
               <MilestoneMenu plans={[plan]} milestones={milestones} />
             </>
           )}
-          <button onClick={() => open(true)}>View results</button>
+          <button
+            onClick={() => open("Station results", <Results frame={frame} />)}
+          >
+            View results
+          </button>
         </div>
         {layout === "original" && (
           <PressureSetting
@@ -339,24 +340,6 @@ export const JoinControls = ({
         seek={seek}
         explanation="Partial COUNT flushes after each batch. Final COUNT still waits for all contributions before sending hourly counts to the join."
       />
-      <dialog
-        ref={dialog}
-        aria-labelledby={title}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <div className="fp-heading">
-          <h2 id={title}>{results ? "Station results" : "SQL & plan"}</h2>
-          <button
-            className="button secondary"
-            onClick={() => dialog.current?.close()}
-          >
-            Close
-          </button>
-        </div>
-        <div className="fp-dialog-body">
-          {results ? <Results frame={frame} /> : <QueryDetails run={run} />}
-        </div>
-      </dialog>
     </>
   );
 };
