@@ -75,6 +75,18 @@ export class LessonMachine<S extends LessonState> {
     }
   }
 }
+/** Number of events at or before time in a chronological trace. */
+export function countThrough(events: readonly { at: number }[], time: number) {
+  let low = 0;
+  let high = events.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (events[middle].at <= time) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 export function lessonSnapshot<S extends LessonState>(
   run: Pick<LessonMachine<S>, "events" | "initial">,
   time: number,

@@ -7,6 +7,7 @@ import {
   type LimitConfig,
   type LimitRun,
 } from "../../../core/limitRecording.ts";
+import { limitMilestones } from "../../../core/streamMilestones.ts";
 import { FetchSetting } from "../../common/FetchSetting.tsx";
 import {
   DataTable,
@@ -176,6 +177,7 @@ const LimitLesson = ({
       picker={picker}
       operator={run.operator}
       run={run}
+      milestones={limitMilestones(run.events)}
       title={
         local
           ? config.partitions === 3 && config.fetch === 2
@@ -231,10 +233,10 @@ const LimitLesson = ({
               ? "In the default example, three partitions each return two rows. P1 needs two batches to do it. Try four partitions: P3 is empty. A local limit preserves partitioning and does not enforce a global cap."
               : "GlobalLimitExec requires a single input. With several partitions, another operator must gather or merge them first. In the default example, skip ID 7, return IDs 3 and 5 from B1, then ID 9 from B2."}
           </p>
-          <h3>Try Next event</h3>
+          <h3>Which rows count?</h3>
           <p>
             {local
-              ? "At 4.9u P1 has selected ID 12. Step once to see the total change from five to six. Each partition stops independently."
+              ? "At 4.9u P1 has selected ID 12. The total changes from five to six when P1 returns it. Each partition stops independently."
               : "Set Skip to 4. The first batch accounts for three skips. The next batch supplies the last skip and two rows for the result."}{" "}
             The bars count skipped or returned rows, never pending selections.
           </p>

@@ -298,7 +298,7 @@ input[type="range"] {
   max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
-.playback:has(.event-navigation) {
+.operator-lesson .playback {
   container: playback / inline-size;
   flex-wrap: wrap;
   gap: 10px 18px;

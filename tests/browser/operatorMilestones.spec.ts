@@ -1,4 +1,47 @@
 import { expect, test } from "@playwright/test";
+import { LESSONS } from "../../src/catalog.ts";
+
+test("embedded lessons can hide event navigation without resetting playback or inspection", async ({
+  page,
+}) => {
+  await page.goto("/tests/browser/fixtures/local-workspace.html");
+  await page.locator("#root").evaluate((root) => (root.style.width = "390px"));
+  await page.getByRole("button", { name: "Open Scan lesson" }).click();
+  const toggle = page.getByRole("button", { name: "Toggle event navigation" });
+  const controls = page.getByRole("region", { name: "Playback controls" });
+  const jump = controls.getByLabel("Jump to milestone");
+  const clock = controls.getByRole("slider");
+  await jump.selectOption({ label: "First output" });
+  await toggle.click();
+  await expect(jump).toHaveCount(0);
+  await expect(
+    controls.getByRole("button", { name: /^(Previous|Next) event$/ }),
+  ).toHaveCount(0);
+  await expect(clock).toHaveValue("1");
+  await clock.fill("2");
+  await expect(
+    controls.getByRole("button", { name: "Play", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  expect(
+    await controls.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await controls.getByRole("button", { name: "Inspect data" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Recent events" }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Jump to milestone")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: /^(Previous|Next) event$/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await toggle.click();
+  await expect(clock).toHaveValue("2");
+  await expect(jump.locator("option:checked")).toHaveText("First file ends");
+  await controls.getByRole("button", { name: "Previous event" }).click();
+  await expect(clock).toHaveValue("1");
+});
 
 for (const [lesson, start, ordinary, label] of [
   ["filter-exec", "First output", "5", "Evaluate filter"],
@@ -136,7 +179,92 @@ test("Aggregate milestones track the visible input and stage", async ({
   expect(Number(await clock.inputValue())).toBeGreaterThan(flush);
 });
 
-for (const lesson of ["aggregate-exec", "hash-join-exec", "filter-exec"]) {
+test("Scan menus separate file reads, scan batches and filtered returns", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=datasource-exec");
+  const jump = page.getByLabel("Jump to milestone");
+  const clock = page.getByRole("slider", { name: "Simulation time" });
+  await jump.selectOption({ label: "First output" });
+  await expect(clock).not.toHaveValue("0");
+  await page.getByRole("button", { name: "File partitioning & order" }).click();
+  await jump.selectOption({ label: "File reads differ" });
+  await page.getByLabel("Filter while reading").check();
+  await page.getByLabel("Rows kept (%)").fill("0");
+  await expect(jump).not.toContainText("First output");
+  await jump.selectOption({ label: "First filter check" });
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  await page.getByLabel("Input information").selectOption("plan");
+  await page.getByLabel("Filter after scan").check();
+  await jump.selectOption({ label: "First scan batch" });
+  await expect(clock).toHaveValue("1");
+  await jump.selectOption({ label: "First filter output" });
+  expect(Number(await clock.inputValue())).toBeGreaterThan(1);
+  await page.getByLabel("Filter after scan").uncheck();
+  await expect(jump).not.toContainText("First filter output");
+});
+
+test("a zero fetch offers actual reads and completion, never a phantom return", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=global-limit-exec");
+  const jump = page.getByLabel("Jump to milestone");
+  await page.getByLabel("Fetch", { exact: true }).selectOption("0");
+  await expect(jump).not.toContainText("First output");
+  await jump.selectOption({ label: "All outputs ended" });
+  await expect(page.getByTestId("limit-row-count")).toHaveText("0");
+  await page.getByRole("button", { name: "Previous event" }).click();
+  await expect(jump.locator("option:checked")).not.toHaveText(
+    "Jump to milestone…",
+  );
+});
+
+test("Repartition follows the visible mode without resetting playback", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=repartition-exec");
+  const jump = page.getByLabel("Jump to milestone");
+  const clock = page.getByRole("slider", { name: "Simulation time" });
+  await jump.selectOption({ label: "First hash output" });
+  await expect(clock).toHaveValue("6");
+  const views = page.getByRole("group", { name: "Comparison view" });
+  await views.getByRole("button", { name: "Round-robin" }).click();
+  await expect(jump).not.toContainText("First hash output");
+  await expect(clock).toHaveValue("6");
+  await views.getByRole("button", { name: "Hash by key" }).click();
+  await expect(jump).toHaveValue("hash-output");
+  await page.getByRole("button", { name: "Inspect data" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Routing mode")).toHaveValue("hash");
+  await dialog.getByRole("button", { name: "Previous event" }).click();
+  await expect(
+    dialog.getByLabel("Jump to milestone").locator("option:checked"),
+  ).toContainText("4u");
+  await page.keyboard.press("Escape");
+  await expect(clock).toHaveValue("4");
+  await expect(jump.locator("option:checked")).toContainText("4u");
+});
+
+test("changing Sort mode removes inapplicable TopK stops and preserves shared return times", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=sort-exec");
+  const jump = page.getByLabel("Jump to milestone");
+  await page.getByLabel("Fetch", { exact: true }).selectOption("3");
+  await jump.selectOption({ label: "First eviction" });
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(jump.locator("option:checked")).not.toHaveText(
+    "Jump to milestone…",
+  );
+  await page.getByLabel("Input order").selectOption("sorted");
+  await expect(jump).not.toContainText("First eviction");
+  await jump.selectOption({ label: "First output" });
+  await expect(page.getByRole("slider")).toHaveValue("2");
+  await page.getByRole("button", { name: "Previous event" }).click();
+  await expect(page.getByRole("slider")).toHaveValue("0");
+});
+
+for (const { id: lesson } of LESSONS) {
   test(`${lesson}: jump, rewind and restore the same event on mobile`, async ({
     page,
   }) => {
@@ -148,13 +276,18 @@ for (const lesson of ["aggregate-exec", "hash-join-exec", "filter-exec"]) {
     expect(
       await controls.evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
-    await jump.selectOption({ index: 1 });
     const clock = controls.getByRole("slider");
-    const at = Number(await clock.inputValue());
-    expect(at).toBeGreaterThan(0);
-    await controls.getByRole("button", { name: "Previous event" }).click();
-    expect(Number(await clock.inputValue())).toBeLessThan(at);
-    await controls.getByRole("button", { name: "Next event" }).click();
-    expect(Number(await clock.inputValue())).toBe(at);
+    for (const index of [1, (await jump.locator("option").count()) - 1]) {
+      await jump.selectOption({ index });
+      const at = Number(await clock.inputValue());
+      expect(at).toBeGreaterThan(0);
+      await controls.getByRole("button", { name: "Previous event" }).click();
+      expect(Number(await clock.inputValue())).toBeLessThan(at);
+      await controls.getByRole("button", { name: "Next event" }).click();
+      expect(Number(await clock.inputValue())).toBe(at);
+      await expect(jump.locator("option:checked")).not.toHaveText(
+        "Jump to milestone…",
+      );
+    }
   });
 }

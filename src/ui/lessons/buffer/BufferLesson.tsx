@@ -6,6 +6,7 @@ import {
   bufferUsage,
 } from "../../../core/buffer.ts";
 import { lessonSnapshot, runLesson } from "../../../core/lessonTrace.ts";
+import { bufferMilestones } from "../../../core/streamMilestones.ts";
 import { MOTION, presentationEnd } from "../../../presentation/motion.ts";
 import { DataTable, OperatorFrame } from "../../common/OperatorFrame.tsx";
 import { BufferGuide } from "./BufferGuide.tsx";
@@ -23,6 +24,7 @@ export const BufferLesson = ({ picker }: { picker: ReactNode }) => {
       subtitle="Watch a byte-limited queue fill, pause its producer, and drain when the consumer is ready."
       playbackEnd={presentationEnd(run.time, ...Object.values(MOTION.buffer))}
       run={run}
+      milestones={bufferMilestones(run.events)}
       onDefault={() => setConfig({ ...DEFAULT_BUFFER })}
       settings={<BufferSettings config={config} onChange={setConfig} />}
       guide={<BufferGuide />}
