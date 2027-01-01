@@ -1,6 +1,80 @@
 import { expect, test } from "@playwright/test";
 
 const preview = "/?lesson=join-preview";
+
+for (const layout of ["sorted", "mixed"]) {
+  test(`${layout} join overview and details agree per partition through return and rewind`, async ({
+    page,
+  }) => {
+    await page.goto(preview);
+    await page.getByRole("radio", { name: new RegExp(layout) }).check();
+    const slider = page.getByRole("slider");
+    const probe = page.locator('[data-join-side="probe"]');
+    const detail = page.getByTestId("join-flow-scroll");
+    const empty = [0, 0, 0, 0];
+    const sorted = layout === "sorted";
+    const final = sorted ? [46, 132, 154, 154] : [110, 134, 132, 110];
+    const check = async (
+      held: number[],
+      returned: number[],
+      inFlight: number,
+    ) => {
+      const step = await slider.inputValue();
+      const captions = probe.locator("[data-buffer-caption]");
+      await expect(captions).toHaveText(
+        held.map((n) => `Buffered · ${n} / 1,024`),
+      );
+      await expect(probe.locator("[data-returned]")).toHaveText(
+        returned.map((n) => `${n} returned`),
+      );
+      const overview = await captions.allTextContents();
+      const batches = await page
+        .locator('[data-streams="join"] [data-batch-id]')
+        .evaluateAll((nodes) =>
+          nodes.map((n) => n.getAttribute("data-batch-id")),
+        );
+      expect(batches).toHaveLength(inFlight);
+      await page.locator('[data-plan-node="join"]').press("Enter");
+      await expect(slider).toHaveValue(step);
+      await expect(detail.locator("[data-buffer-caption]")).toHaveText(
+        overview,
+      );
+      await expect(
+        detail.locator("[data-output-lane] text:first-of-type"),
+      ).toHaveText(returned.map((n, p) => `Output P${p} · ${n} rows`));
+      await page.getByLabel("Focus operator").selectOption("max");
+      await expect(slider).toHaveValue(step);
+      const inputs = page.locator('[data-stage="transfer"]');
+      await expect(inputs).toHaveCount(batches.length);
+      expect(
+        await inputs.evaluateAll((nodes) =>
+          nodes.map((n) => n.getAttribute("data-batch-id")),
+        ),
+      ).toEqual(batches);
+      await page.getByRole("button", { name: "Back to plan" }).click();
+      await expect(slider).toHaveValue(step);
+    };
+
+    // Mixed gets one probe batch per partition and returns it at the same EOF.
+    await page.getByRole("button", { name: "First match" }).click();
+    await check(
+      sorted ? [0, 7, 7, 8] : empty,
+      sorted ? empty : final,
+      sorted ? 0 : 4,
+    );
+    await page.getByRole("button", { name: "First batch to MAX" }).click();
+    await check(
+      sorted ? [22, 0, 146, 146] : empty,
+      sorted ? [0, 132, 0, 0] : final,
+      sorted ? 1 : 4,
+    );
+    await slider.press("End");
+    await check(empty, final, 0);
+    await slider.press("Home");
+    await check(empty, empty, 0);
+  });
+}
+
 test("one join aligns each build, probe and return with its own partition", async ({
   page,
 }) => {
@@ -45,7 +119,7 @@ test("one join aligns each build, probe and return with its own partition", asyn
     }),
   );
   expect(endpoints).toEqual(builds.map((x, p) => [x, probes[p]]));
-  await expect(join.locator("[data-buffer]")).toHaveCount(4);
+  await expect(join.locator("[data-output-buffer]")).toHaveCount(4);
   await expect(join).toContainText("/ 1,024");
   await page.getByRole("button", { name: "First batch to MAX" }).click();
   await expect(join).toContainText("returned");
@@ -90,6 +164,70 @@ test("one join aligns each build, probe and return with its own partition", asyn
   await expect(page.getByTestId("join-output")).toHaveText("0");
 });
 
+test("all three mixed exchanges route upward on their own work interval", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(preview);
+  await expect(page.getByRole("radio", { name: /sorted/ })).toBeChecked();
+  await expect(page.locator("[data-routing]")).toHaveCount(0);
+  await page.getByRole("radio", { name: /mixed/ }).check();
+  const slider = page.getByRole("slider");
+  for (const [id, step, count, consumer] of [
+    ["hash-stations", 2, 4, "join"],
+    ["hash-count", 47, 16, "count"],
+    ["hash-trips", 51, 16, "join"],
+  ] as const) {
+    await slider.fill(String(step));
+    const routes = page.locator(`[data-routing="${id}"]`);
+    await expect(routes.locator("path")).toHaveCount(count);
+    await expect(routes.locator("circle")).toHaveCount(count);
+    const node = page.locator(`[data-plan-node="${id}"]`);
+    // Read path endpoints in one frame, excluding the animated dots' bounds.
+    expect(
+      await routes.evaluate(
+        (group, { id, consumer }) => {
+          const plan = group.closest("svg")!;
+          const top = plan
+            .querySelector(`[data-plan-node="${id}"] rect`)!
+            .getBoundingClientRect().top;
+          const bottom = plan
+            .querySelector(`[data-plan-node="${consumer}"] rect`)!
+            .getBoundingClientRect().bottom;
+          return [...group.querySelectorAll("path")].every((path) => {
+            const transform = path.getScreenCTM()!;
+            const start = path.getPointAtLength(0).matrixTransform(transform);
+            const end = path
+              .getPointAtLength(path.getTotalLength())
+              .matrixTransform(transform);
+            return (
+              Math.abs(start.y - top) < 1 && end.y < start.y && end.y > bottom
+            );
+          });
+        },
+        { id, consumer },
+      ),
+    ).toBe(true);
+    const outgoing = page.locator(
+      `[data-streams="${id}"] [data-stage="transfer"]`,
+    );
+    await expect(outgoing).toHaveCount(0);
+    await node.press("Enter");
+    await expect(page.getByTestId("repartition-operator")).toBeVisible();
+    await expect(page.locator("[data-route]")).toHaveCount(count);
+    await expect(page.locator("[data-assembly-output]")).toHaveCount(4);
+    await expect(page.locator("[data-buffer-caption]").first()).toHaveText(
+      "Buffered · 0 / 1,024",
+    );
+    await page.getByRole("button", { name: "Back to plan" }).click();
+    await slider.fill(String(step + 1));
+    await expect(routes.locator("circle")).toHaveCount(0);
+    await expect(outgoing).toHaveCount(4);
+  }
+  await slider.press("Home");
+  await expect(page.locator("[data-routing] circle")).toHaveCount(0);
+});
+
 test("mixed stations enter one scan, then hash to the four build indexes", async ({
   page,
 }) => {
@@ -114,7 +252,13 @@ test("comparison distinguishes matching and returning, and both plans finish wit
   page,
 }) => {
   await page.goto(preview);
+  await expect(page.getByRole("combobox", { name: /milestone/ })).toHaveCount(
+    1,
+  );
   await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  await expect(page.getByRole("combobox", { name: /milestone/ })).toHaveCount(
+    1,
+  );
   await page.getByRole("button", { name: "75% of input rows" }).click();
   const panes = page.getByLabel("Join progress");
   await expect(panes.first()).toContainText("61,440");
@@ -154,8 +298,6 @@ test("opening the non-primary join plan identifies its layout and restores both 
     .selectOption({ label: "First match" });
   const mixed = page.locator(".fp-pane").first();
   const sorted = page.locator(".fp-pane").last();
-  await mixed.getByRole("button", { name: "Plan tree" }).click();
-  await sorted.getByRole("button", { name: "Plan tree" }).click();
   await expect(page.getByRole("navigation")).toHaveCount(2);
   await sorted.locator('[data-tree-node="join"]').press("Enter");
   await expect(sorted.getByTestId("join-flow-scroll")).toBeVisible();
@@ -236,7 +378,6 @@ test("build and probe branches share the live playhead and drain independently",
   page,
 }) => {
   await page.goto(preview);
-  await page.getByRole("button", { name: "Plan tree" }).click();
   const tree = page.getByRole("navigation");
   await expect(tree.locator("strong")).toHaveText([
     "ProjectionExec",

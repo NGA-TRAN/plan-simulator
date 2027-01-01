@@ -52,7 +52,14 @@ export function stationExchange(
       rows: event.rows!.map((r) => rows.get(r.id)!),
     };
   });
-  return { key, inputs, outputs, work: exchange.work! };
+  return {
+    key,
+    inputs,
+    outputs,
+    work: exchange.work!,
+    run: exchange.run!,
+    batchSize,
+  };
 }
 
 export type StationExchange = ReturnType<typeof stationExchange>;

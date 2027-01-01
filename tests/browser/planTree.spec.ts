@@ -2,6 +2,73 @@ import { expect, test } from "@playwright/test";
 
 const host = "/tests/browser/fixtures/full-plans.html";
 
+for (const lesson of [
+  "bike-share-hourly-peak",
+  "bike-share-hourly-peak-join",
+]) {
+  test(`${lesson} defaults to the lesson width until each tree is toggled`, async ({
+    page,
+  }) => {
+    await page.goto(host);
+    const picker = page.getByRole("combobox", { name: "Query Plans" });
+    await picker.selectOption(lesson);
+    const toggles = page.getByRole("button", { name: "Plan tree" });
+    const trees = page.getByRole("navigation", {
+      name: "Physical operator tree",
+    });
+    await expect(toggles).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Compare plans by layout" }).click();
+    await expect(trees).toHaveCount(2);
+    const sizes = await trees.evaluateAll((lists) =>
+      lists.map((list) => ({
+        height: list.clientHeight,
+        overflow: list.scrollHeight - list.clientHeight,
+      })),
+    );
+    expect(sizes[0].height).toBe(sizes[1].height);
+    expect(sizes.map((size) => size.overflow)).toEqual([0, 0]);
+
+    // A narrow embed on a desktop follows its host, not the browser window.
+    const shell = page.locator(".fp-shell");
+    await shell.evaluate((el) => (el.style.width = "650px"));
+    await expect(trees).toHaveCount(0);
+    await toggles.first().click();
+    await expect(trees).toHaveCount(1);
+    await shell.evaluate((el) => el.style.removeProperty("width"));
+    await expect(trees).toHaveCount(2);
+    await toggles.last().click();
+    await page.getByRole("button", { name: "Single plan" }).click();
+    await expect(toggles).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("radio", { name: /mixed/ }).check();
+    await expect(toggles).toHaveAttribute("aria-expanded", "true");
+    await picker.selectOption(
+      lesson.endsWith("-join")
+        ? "bike-share-hourly-peak"
+        : "bike-share-hourly-peak-join",
+    );
+    await picker.selectOption(lesson);
+    await page.getByRole("button", { name: "Hide" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Return" }).click();
+    await expect(toggles).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("radio", { name: /sorted/ }).check();
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await expect(toggles).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test(`${lesson} starts collapsed on mobile in single and Compare`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/?lesson=${lesson}`);
+    const buttons = page.getByRole("button", { name: "Plan tree" });
+    await expect(buttons).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "Compare plans by layout" }).click();
+    await expect(buttons).toHaveCount(2);
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+  });
+}
+
 test("Plan tree stays beside its heading in single and comparison views", async ({
   page,
 }) => {
@@ -17,6 +84,13 @@ test("Plan tree stays beside its heading in single and comparison views", async 
         .click();
     await expect(plans).toHaveCount(count);
     for (const plan of await plans.all()) {
+      const guide = plan.locator(".fp-plan-guide");
+      await expect(
+        guide.getByText("Data flows from bottom to top"),
+      ).toBeVisible();
+      await expect(guide.getByText("Double-click")).toBeVisible();
+      await expect(guide.getByText("Tap")).toBeHidden();
+      await expect(guide.getByText("to see its live details.")).toBeVisible();
       const title = await plan.getByRole("heading").boundingBox();
       const button = await plan
         .getByRole("button", { name: "Plan tree" })
@@ -37,9 +111,8 @@ test("physical tree locates work without seeking and inspects the live operator"
   const slider = page.getByRole("slider");
   const tree = page.getByRole("navigation", { name: "Physical operator tree" });
   const toggle = page.getByRole("button", { name: "Plan tree" });
-  await expect(tree).toBeHidden();
+  await expect(tree).toBeVisible();
   await slider.fill("8");
-  await toggle.click();
   await expect(tree.locator("strong")).toHaveText([
     "ProjectionExec",
     "AggregateExec",
@@ -91,22 +164,12 @@ test("compare keeps both trees and selections on return and closes each independ
   await page.goto(host);
   await page.getByRole("button", { name: "Compare plans by layout" }).click();
   const buttons = page.getByRole("button", { name: "Plan tree" });
-  await buttons.first().click();
-  await buttons.last().click();
   const trees = page.getByRole("navigation", {
     name: "Physical operator tree",
   });
   await expect(trees).toHaveCount(2);
   await expect(trees.first().getByRole("button")).toHaveCount(9);
   await expect(trees.last().getByRole("button")).toHaveCount(5);
-  const sizes = await trees.evaluateAll((lists) =>
-    lists.map((list) => ({
-      height: list.clientHeight,
-      overflow: list.scrollHeight - list.clientHeight,
-    })),
-  );
-  expect(sizes[0].height).toBe(sizes[1].height);
-  expect(sizes.map((size) => size.overflow)).toEqual([0, 0]);
   const exchange = trees.first().locator('[data-tree-node="hash-count"]');
   const count = trees.last().locator('[data-tree-node="count"]');
   await exchange.click();
@@ -139,6 +202,9 @@ test.describe("narrow host", () => {
   }) => {
     await page.goto(host);
     await page.getByText("Theme", { exact: true }).tap();
+    const guide = page.locator(".fp-plan-guide");
+    await expect(guide.getByText("Tap")).toBeVisible();
+    await expect(guide.getByText("Double-click")).toBeHidden();
     await page.getByRole("slider").fill("20");
     await page.getByRole("button", { name: "Plan tree" }).tap();
     expect(

@@ -4,7 +4,7 @@ import { inspectAction } from "../../common/inspectAction.ts";
 import { OutputBuffer } from "../../common/OutputBuffer.tsx";
 import { MOTION } from "../../../presentation/motion.ts";
 import { COLORS } from "../../../presentation/colors.ts";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type {
   RepartitionComparison,
   RepartitionRun,
@@ -39,6 +39,139 @@ const INPUT_BOTTOM = 727;
 const OUTPUT_HEIGHT = 90;
 const ROW_WIDTH = 24;
 
+export const RepartitionOperator = ({
+  x,
+  top,
+  width,
+  bottom,
+  mode,
+  children,
+}: {
+  x: number;
+  top: number;
+  width: number;
+  bottom: number;
+  mode: string;
+  children?: ReactNode;
+}) => (
+  <>
+    <rect
+      x={x}
+      y={top}
+      width={width}
+      height={bottom - top}
+      rx="13"
+      data-surface="operator"
+      fill={COLORS.operatorSurface}
+      stroke={COLORS.operatorBorder}
+      data-testid="repartition-operator"
+    />
+    {children}
+    <text
+      x={x + width / 2}
+      y={top + 24}
+      textAnchor="middle"
+      className="operator-title"
+    >
+      RepartitionExec
+    </text>
+    <text
+      x={x + width / 2}
+      y={top + 43}
+      textAnchor="middle"
+      className="repartition-mode-badge"
+    >
+      {mode}
+    </text>
+  </>
+);
+
+/** A single destination assembles pieces from all inputs. Standalone
+ * examples animate through this tray; plans can keep it visible while
+ * the next round is routing below it. */
+export const RepartitionAssembly = ({
+  x,
+  top,
+  width,
+  output,
+  held,
+  target,
+  done,
+  routing,
+  sent,
+  title,
+  heading,
+  explanation,
+  children,
+  overlay = false,
+}: {
+  x: number;
+  top: number;
+  width: number;
+  output: number;
+  held: number;
+  target: number;
+  done: boolean;
+  routing: boolean;
+  sent?: "tail" | "whole" | "assembled";
+  title: string;
+  heading: string;
+  explanation: string;
+  children?: ReactNode;
+  overlay?: boolean;
+}) => (
+  <g
+    data-assembly-output={output}
+    data-assembly-send={sent ?? "none"}
+    data-assembly-routing={routing}
+  >
+    <title>{title}</title>
+    <rect
+      x={x - width / 2}
+      y={top - 24}
+      width={width}
+      height="124"
+      rx="6"
+      data-surface="activity"
+      fill={COLORS.activitySurface}
+    />
+    <text
+      x={x}
+      y={top - 9}
+      textAnchor="middle"
+      className="repartition-cue-heading"
+    >
+      {heading}
+    </text>
+    <g visibility={overlay && routing ? "hidden" : "visible"}>
+      <OutputBuffer
+        x={x}
+        y={top - 4}
+        width={width - 8}
+        height={86}
+        held={held}
+        target={target}
+      >
+        {!held && (
+          <text x={x} y={top + 49} className="repartition-assembly-label">
+            {done ? "Drained" : "Empty"}
+          </text>
+        )}
+      </OutputBuffer>
+      <text
+        x={x}
+        y={top + 95}
+        textAnchor="middle"
+        className="repartition-cue-detail"
+        data-assembly-reason="true"
+      >
+        {explanation}
+      </text>
+    </g>
+    {children}
+  </g>
+);
+
 const BatchStack = ({
   rows,
   x,
@@ -48,6 +181,9 @@ const BatchStack = ({
   label,
   kind = "record-batch",
   onSelect,
+  width = ROW_WIDTH,
+  color,
+  description,
 }: {
   rows: Row[];
   x: number;
@@ -57,6 +193,9 @@ const BatchStack = ({
   label?: string;
   kind?: "record-batch" | "batch-fragment" | "row";
   onSelect: (rows: Row[]) => void;
+  width?: number;
+  color?: string;
+  description?: string;
 }) => {
   const height = rowStep * rows.length;
   const kindName =
@@ -70,35 +209,85 @@ const BatchStack = ({
       rows={rows.map((r) => ({
         id: r.id,
         text: r.key,
-        color: KEY_COLORS[r.key],
+        color: color ?? KEY_COLORS[r.key],
         textColor: COLORS.onData,
       }))}
       x={x}
       y={y}
-      width={ROW_WIDTH}
+      width={width}
       rowStep={rowStep}
       kind={kind}
       opacity={opacity}
-      label={`${label ?? kindName}: ${rows.length} rows; inspect row IDs`}
-      title={rows.map((r) => `${r.id} (${r.key})`).join(", ")}
+      label={
+        description ??
+        `${label ?? kindName}: ${rows.length} rows; inspect row IDs`
+      }
+      title={description ?? rows.map((r) => `${r.id} (${r.key})`).join(", ")}
       className="repartition-batch"
       onInspect={() => onSelect(rows)}
     >
       <rect
         x="-2"
         y={label ? -15 : -2}
-        width={ROW_WIDTH + 4}
+        width={width + 4}
         height={height + (label ? 17 : 4)}
         fill="transparent"
         pointerEvents="all"
       />
       {label && (
-        <text x={ROW_WIDTH / 2} y={-5} textAnchor="middle" className="batch-id">
+        <text x={width / 2} y={-5} textAnchor="middle" className="batch-id">
           {label}
         </text>
       )}
     </RowBatch>
   );
+};
+
+export const RepartitionRoute = ({
+  rows,
+  sourceRows,
+  source,
+  target,
+  progress,
+  whole,
+  ...appearance
+}: {
+  rows: Row[];
+  sourceRows: Row[];
+  source: { x: number; bottom: number; step: number };
+  target: { x: number; top: number; step: number };
+  progress: number;
+  whole?: boolean;
+  opacity?: number;
+  onSelect: (rows: Row[]) => void;
+  color?: string;
+  width?: number;
+  description?: string;
+}) => {
+  const routed = repartitionRouteRows(
+    rows,
+    sourceRows,
+    progress,
+    source,
+    target,
+  );
+  if (whole && routed.length) {
+    const { x, y, step } = routed[0];
+    return (
+      <BatchStack {...appearance} rows={rows} x={x} y={y} rowStep={step} />
+    );
+  }
+  return routed.map(({ row, x, y, step }) => (
+    <BatchStack
+      key={row.id}
+      {...appearance}
+      rows={[row]}
+      kind="row"
+      x={x}
+      y={y}
+      rowStep={step}
+    />
+  ));
 };
 
 export const RepartitionDiagram = ({
@@ -264,183 +453,94 @@ export const RepartitionDiagram = ({
           </g>
         );
       })}
-      <rect
-        x="25"
-        y={OPERATOR_TOP}
-        width="530"
-        height={OPERATOR_BOTTOM - OPERATOR_TOP}
-        rx="13"
-        data-surface="operator"
-        fill={COLORS.operatorSurface}
-        stroke={COLORS.operatorBorder}
-        data-testid="repartition-operator"
-      />
-      {visiblePartitions(outputs).map((output) => {
-        if (output === null) return null;
-        const x = laneX(output, outputs);
-        const held = assembly.outputs[output].buffered;
-        const sent = activity.outputs[output];
-        const routing = routes.some((event) => event.output === output);
-        const explanation = sent
-          ? `Sent ${sent.event.rows!.length} · ${sent.kind === "tail" ? "EOF tail" : sent.kind === "whole" ? (run.mode === "round-robin" ? "whole batch" : "whole piece") : "assembled"}`
-          : assembly.outputs[output].done
-            ? assembly.outputs[output].rows.length
-              ? "All inputs ended"
-              : "Ended · no rows"
-            : held.length
-              ? activity.endedInputs
-                ? `Wait · ${activity.endedInputs}/${inputs} inputs ended`
-                : "Waiting for rows"
-              : activity.received[output]
-                ? "Await more rows"
-                : "Await first rows";
-        return (
-          <g
-            key={`assembly-${output}`}
-            data-assembly-output={output}
-            data-assembly-send={sent?.kind ?? "none"}
-            data-assembly-routing={routing}
-          >
-            <title>
-              Output {output}: {held.length} rows held toward target{" "}
-              {OUTPUT_BATCH_TARGET}.
-              {sent
-                ? ` Last returned batch: ${sent.event.rows!.length} rows; ${sent.kind}.`
-                : ""}{" "}
-              {activity.endedInputs} of {inputs} inputs ended. An EOF tail waits
-              for all senders.
-            </title>
-            <rect
-              x={x - 56}
-              y={ASSEMBLY_TOP - 24}
-              width="112"
-              height="124"
-              rx="6"
-              data-surface="activity"
-              fill={COLORS.activitySurface}
-            />
-            <text
-              x={x}
-              y={ASSEMBLY_TOP - 9}
-              textAnchor="middle"
-              className="repartition-cue-heading"
+      <RepartitionOperator
+        x={25}
+        top={OPERATOR_TOP}
+        width={530}
+        bottom={OPERATOR_BOTTOM}
+        mode={run.mode === "hash" ? "HASH · key" : "ROUND-ROBIN · batch"}
+      >
+        {visiblePartitions(outputs).map((output) => {
+          if (output === null) return null;
+          const x = laneX(output, outputs);
+          const held = assembly.outputs[output].buffered;
+          const sent = activity.outputs[output];
+          const routing = routes.some((event) => event.output === output);
+          const explanation = sent
+            ? `Sent ${sent.event.rows!.length} · ${sent.kind === "tail" ? "EOF tail" : sent.kind === "whole" ? (run.mode === "round-robin" ? "whole batch" : "whole piece") : "assembled"}`
+            : assembly.outputs[output].done
+              ? assembly.outputs[output].rows.length
+                ? "All inputs ended"
+                : "Ended · no rows"
+              : held.length
+                ? activity.endedInputs
+                  ? `Wait · ${activity.endedInputs}/${inputs} inputs ended`
+                  : "Waiting for rows"
+                : activity.received[output]
+                  ? "Await more rows"
+                  : "Await first rows";
+          return (
+            <RepartitionAssembly
+              key={`assembly-${output}`}
+              {...{ x, output, routing, explanation }}
+              top={ASSEMBLY_TOP}
+              width={112}
+              held={held.length}
+              target={OUTPUT_BATCH_TARGET}
+              done={assembly.outputs[output].done}
+              sent={sent?.kind}
+              overlay
+              title={`Output ${output}: ${held.length} rows held toward target ${OUTPUT_BATCH_TARGET}.${sent ? ` Last returned batch: ${sent.event.rows!.length} rows; ${sent.kind}.` : ""} ${activity.endedInputs} of ${inputs} inputs ended. An EOF tail waits for all senders.`}
+              heading={`O${output}${
+                routing
+                  ? `${run.mode === "hash" && activity.keys[output].length ? ` · ${activity.keys[output].join("/")}` : ""} · routing`
+                  : run.mode === "hash"
+                    ? ` · ${activity.keys[output].length ? `key ${activity.keys[output].join("/")}` : "by key"}`
+                    : " · assembly"
+              }`}
             >
-              O{output}
-              {routing
-                ? `${run.mode === "hash" && activity.keys[output].length ? ` · ${activity.keys[output].join("/")}` : ""} · routing`
-                : run.mode === "hash"
-                  ? ` · ${activity.keys[output].length ? `key ${activity.keys[output].join("/")}` : "by key"}`
-                  : " · assembly"}
-            </text>
-            <g visibility={routing ? "hidden" : "visible"}>
-              <OutputBuffer
-                x={x}
-                y={ASSEMBLY_TOP - 4}
-                width={104}
-                height={86}
-                held={held.length}
-                target={OUTPUT_BATCH_TARGET}
-              >
-                {!held.length && (
-                  <text
-                    x={x}
-                    y={ASSEMBLY_TOP + 49}
-                    className="repartition-assembly-label"
-                  >
-                    {assembly.outputs[output].done ? "Drained" : "Empty"}
-                  </text>
-                )}
-              </OutputBuffer>
-              <text
-                x={x}
-                y={ASSEMBLY_TOP + 95}
-                textAnchor="middle"
-                className="repartition-cue-detail"
-                data-assembly-reason="true"
-              >
-                {explanation}
-              </text>
-            </g>
-            {held.length > 0 && (
-              <BatchStack
-                rows={held}
-                kind="batch-fragment"
-                x={x}
-                y={ASSEMBLY_TOP + 17}
-                onSelect={onSelectRows}
-              />
-            )}
-          </g>
-        );
-      })}
-      {routes.map((event) => {
-        const progress =
-          (time - event.at - event.input! * INPUT_ROUTE_STAGGER) / ROUTE_TIME;
-        const batch = comparison.inputs[event.input!].find(
-          (b) => b.id === event.batchId,
-        )!;
-        const sourceStep = batchRowStep(batch.rows.length);
-        const targetStep = batchRowStep(event.rows!.length);
-        const routed = repartitionRouteRows(
-          event.rows!,
-          batch.rows,
-          progress,
-          {
-            x: laneX(event.input!, inputs),
-            bottom: OPERATOR_BOTTOM,
-            step: sourceStep,
-          },
-          {
-            x: laneX(event.output!, outputs),
-            top: ASSEMBLY_TOP,
-            step: targetStep,
-          },
-        );
-        const opacity = Math.min(1, (1 - progress) * 5);
-        return (
-          <g key={event.sequence} data-route-output={event.output}>
-            {run.mode === "round-robin" && routed.length > 0 ? (
-              <BatchStack
-                rows={event.rows!}
-                x={routed[0].x}
-                y={routed[0].y}
-                rowStep={routed[0].step}
-                opacity={opacity}
-                onSelect={onSelectRows}
-              />
-            ) : (
-              routed.map(({ row, x, y, step }) => (
+              {held.length > 0 && (
                 <BatchStack
-                  key={row.id}
-                  rows={[row]}
-                  kind="row"
+                  rows={held}
+                  kind="batch-fragment"
                   x={x}
-                  rowStep={step}
-                  y={y}
-                  opacity={opacity}
+                  y={ASSEMBLY_TOP + 17}
                   onSelect={onSelectRows}
                 />
-              ))
-            )}
-          </g>
-        );
-      })}
-      <text
-        x="290"
-        y={OPERATOR_TOP + 24}
-        textAnchor="middle"
-        className="operator-title"
-      >
-        RepartitionExec
-      </text>
-      <text
-        x="290"
-        y={OPERATOR_TOP + 43}
-        textAnchor="middle"
-        className="repartition-mode-badge"
-      >
-        {run.mode === "hash" ? "HASH · key" : "ROUND-ROBIN · batch"}
-      </text>
+              )}
+            </RepartitionAssembly>
+          );
+        })}
+        {routes.map((event) => {
+          const progress =
+            (time - event.at - event.input! * INPUT_ROUTE_STAGGER) / ROUTE_TIME;
+          const batch = comparison.inputs[event.input!].find(
+            (b) => b.id === event.batchId,
+          )!;
+          return (
+            <g key={event.sequence} data-route-output={event.output}>
+              <RepartitionRoute
+                rows={event.rows!}
+                sourceRows={batch.rows}
+                progress={progress}
+                source={{
+                  x: laneX(event.input!, inputs),
+                  bottom: OPERATOR_BOTTOM,
+                  step: batchRowStep(batch.rows.length),
+                }}
+                target={{
+                  x: laneX(event.output!, outputs),
+                  top: ASSEMBLY_TOP,
+                  step: batchRowStep(event.rows!.length),
+                }}
+                whole={run.mode === "round-robin"}
+                opacity={Math.min(1, (1 - progress) * 5)}
+                onSelect={onSelectRows}
+              />
+            </g>
+          );
+        })}
+      </RepartitionOperator>
       {visiblePartitions(inputs).map((input, slot) => {
         const x = input === null ? 290 : laneX(input, inputs);
         if (input === null)

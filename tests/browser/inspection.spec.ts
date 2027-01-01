@@ -90,7 +90,9 @@ test("join comparison keeps one hint per simulation and marks only active contro
   for (const plan of await plans.all()) {
     await expect(plan.locator(hint)).toHaveCount(1);
     const join = plan.locator('[data-plan-node="join"]');
-    await expect(join.locator(`[data-buffer] ${mark}`)).toHaveCount(0);
+    const buffers = join.locator("[data-output-buffer]");
+    await expect(buffers.first()).toBeVisible();
+    await expect(buffers.locator(mark)).toHaveCount(0);
     await join.locator(`:scope > ${mark}`).click();
     await expect(plan.locator(hint)).toHaveCount(1);
     const probe = plan.locator('[data-join-probe="0"]');

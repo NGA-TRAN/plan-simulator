@@ -57,7 +57,8 @@ type Transfer = {
 };
 
 /** Direct sorted probe inputs are pulled only after the local index is
- * ready. Staggered build starts are a teaching schedule, not observations. */
+ * ready. Align the default build starts for comparison; supplied starts
+ * can still demonstrate independent progress, not observed worker timing. */
 export function joinPreview(
   buildStarts?: number[],
   layout: FullPlanLayout = "ranges",
@@ -65,7 +66,7 @@ export function joinPreview(
   const mixed = layout === "original";
   const branch = hourlyCountBranch(layout);
   const cuts = [1, ...(branch.data.cuts ?? []), 25];
-  const starts = buildStarts ?? (mixed ? [0] : [0, 0.25, 0.5, 0.75]);
+  const starts = buildStarts ?? cuts.slice(1).map(() => 0);
   if (starts.length !== cuts.length - 1)
     throw new Error("Expected one build start per partition");
   starts.forEach(checkTime);
@@ -286,8 +287,11 @@ export function joinPreview(
       0,
       ...ready,
       ...timeline.map((e) => e.at),
+      ...events
+        .filter((e) => e.routes?.length)
+        .map((e) => (e.start + e.at) / 2),
       ...[buildExchange, probeExchange].flatMap(
-        (ex) => ex?.work.map((w) => w.batch.start + 0.5) ?? [],
+        (ex) => ex?.work.map(({ batch }) => (batch.start + batch.at) / 2) ?? [],
       ),
       ...transfers.map((b) => b.at),
       ...lookups,

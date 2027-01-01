@@ -38,7 +38,12 @@ import {
   type Inspect,
 } from "./PeakDiagram.tsx";
 import { PeakFocus, inspectPeakBatch } from "./PeakFocus.tsx";
-import { PeakComparison } from "./PeakComparison.tsx";
+import {
+  MilestoneMenu,
+  PeakComparison,
+  peakMilestones,
+} from "./PeakComparison.tsx";
+import { PlanShell } from "./PlanViewport.tsx";
 import { ScanPlanning } from "./ScanPlanning.tsx";
 
 const sample = catalog.lessons.find(
@@ -63,7 +68,6 @@ function usePlan(layout: FullPlanLayout, pressure = false) {
   const [view, setView] = useState(() => initialView(layout === "original"));
   const [selected, select] = useState<PeakNode["id"]>("scan");
   const [focused, setFocused] = useState(false);
-  const [treeOpen, setTreeOpen] = useState(false);
   return {
     run,
     frame,
@@ -75,8 +79,6 @@ function usePlan(layout: FullPlanLayout, pressure = false) {
     select,
     focused,
     setFocused,
-    treeOpen,
-    toggleTree: () => setTreeOpen((open) => !open),
   };
 }
 
@@ -420,7 +422,7 @@ export const PeakHourLesson = ({
     </button>
   );
   return (
-    <div className="fp-shell">
+    <PlanShell>
       <div className={`fp-page${comparing ? " fp-compare" : ""}`}>
         <div className="fp-intro">
           <div>
@@ -461,7 +463,17 @@ export const PeakHourLesson = ({
               pause={pause}
               setPressure={setPressure}
               tracker={tracking ? tracker : undefined}
-              toggleTracker={!comparing && toggleTracker}
+              toggleTracker={
+                !comparing && (
+                  <div className="fp-jumps">
+                    <MilestoneMenu
+                      plans={[plan]}
+                      milestones={peakMilestones(station)}
+                    />
+                    {toggleTracker}
+                  </div>
+                )
+              }
               onOpenInQueryEngine={onOpenInQueryEngine}
             />
           ))}
@@ -471,7 +483,7 @@ export const PeakHourLesson = ({
           batches and teaching steps, not recorded timing or worker activity.
         </p>
       </div>
-    </div>
+    </PlanShell>
   );
 };
 
@@ -719,8 +731,6 @@ const PlanPane = ({
             setView={setView}
             selected={selected}
             select={selectNode}
-            treeOpen={plan.treeOpen}
-            toggleTree={plan.toggleTree}
             comparing={!!expand}
             related={related}
             focus={focus}

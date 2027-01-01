@@ -1,13 +1,44 @@
 import {
+  createContext,
+  useContext,
   useId,
   useRef,
   useLayoutEffect,
+  useState,
   type Dispatch,
   type ReactNode,
   type SVGProps,
   type SetStateAction,
 } from "react";
 import { InspectIcon } from "../common/Inspection.tsx";
+
+const TreeDefault = createContext(false);
+
+/** Measure the entire lesson, not the browser or one half of Compare. */
+export const PlanShell = ({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) => {
+  const shell = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const el = shell.current!;
+    const measure = () => setWide(el.clientWidth >= 980);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={shell} className={`fp-shell ${className}`.trim()}>
+      <TreeDefault.Provider value={wide}>{children}</TreeDefault.Provider>
+    </div>
+  );
+};
+
 export type View = {
   zoom: number;
   // Fractions of the scrollable extent survive a change in pane width.
@@ -15,6 +46,8 @@ export type View = {
   top?: number;
   follow: boolean;
   jump: number;
+  // Unset until the user chooses, independently for each lesson and layout.
+  treeOpen?: boolean;
 };
 export const initialView = (follow: boolean): View => ({
   zoom: 1,
@@ -27,8 +60,6 @@ export type PlanControls<Id extends string> = {
   reduced: boolean;
   selected: Id;
   select: (node: Id) => void;
-  treeOpen: boolean;
-  toggleTree: () => void;
   comparing: boolean;
   focus: (node: Id, tree?: boolean) => void;
   restoreFocus: boolean;
@@ -42,8 +73,6 @@ export const PlanViewport = <Id extends string>({
   reduced,
   selected,
   select,
-  treeOpen,
-  toggleTree,
   comparing,
   focus,
   restoreFocus,
@@ -76,6 +105,13 @@ export const PlanViewport = <Id extends string>({
   children: (nodeProps: (id: Id) => SVGProps<SVGGElement>) => ReactNode;
 }) => {
   const clip = useId();
+  const defaultOpen = useContext(TreeDefault);
+  const treeOpen = view.treeOpen ?? defaultOpen;
+  const toggleTree = () =>
+    setView((prev) => ({
+      ...prev,
+      treeOpen: !(prev.treeOpen ?? defaultOpen),
+    }));
   const target = follow.id;
   const viewport = useRef<HTMLDivElement>(null);
   const tree = useRef<HTMLElement>(null);
@@ -263,10 +299,6 @@ export const PlanViewport = <Id extends string>({
             Plan tree
           </button>
         </div>
-        <span className="inspect-hint">
-          <InspectIcon /> Select a magnifier for details.
-        </span>
-        <span className="fp-direction">↑ Read bottom to top</span>
         <label className="fp-follow">
           <input
             type="checkbox"
@@ -300,6 +332,18 @@ export const PlanViewport = <Id extends string>({
           </button>
           <button onClick={fit}>Fit plan</button>
         </div>
+      </div>
+      <div className="fp-plan-guide">
+        <span className="fp-flow-direction">
+          <span aria-hidden="true">↑</span> Data flows from bottom to top
+        </span>
+        <span className="inspect-hint">
+          <strong>
+            <span className="fp-mouse-action">Double-click</span>
+            <span className="fp-touch-action">Tap</span> an operator
+          </strong>{" "}
+          or select its magnifier <InspectIcon /> to see its live details.
+        </span>
       </div>
       {treeOpen && (
         <nav

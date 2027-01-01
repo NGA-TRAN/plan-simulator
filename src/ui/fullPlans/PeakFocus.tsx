@@ -1,7 +1,6 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { InspectHint } from "../common/Inspection.tsx";
 import {
-  peakAggregateInput,
   peakGroupKey,
   type PeakEvent,
   type PeakNode,
@@ -23,13 +22,12 @@ import {
   batchTableHeight,
   transferPositions,
 } from "../../presentation/batchFlow.ts";
-import {
-  RoutingPaths,
-  SourceRowChips,
-} from "../common/AggregateStateParts.tsx";
-import { DataBatch, RowBatch } from "../common/DataBatch.tsx";
+import { DataBatch } from "../common/DataBatch.tsx";
 import { ProjectionColumnFlow } from "../common/ProjectionColumnFlow.tsx";
-import { repartitionRouteRows } from "../lessons/repartition/repartitionPresentation.ts";
+import { AggregateOperator } from "../lessons/aggregate/AggregateDiagram.tsx";
+import { RepartitionOperator } from "../lessons/repartition/RepartitionDiagram.tsx";
+import { PeakAggregate } from "./PeakAggregate.tsx";
+import { exchangeBottom, PeakAssembly, PeakRoutes } from "./PeakExchange.tsx";
 import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
 import { MemoryAssignments } from "../lessons/source/MemoryAssignments.tsx";
 import { shortMode, number, rowCount, type Inspect } from "./PeakDiagram.tsx";
@@ -166,7 +164,6 @@ const Scan = ({
   );
 };
 
-type Aggregate = Extract<StreamNode, { op: "AggregateExec" }>;
 type Value = NonNullable<PeakEvent["open"]>[number];
 function key(row: Value) {
   if (row.name) return `${row.station} · ${row.name}`;
@@ -262,154 +259,6 @@ const StreamBatches = ({
   ));
 };
 
-/** Explain one real group update, including partial states and key boundaries.
- * The resulting value comes from the event, never a second aggregation. */
-const GroupUpdate = ({
-  node,
-  event,
-  previous,
-  input,
-  inspect,
-  phase,
-  marker,
-}: {
-  node: Aggregate;
-  event?: PeakEvent;
-  previous?: PeakEvent;
-  input?: PeakEvent;
-  inspect: Inspect;
-  phase: number;
-  marker: string;
-}) => {
-  const arriving = input?.output;
-  const group =
-    event?.output?.values[0] ?? event?.open?.[0] ?? arriving?.values[0];
-  if (!group)
-    return (
-      <text y="144">
-        {event?.ended ? "End of stream" : "Waiting for input"}
-      </text>
-    );
-  const same = (v: Value) =>
-    v.station === group.station &&
-    v.hour === group.hour &&
-    v.name === group.name;
-  const before = previous?.open?.find(same);
-  const inputs = event?.input?.values.filter(same) ?? [];
-  const values = [...(before ? [before] : []), ...inputs].map((r) => r.trips);
-  const formula =
-    node.fn === "COUNT"
-      ? values.map(number).join(" + ")
-      : `MAX(${values.map(number).join(", ")})`;
-  const returned = !!event?.output;
-  // The incoming key may differ from the first retained group (especially
-  // in a hash table). Never point a lookup at an unrelated example row.
-  const lookup = arriving?.values[0];
-  const retained = lookup
-    ? event?.open?.find(
-        (v) => v.station === lookup.station && v.hour === lookup.hour,
-      )
-    : event?.open?.[0];
-  const target =
-    event && lookup && (returned || !same(lookup))
-      ? lookup
-      : returned
-        ? retained
-        : undefined;
-  // The scan summary represents ride contributions, not individual ride IDs.
-  const chips = arriving
-    ? arriving.values
-        .slice(0, 4)
-        .map((_, i) => peakAggregateInput(node, arriving, i))
-    : [];
-  const color = PARTITION_COLORS[event?.partition ?? input!.partition];
-  const focusKey = peakGroupKey(lookup ?? group);
-  const sourceX = (i: number) => -104 + (208 * (i + 0.5)) / chips.length;
-  const colorForKey = () => ({ fill: color, text: COLORS.onData });
-  return (
-    <>
-      <RoutingPaths
-        inputRows={chips}
-        focus={focusKey}
-        x={0}
-        width={224}
-        rowWidth={176}
-        sourceY={264}
-        targetY={target ? 217 : 134}
-        phase={phase}
-        markerId={marker}
-        sourceX={sourceX}
-        colorForKey={colorForKey}
-      />
-      <rect x={-88} y={118} width={176} height={24} rx={4} fill={color} />
-      <text y="108" fill={COLORS.muted}>
-        {!event
-          ? "Grouping input"
-          : event.pressureFlush
-            ? "Pressure flush · first state"
-            : returned
-              ? "Last update · first result"
-              : "First open group"}
-      </text>
-      <text y="134" fill={COLORS.onData} fontWeight="650">
-        {key(group)}
-      </text>
-      <rect
-        x={-91}
-        y={150}
-        width={182}
-        height={30}
-        rx={5}
-        fill={COLORS.activitySurface}
-        stroke={COLORS.border}
-      />
-      <text y="170" fill={COLORS.accent} fontWeight="650">
-        {!event
-          ? `Updating ${node.fn}…`
-          : `${values.length > 1 && formula.length <= 23 ? formula : node.fn} = ${number(group.trips)}`}
-      </text>
-      <text y="201">
-        {event?.ended
-          ? "End of stream"
-          : event?.pressureFlush
-            ? "Table cleared · 0 groups"
-            : event
-              ? `${event.open?.length ?? 0} open ${event.open?.length === 1 ? "group" : "groups"}`
-              : "Reading first batch"}
-      </text>
-      {target && (
-        <text y="221" fill={COLORS.muted}>
-          {key(target)} · {retained ? number(retained.trips) : "new key"}
-        </text>
-      )}
-      {input && chips.length > 0 && (
-        <>
-          <text y={250} fill={COLORS.muted} fontSize={11}>
-            {node.mode === "FinalPartitioned"
-              ? node.fn === "COUNT"
-                ? "Station@hour · partial count"
-                : "Station · partial max"
-              : node.fn === "COUNT"
-                ? "Station@hour · rides"
-                : "Station · trips"}
-          </text>
-          <SourceRowChips
-            inputRows={chips}
-            focus={focusKey}
-            phase={phase}
-            width={220}
-            sourceY={264}
-            clipId={`${marker}-entry`}
-            sourceX={sourceX}
-            colorForKey={colorForKey}
-            onSelect={() => inspect(input)}
-          />
-        </>
-      )}
-    </>
-  );
-};
-
 const Columns = ({
   node,
   event,
@@ -481,88 +330,6 @@ const Columns = ({
   );
 };
 
-/** Illustrate each non-empty route with one of its actual keys. The
- * destinations come from the plan's event, not the standalone fixture. */
-const Routes = ({
-  event,
-  x,
-  marker,
-  time,
-  reduced,
-  inspect,
-  input,
-}: {
-  event: TimedPeakEvent;
-  x: (p: number) => number;
-  marker: string;
-  time: number;
-  reduced: boolean;
-  inspect: Inspect;
-  input: PeakEvent;
-}) => {
-  const routes = event.routes!;
-  const samples = routes.map((r) => ({
-    id: `${r.from}-${r.to}`,
-    key: peakGroupKey(r.values[0]),
-    batchId: input.output!.id,
-  }));
-  const progress = reduced
-    ? 1
-    : progressWithin(time, event.start, event.at - event.start);
-  return (
-    <>
-      {routes.map(({ from, to, values }, index) => {
-        const sample = samples[index];
-        const source = { x: x(from), bottom: 274, step: 18 };
-        const target = { x: x(to), top: 76 + 18 * from, step: 18 };
-        const [point] = repartitionRouteRows(
-          [sample],
-          samples,
-          progress,
-          source,
-          target,
-        );
-        const color = PARTITION_COLORS[from];
-        const label = `Input P${from} → output P${to} · ${rowCount(values.length)}`;
-        return (
-          <g key={sample.id} data-route={sample.id}>
-            <path
-              d={`M${source.x} ${source.bottom - (samples.length - index) * source.step} L${target.x} ${target.top}`}
-              stroke={color}
-              strokeWidth={1.5}
-              opacity=".52"
-              fill="none"
-              markerEnd={`url(#${marker})`}
-            >
-              <title>{label}</title>
-            </path>
-            <RowBatch
-              x={point.x}
-              y={point.y}
-              width={44}
-              rowStep={point.step}
-              kind="row"
-              className="repartition-batch"
-              rows={[
-                {
-                  id: sample.id,
-                  key: sample.key,
-                  text: sample.key,
-                  color,
-                  textColor: COLORS.onData,
-                },
-              ]}
-              label={`Inspect source batch for ${label}`}
-              title={label}
-              onInspect={() => inspect(input)}
-            />
-          </g>
-        );
-      })}
-    </>
-  );
-};
-
 const Streams = ({
   run,
   node,
@@ -570,16 +337,22 @@ const Streams = ({
   reduced,
   snapshot,
   inspect,
+  open,
 }: Pick<
   SceneProps,
-  "run" | "node" | "frame" | "reduced" | "snapshot" | "inspect"
+  "run" | "node" | "frame" | "reduced" | "snapshot" | "inspect" | "open"
 >) => {
   const marker = useId().replace(/:/g, "");
   const pitch =
     node.op === "ProjectionExec" ? ("named" in node ? 372 : 292) : 242;
   const x = (p: number) => 8 + (p + 0.5) * pitch;
   const width = 16 + pitch * run.scan.length;
-  const bottom = node.op === "ProjectionExec" ? 410 : 310;
+  const bottom =
+    node.op === "ProjectionExec"
+      ? 410
+      : node.op === "AggregateExec"
+        ? 378
+        : exchangeBottom;
   const { time, flights, working } = frame;
   const inputs = run.events.filter(
     (e) => e.node === node.input && e.output && e.step <= snapshot.step,
@@ -621,19 +394,41 @@ const Streams = ({
             <path d="M0 0 L8 4 L0 8Z" fill={COLORS.edge} />
           </marker>
         </defs>
-        <rect
-          x="8"
-          y="0"
-          width={width - 16}
-          height={bottom}
-          rx="12"
-          data-surface="operator"
-          fill={COLORS.operatorSurface}
-          stroke={COLORS.operatorBorder}
-        />
-        <text x={width / 2} y="26" fontSize="16" fontWeight="650">
-          {node.op} · {shortMode(node)}
-        </text>
+        {node.op === "AggregateExec" ? (
+          <AggregateOperator
+            x={8}
+            top={0}
+            width={width - 16}
+            bottom={bottom}
+            mode={node.mode}
+            keys={node.keys.join(", ")}
+            expression={node.fn === "COUNT" ? "COUNT(*)" : "MAX(trips)"}
+          />
+        ) : node.op === "RepartitionExec" ? (
+          <RepartitionOperator
+            x={8}
+            top={0}
+            width={width - 16}
+            bottom={bottom}
+            mode={`HASH · ${node.keys.join(", ")}`}
+          />
+        ) : (
+          <>
+            <rect
+              x="8"
+              y="0"
+              width={width - 16}
+              height={bottom}
+              rx="12"
+              data-surface="operator"
+              fill={COLORS.operatorSurface}
+              stroke={COLORS.operatorBorder}
+            />
+            <text x={width / 2} y="26" fontSize="16" fontWeight="650">
+              {node.op} · {shortMode(node)}
+            </text>
+          </>
+        )}
         {snapshot.nodes[node.id].map((state, p) => {
           const events = history.filter((e) => e.partition === p);
           const event = events.at(-1);
@@ -675,40 +470,13 @@ const Streams = ({
                 />
               </g>
               {node.op === "AggregateExec" && (
-                <>
-                  <rect
-                    x={-pitch / 2 + 6}
-                    y="44"
-                    width={pitch - 12}
-                    height={bottom - 56}
-                    data-surface="activity"
-                    rx="8"
-                    fill={COLORS.activitySurface}
-                    stroke={
-                      node.clustering !== "None"
-                        ? COLORS.successBorder
-                        : COLORS.border
-                    }
-                  />
-                  <text y="74" fontWeight="650" fill={dataInk(color)}>
-                    P{p} ·{" "}
-                    {state.ended
-                      ? outgoing.length
-                        ? "Sending final batch"
-                        : "Complete"
-                      : node.clustering === "Partial([0])"
-                        ? "Cluster by id"
-                        : node.clustering === "Full"
-                          ? "Active group"
-                          : "Hash table"}
-                  </text>
-                  <GroupUpdate
-                    node={node}
-                    event={event}
-                    previous={events.at(-2)}
-                    {...{ input, inspect, phase, marker }}
-                  />
-                </>
+                <PeakAggregate
+                  {...{ node, event, input, inspect, phase, open, bottom }}
+                  partition={p}
+                  width={pitch - 12}
+                  pendingPressure={!!work?.pressureFlush}
+                  previous={events.at(-2)}
+                />
               )}
               {node.op === "ProjectionExec" && (
                 <Columns
@@ -723,12 +491,16 @@ const Streams = ({
               )}
               {node.op === "RepartitionExec" && (
                 <>
-                  <text y="60" fontWeight="650">
-                    Output P{p} ·{" "}
-                    {run.pressure && node.id === "hash-count"
-                      ? `${number(state.bufferedRows)} / ${number(run.batchSize)} buffered`
-                      : rowCount(state.outputRows)}
-                  </text>
+                  <PeakAssembly
+                    partition={p}
+                    held={state.bufferedRows}
+                    target={run.batchSize}
+                    done={state.ended}
+                    routing={updates.some((e) =>
+                      e.routes?.some((r) => r.to === p),
+                    )}
+                    sent={outgoing.at(-1)?.output?.rows}
+                  />
                   <text y={bottom - 20} fontWeight="650">
                     Input P{p} · {rowCount(state.inputRows)} routed
                   </text>
@@ -763,11 +535,26 @@ const Streams = ({
         {updates.map(
           (e) =>
             e.routes && (
-              <Routes
+              <PeakRoutes
                 key={e.partition}
-                event={e}
-                input={inputs.find((i) => i.output === e.input)!}
-                {...{ x, marker, time, reduced, inspect }}
+                from={e.partition}
+                sourceX={x(e.partition)}
+                targetX={x}
+                routes={e.routes.map(({ from, to, values }) => ({
+                  to,
+                  count: values.length,
+                  sample: {
+                    id: `${from}-${to}`,
+                    key: peakGroupKey(values[0]),
+                    batchId: e.input!.id,
+                  },
+                }))}
+                progress={
+                  reduced ? 1 : progressWithin(time, e.start, e.at - e.start)
+                }
+                inspect={() =>
+                  inspect(inputs.find((i) => i.output === e.input)!)
+                }
               />
             ),
         )}

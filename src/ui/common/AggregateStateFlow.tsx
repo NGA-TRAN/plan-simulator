@@ -3,7 +3,7 @@
  * Composes the hash table / active group rows, routing
  * paths, calculation box, and incoming row chips from `AggregateStateParts`.
  */
-import { useId } from "react";
+import { useId, type ComponentProps } from "react";
 import type {
   AggregateGroup,
   AggregateRow,
@@ -13,6 +13,7 @@ import { COLORS } from "../../presentation/colors.ts";
 import {
   aggregateKeyLabel,
   aggregateOutputReason,
+  groupLabel,
   numberLabel,
 } from "../lessons/aggregate/aggregatePresentation.ts";
 import { aggregateActivity } from "./aggregateActivity.ts";
@@ -23,7 +24,19 @@ import {
   RoutingPaths,
   SourceRowChips,
 } from "./AggregateStateParts.tsx";
-import type { KeyColor } from "./AggregateStateParts.tsx";
+import type { DisplayGroup, KeyColor } from "./AggregateStateParts.tsx";
+
+type Placement = {
+  partition: number;
+  x: number;
+  width: number;
+  top: number;
+  bottom: number;
+  colorForKey: (key: string) => KeyColor;
+  onSelect: (rows: AggregateRow[]) => void;
+};
+
+type Calculation = ComponentProps<typeof CalculationBox>["calculation"];
 
 /** Logical view of an arrived batch's aggregate updates using authoritative trace states. */
 export const AggregateStateFlow = ({
@@ -33,27 +46,15 @@ export const AggregateStateFlow = ({
   partition,
   groups,
   pendingPressure,
-  x,
-  width,
-  top,
-  bottom,
-  colorForKey,
   onSelect,
-}: {
+  ...placement
+}: Placement & {
   run: AggregateRun;
   stations?: boolean;
   time: number;
-  partition: number;
   groups: AggregateGroup[];
   pendingPressure: boolean;
-  x: number;
-  width: number;
-  top: number;
-  bottom: number;
-  colorForKey: (key: string) => KeyColor;
-  onSelect: (rows: AggregateRow[]) => void;
 }) => {
-  const id = useId().replace(/:/g, "");
   const activity = aggregateActivity(run, time, partition);
   const keys = [
     ...new Set(
@@ -79,22 +80,44 @@ export const AggregateStateFlow = ({
   const activeGroup = run.order !== "unordered";
   const partialCluster = run.config.groupClusteringMode === "Partial([0])";
 
-  const rowWidth = Math.min(
-    AGGREGATE_LAYOUT.maxRowWidth,
-    width - AGGREGATE_LAYOUT.rowPaddingX,
-  );
-  const rowY = (index: number) =>
-    top + AGGREGATE_LAYOUT.firstRowOffset + index * AGGREGATE_LAYOUT.rowStep;
-  const focusIndex = groups.findIndex((group) => group.key === focus);
-  const receipt = !!output && focusIndex < 0;
-  const targetY = rowY(receipt ? groups.length : focusIndex) + 9;
-  const sourceY = bottom - AGGREGATE_LAYOUT.sourceOffsetFromBottom;
-  const calculationY = bottom - AGGREGATE_LAYOUT.calculationOffsetFromBottom;
-  const phase = activity ? (activity.phase * keys.length) % 1 : 0;
-  const inputRows = activity?.inputs ?? [];
-  const sourceX = (index: number) =>
-    x - width / 2 + 5 + ((width - 10) * (index + 0.5)) / inputRows.length;
-
+  const { fn } = run.config;
+  const calculation = (): Calculation => {
+    if (!activity || !state)
+      return ended
+        ? "All groups finished"
+        : run.config.mode === "final"
+          ? "Merge states by key"
+          : "Input key → group update";
+    if (activity.kind === "emit")
+      return {
+        title:
+          output?.kind === "state"
+            ? "Emit partial state"
+            : "Produce final value",
+        value: groupLabel(state, fn),
+      };
+    const countUpdate = `n ${previous?.count ?? 0} + ${state.count - (previous?.count ?? 0)} = ${state.count}`;
+    let value: string;
+    if (fn === "COUNT") value = countUpdate;
+    else if (fn === "MAX") {
+      const candidates = previous?.max === undefined ? [] : [previous.max];
+      for (const row of activity.inputs) {
+        if (row.key !== focus) continue;
+        if (row.kind === "raw") candidates.push(row.value);
+        if (row.kind === "state" && row.fn === "MAX") candidates.push(row.max);
+      }
+      value = `max(${candidates.map(numberLabel).join(", ")}) = ${numberLabel(state.max!)}`;
+    } else
+      value = `Σ ${numberLabel(previous?.sum ?? 0)} + ${numberLabel(state.sum - (previous?.sum ?? 0))} = ${numberLabel(state.sum)}`;
+    return {
+      title:
+        activity.kind === "merge"
+          ? `Merge state · ${focus}`
+          : `Update group · ${aggregateKeyLabel(state.key)}`,
+      value,
+      countUpdate: fn === "AVG" ? countUpdate : undefined,
+    };
+  };
   const reason = aggregateOutputReason(run, activity?.reason);
   const closedStation =
     partialCluster && activity?.reason === "boundary"
@@ -108,11 +131,153 @@ export const AggregateStateFlow = ({
       : undefined;
 
   return (
+    <AggregateStateView
+      {...placement}
+      {...{ partition, pendingPressure, activeGroup, focus, fn, onSelect }}
+      heading={
+        partialCluster
+          ? groups.length
+            ? `Station ${groups[0].clusterKey} · ${groups.length} open`
+            : "Open hours"
+          : activeGroup
+            ? "Active group"
+            : "Hash table"
+      }
+      groups={groups.map((group) => ({
+        key: group.key,
+        label: `${aggregateKeyLabel(group.key)} · ${groupLabel(group, fn, stations)}`,
+        description: `${aggregateKeyLabel(group.key)} · ${groupLabel(group, fn, true)}`,
+        inspect: () =>
+          onSelect(
+            run.inputs[partition]
+              .flatMap((batch) => batch.rows)
+              .filter(
+                (row) =>
+                  row.key === group.key &&
+                  row.lineage.some((id) => group.lineage.includes(id)),
+              ),
+          ),
+      }))}
+      empty={
+        ended
+          ? "Complete"
+          : run.events.some(
+                (e) =>
+                  e.partition === partition &&
+                  e.kind === "output" &&
+                  e.at <= time,
+              )
+            ? "Cleared · ready for input"
+            : time === 0
+              ? "Waiting for input"
+              : "No active group"
+      }
+      receipt={
+        output && state && !groups.some((g) => g.key === focus)
+          ? `${aggregateKeyLabel(focus)} ${output.kind === "state" ? "state emitted" : stations ? "done" : "complete"} · ${reason}`
+          : undefined
+      }
+      activity={activity?.kind}
+      inputRows={activity?.inputs ?? []}
+      phase={activity?.phase ?? 0}
+      routePhase={activity ? (activity.phase * keys.length) % 1 : 0}
+      calculation={calculation()}
+      finalize={finalCalculation}
+      explanation={
+        activity?.kind === "emit"
+          ? `Groups emitted · ${reason}`
+          : activity
+            ? `Key lookup · ${activity.kind === "merge" ? "partial states" : "input batch"}`
+            : ""
+      }
+      caption={
+        pendingPressure
+          ? "Memory pressure · flush next"
+          : ended
+            ? "Input complete"
+            : closedStation
+              ? `Station ${closedStation} closed · ${activity!.outputs.length} counts`
+              : partialCluster
+                ? "Keep this station’s hours open"
+                : activeGroup
+                  ? "Keep the unfinished group"
+                  : "Batch explanation · illustrative"
+      }
+    />
+  );
+};
+
+/** The host owns the clock and which groups and inputs are visible. */
+export const AggregateStateView = ({
+  partition,
+  x,
+  width,
+  top,
+  bottom,
+  colorForKey,
+  onSelect,
+  pendingPressure,
+  activeGroup,
+  heading,
+  groups,
+  empty,
+  focus,
+  receipt,
+  activity,
+  inputRows,
+  phase,
+  routePhase = phase,
+  lookup: incomingKey,
+  fn,
+  calculation,
+  finalize,
+  explanation,
+  caption,
+  maxRowWidth = AGGREGATE_LAYOUT.maxRowWidth,
+}: Placement & {
+  pendingPressure: boolean;
+  activeGroup: boolean;
+  heading: string;
+  groups: DisplayGroup[];
+  empty: string;
+  focus?: string;
+  receipt?: string;
+  activity?: "update" | "merge" | "emit";
+  inputRows: AggregateRow[];
+  phase: number;
+  routePhase?: number;
+  lookup?: string;
+  fn: AggregateRun["config"]["fn"];
+  calculation: Calculation;
+  finalize?: string;
+  explanation: string;
+  caption: string;
+  maxRowWidth?: number;
+}) => {
+  const id = useId().replace(/:/g, "");
+  const rowWidth = Math.min(maxRowWidth, width - AGGREGATE_LAYOUT.rowPaddingX);
+  const rowY = (index: number) =>
+    top + AGGREGATE_LAYOUT.firstRowOffset + index * AGGREGATE_LAYOUT.rowStep;
+  const lookup = incomingKey ?? focus;
+  const focusIndex = groups.findIndex((group) => group.key === lookup);
+  // A connected input can arrive while the preceding output receipt is
+  // visible. Don't point a new lookup at a group that has already closed.
+  const newKey = incomingKey !== undefined && focusIndex < 0;
+  const nextSlot =
+    groups.length +
+    (newKey && receipt ? 1 : 0) +
+    (newKey && !groups.length ? 1 : 0);
+  const targetY = rowY(focusIndex < 0 ? nextSlot : focusIndex) + 9;
+  const sourceY = bottom - AGGREGATE_LAYOUT.sourceOffsetFromBottom;
+  const calculationY = bottom - AGGREGATE_LAYOUT.calculationOffsetFromBottom;
+  const sourceX = (index: number) =>
+    x - width / 2 + 5 + ((width - 10) * (index + 0.5)) / inputRows.length;
+  return (
     <g
       data-state-kind={activeGroup ? "active-group" : "hash-table"}
       data-state-partition={partition}
       data-pressure-pending={pendingPressure}
-      data-aggregate-activity={activity?.kind ?? "idle"}
+      data-aggregate-activity={activity ?? "idle"}
       data-activity-key={focus ?? ""}
     >
       <defs>
@@ -158,25 +323,18 @@ export const AggregateStateFlow = ({
         textAnchor="middle"
         className="aggregate-state-label"
       >
-        P{partition} ·{" "}
-        {partialCluster
-          ? groups.length
-            ? `Station ${groups[0].clusterKey} · ${groups.length} open`
-            : "Open hours"
-          : activeGroup
-            ? "Active group"
-            : "Hash table"}
+        P{partition} · {heading}
       </text>
-      {activity && state && focus && (
+      {lookup && inputRows.length > 0 && (
         <RoutingPaths
           inputRows={inputRows}
-          focus={focus}
+          focus={lookup}
           x={x}
           width={width}
           rowWidth={rowWidth}
           sourceY={sourceY}
           targetY={targetY}
-          phase={phase}
+          phase={routePhase}
           markerId={`${id}-arrow`}
           sourceX={sourceX}
           colorForKey={colorForKey}
@@ -184,32 +342,30 @@ export const AggregateStateFlow = ({
       )}
       <GroupRows
         groups={groups}
-        stations={stations}
-        onSelect={onSelect}
-        run={run}
-        partition={partition}
-        time={time}
-        ended={ended}
-        activity={activity}
+        empty={empty}
         focus={focus}
         receipt={receipt}
-        state={state}
-        output={output}
-        reason={reason}
         x={x}
         top={top}
         rowWidth={rowWidth}
         rowY={rowY}
         colorForKey={colorForKey}
       />
+      {newKey && (
+        <text
+          x={x}
+          y={targetY + 4}
+          textAnchor="middle"
+          fill={COLORS.muted}
+          fontSize={11}
+        >
+          New key · {lookup}
+        </text>
+      )}
       <CalculationBox
-        activity={activity}
-        state={state}
-        previous={previous}
-        output={output}
+        calculation={calculation}
         focus={focus}
-        ended={ended}
-        run={run}
+        fn={fn}
         x={x}
         width={width}
         y={calculationY}
@@ -219,19 +375,14 @@ export const AggregateStateFlow = ({
         y={bottom - AGGREGATE_LAYOUT.finalizeOffsetFromBottom}
         textAnchor="middle"
         className="aggregate-activity-small"
-        data-aggregate-finalize={finalCalculation ? "true" : undefined}
+        data-aggregate-finalize={finalize ? "true" : undefined}
       >
-        {finalCalculation ??
-          (activity?.kind === "emit"
-            ? `Groups emitted · ${reason}`
-            : activity
-              ? `Key lookup · ${activity.kind === "merge" ? "partial states" : "input batch"}`
-              : "")}
+        {finalize ?? explanation}
       </text>
       <SourceRowChips
         inputRows={inputRows}
-        focus={focus}
-        phase={activity?.phase ?? 0}
+        focus={lookup}
+        phase={phase}
         width={width}
         sourceY={sourceY}
         clipId={`${id}-entry`}
@@ -245,17 +396,7 @@ export const AggregateStateFlow = ({
         textAnchor="middle"
         className="aggregate-activity-small"
       >
-        {pendingPressure
-          ? "Memory pressure · flush next"
-          : ended
-            ? "Input complete"
-            : closedStation
-              ? `Station ${closedStation} closed · ${activity!.outputs.length} counts`
-              : partialCluster
-                ? "Keep this station’s hours open"
-                : activeGroup
-                  ? "Keep the unfinished group"
-                  : "Batch explanation · illustrative"}
+        {caption}
       </text>
     </g>
   );

@@ -19,6 +19,7 @@ import {
 } from "../../presentation/colors.ts";
 import { transferPositions } from "../../presentation/batchFlow.ts";
 import { DataBatch } from "../common/DataBatch.tsx";
+import { bufferCaption } from "../common/OutputBuffer.tsx";
 
 export const number = (value: number) => value.toLocaleString("en-US");
 export const rowCount = (rows: number) =>
@@ -64,7 +65,7 @@ const partitionX = (p: number) => 344 + p * 166;
 const height = 62;
 const gap = 96;
 const pitch = height + gap;
-const routingHeight = 76;
+export const routingHeight = 76;
 const width = 932;
 const inputSpace = 96;
 const outputSpace = 112;
@@ -74,11 +75,17 @@ const caption = (
   node: PeakNode,
   state: Snapshot["nodes"][string][number],
   assigned: number,
+  working: boolean,
+  sending: boolean,
 ) => {
-  if (state.ended) return "End of stream";
+  if (state.ended) return sending ? "Sending final batch" : "End of stream";
   if (node.id === "scan") return `${state.returned}/${assigned} batches`;
+  if (working && !state.inputRows && !state.returned) {
+    if (node.op === "AggregateExec") return "Aggregating";
+    if (node.op === "RepartitionExec") return "Routing";
+    return "Projecting";
+  }
   if (state.pressureFlush) return "Flushed · table cleared";
-  if (state.bufferedRows) return `${number(state.bufferedRows)} buffered`;
   if (
     node.op === "AggregateExec" &&
     node.clustering === "Full" &&
@@ -144,28 +151,42 @@ const PeakBatch = ({
 // The fan-out belongs to the output side of the exchange. Fragments meet at
 // their destination before the assembled batch travels to the final aggregate.
 // Muted links show the topology, not traffic or observed hash buckets.
-const HashRoutes = ({
+type RoutingRound = {
+  partition: number;
+  start: number;
+  at: number;
+  until: number;
+  routes?: { to: number }[];
+};
+
+export const HashRoutes = ({
+  id,
   events,
   time,
   reduced,
+  outputX = partitionX,
+  inputX = outputX,
 }: {
-  events: TimedPeakEvent[];
+  id: string;
+  events: RoutingRound[];
   time: number;
   reduced: boolean;
+  outputX?: (p: number) => number;
+  inputX?: (p: number) => number;
 }) => {
   // Successive pressure flushes reuse the same links. Draw each link
   // once, with only the current routing round's activity.
-  const current = new Map<number, TimedPeakEvent>();
+  const current = new Map<number, RoutingRound>();
   for (const event of events) {
     if (event.routes && (event.start <= time || !current.has(event.partition)))
       current.set(event.partition, event);
   }
   return (
-    <g data-routing={events[0].node} pointerEvents="none">
-      {[...current.values()].flatMap((event) =>
-        event.routes!.map(({ from, to }) => {
-          const x = partitionX(from),
-            dest = partitionX(to);
+    <g data-routing={id} pointerEvents="none">
+      {[...current.entries()].flatMap(([from, event]) =>
+        event.routes!.map(({ to }) => {
+          const x = inputX(from),
+            dest = outputX(to);
           const routing = time >= event.start && time < event.at;
           const active = time >= event.start && time < event.until;
           const progress = (time - event.start) / (event.at - event.start);
@@ -395,6 +416,9 @@ export const PeakDiagram = ({
                     const x = partitionX(p),
                       color = PARTITION_COLORS[p];
                     const work = updates.find((e) => e.partition === p);
+                    const showBuffer =
+                      state.bufferedRows > 0 ||
+                      (run.pressure && node.id === "hash-count");
                     return (
                       <g key={p} transform={`translate(${x} 0)`}>
                         <rect
@@ -406,6 +430,9 @@ export const PeakDiagram = ({
                           rx="5"
                           fill={COLORS.activitySurface}
                           stroke={COLORS.border}
+                          strokeDasharray={
+                            state.bufferedRows ? "4 3" : undefined
+                          }
                         />
                         {work && !reduced && (
                           <circle
@@ -431,22 +458,22 @@ export const PeakDiagram = ({
                           {rowCount(state.outputRows)}
                         </text>
                         <text
+                          data-buffer-caption={showBuffer ? "" : undefined}
                           x="0"
                           y="44"
                           fontSize="11.5"
                           textAnchor="middle"
                           fill={COLORS.muted}
                         >
-                          {state.ended &&
-                          transfers.some((e) => e.partition === p)
-                            ? "Sending final batch"
-                            : work && !state.inputRows && !state.returned
-                              ? node.op === "AggregateExec"
-                                ? "Aggregating"
-                                : isHash
-                                  ? "Routing"
-                                  : "Projecting"
-                              : caption(node, state, run.scan[p].length)}
+                          {showBuffer
+                            ? bufferCaption(state.bufferedRows, run.batchSize)
+                            : caption(
+                                node,
+                                state,
+                                run.scan[p].length,
+                                !!work,
+                                transfers.some((e) => e.partition === p),
+                              )}
                         </text>
                       </g>
                     );
@@ -454,6 +481,7 @@ export const PeakDiagram = ({
                 </g>
                 {isHash && (
                   <HashRoutes
+                    id={node.id}
                     events={run.events.filter((e) => e.node === node.id)}
                     time={time}
                     reduced={reduced}

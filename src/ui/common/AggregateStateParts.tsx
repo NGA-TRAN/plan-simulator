@@ -3,19 +3,13 @@
  * rows and completion receipts, live sum/count calculation card, and incoming
  * source row chips.
  */
-import type {
-  AggregateGroup,
-  AggregateRow,
-  AggregateRun,
-} from "../../core/aggregate.ts";
+import type { AggregateRow, AggregateRun } from "../../core/aggregate.ts";
 import { COLORS } from "../../presentation/colors.ts";
 import {
   aggregateKeyLabel,
-  groupLabel,
   numberLabel,
   stateLabel,
 } from "../lessons/aggregate/aggregatePresentation.ts";
-import type { aggregateActivity } from "./aggregateActivity.ts";
 import { InspectMark } from "./Inspection.tsx";
 import { inspectAction } from "./inspectAction.ts";
 
@@ -40,9 +34,12 @@ export const AGGREGATE_LAYOUT = {
 } as const;
 
 export type KeyColor = { fill: string; text: string };
-export type AggregateActivity = NonNullable<
-  ReturnType<typeof aggregateActivity>
->;
+export type DisplayGroup = {
+  key: string;
+  label: string;
+  description: string;
+  inspect: () => void;
+};
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
@@ -130,37 +127,19 @@ export const RoutingPaths = ({
 /** Renders the active group / hash-table entries and any dashed completion receipt. */
 export const GroupRows = ({
   groups,
-  stations,
-  onSelect,
-  run,
-  partition,
-  time,
-  ended,
-  activity,
+  empty,
   focus,
   receipt,
-  state,
-  output,
-  reason,
   x,
   top,
   rowWidth,
   rowY,
   colorForKey,
 }: {
-  groups: AggregateGroup[];
-  stations: boolean;
-  onSelect: (rows: AggregateRow[]) => void;
-  run: AggregateRun;
-  partition: number;
-  time: number;
-  ended: boolean;
-  activity: AggregateActivity | undefined;
+  groups: DisplayGroup[];
+  empty: string;
   focus: string | undefined;
-  receipt: boolean;
-  state: AggregateGroup | undefined;
-  output: AggregateRow | undefined;
-  reason: string;
+  receipt?: string;
   x: number;
   top: number;
   rowWidth: number;
@@ -171,28 +150,17 @@ export const GroupRows = ({
     {groups.length ? (
       groups.map((group, index) => {
         const color = colorForKey(group.key);
-        const selected = !!activity && focus === group.key;
-        const label = aggregateKeyLabel(group.key);
-        const inspect = () =>
-          onSelect(
-            run.inputs[partition]
-              .flatMap((batch) => batch.rows)
-              .filter(
-                (row) =>
-                  row.key === group.key &&
-                  row.lineage.some((id) => group.lineage.includes(id)),
-              ),
-          );
+        const selected = focus === group.key;
         return (
           <g
             key={group.key}
-            {...inspectAction(inspect)}
+            {...inspectAction(group.inspect)}
             className="aggregate-batch"
-            aria-label={`Inspect group ${label} · ${groupLabel(group, run.config.fn, true)}`}
+            aria-label={`Inspect group ${group.description}`}
             data-group-key={group.key}
             data-aggregate-highlight={selected}
           >
-            <title>Inspect rows contributing to {label}</title>
+            <title>Inspect rows contributing to {group.label}</title>
             <rect
               x={x - rowWidth / 2}
               y={rowY(index)}
@@ -211,7 +179,7 @@ export const GroupRows = ({
               fontSize="11"
               fontWeight="600"
             >
-              {label} · {groupLabel(group, run.config.fn, stations)}
+              {group.label}
             </text>
             <InspectMark
               x={x + rowWidth / 2 - 7}
@@ -229,21 +197,10 @@ export const GroupRows = ({
         fill={COLORS.muted}
         fontSize="10"
       >
-        {ended
-          ? "Complete"
-          : run.events.some(
-                (event) =>
-                  event.partition === partition &&
-                  event.kind === "output" &&
-                  event.at <= time,
-              )
-            ? "Cleared · ready for input"
-            : time === 0
-              ? "Waiting for input"
-              : "No active group"}
+        {empty}
       </text>
     )}
-    {receipt && state && focus && output && (
+    {receipt && focus && (
       <g data-aggregate-completed={focus}>
         <rect
           x={x - rowWidth / 2}
@@ -262,13 +219,7 @@ export const GroupRows = ({
           textAnchor="middle"
           className="aggregate-activity-small"
         >
-          {aggregateKeyLabel(focus)}{" "}
-          {output.kind === "state"
-            ? "state emitted"
-            : stations
-              ? "done"
-              : "complete"}{" "}
-          · {reason}
+          {receipt}
         </text>
       </g>
     )}
@@ -277,29 +228,21 @@ export const GroupRows = ({
 
 /** Displays the live update or emission equation for the focused group. */
 export const CalculationBox = ({
-  activity,
-  state,
-  previous,
-  output,
+  calculation,
   focus,
-  ended,
-  run,
+  fn,
   x,
   width,
   y,
 }: {
-  activity: AggregateActivity | undefined;
-  state: AggregateGroup | undefined;
-  previous: AggregateGroup | undefined;
-  output: AggregateRow | undefined;
+  calculation: string | { title: string; value: string; countUpdate?: string };
   focus: string | undefined;
-  ended: boolean;
-  run: AggregateRun;
+  fn: AggregateRun["config"]["fn"];
   x: number;
   width: number;
   y: number;
 }) => {
-  if (!activity || !state) {
+  if (typeof calculation === "string") {
     return (
       <text
         x={x}
@@ -307,30 +250,10 @@ export const CalculationBox = ({
         textAnchor="middle"
         className="aggregate-activity-small"
       >
-        {ended
-          ? "All groups finished"
-          : run.config.mode === "final"
-            ? "Merge states by key"
-            : "Input key → group update"}
+        {calculation}
       </text>
     );
   }
-  const { fn } = run.config;
-  const countUpdate = `n ${previous?.count ?? 0} + ${state.count - (previous?.count ?? 0)} = ${state.count}`;
-  let calculation: string;
-  if (activity.kind === "emit") calculation = groupLabel(state, fn);
-  else if (fn === "COUNT") calculation = countUpdate;
-  else if (fn === "MAX") {
-    const candidates = previous?.max === undefined ? [] : [previous.max];
-    for (const row of activity.inputs) {
-      if (row.key !== focus) continue;
-      if (row.kind === "raw") candidates.push(row.value);
-      if (row.kind === "state" && row.fn === "MAX") candidates.push(row.max);
-    }
-    calculation = `max(${candidates.map(numberLabel).join(", ")}) = ${numberLabel(state.max!)}`;
-  } else
-    calculation = `Σ ${numberLabel(previous?.sum ?? 0)} + ${numberLabel(state.sum - (previous?.sum ?? 0))} = ${numberLabel(state.sum)}`;
-
   return (
     <g data-aggregate-calculation={focus}>
       <rect
@@ -349,13 +272,7 @@ export const CalculationBox = ({
         textAnchor="middle"
         className="aggregate-activity-label"
       >
-        {activity.kind === "emit"
-          ? output?.kind === "state"
-            ? "Emit partial state"
-            : "Produce final value"
-          : activity.kind === "merge"
-            ? `Merge state · ${focus}`
-            : `Update group · ${aggregateKeyLabel(state.key)}`}
+        {calculation.title}
       </text>
       <text
         x={x}
@@ -368,9 +285,9 @@ export const CalculationBox = ({
         data-aggregate-count-update={fn === "COUNT" ? "true" : undefined}
         data-aggregate-max-update={fn === "MAX" ? "true" : undefined}
       >
-        {calculation}
+        {calculation.value}
       </text>
-      {activity.kind !== "emit" && run.config.fn === "AVG" && (
+      {calculation.countUpdate && (
         <text
           x={x}
           y={y + 36}
@@ -378,7 +295,7 @@ export const CalculationBox = ({
           className="aggregate-activity-small"
           data-aggregate-count-update="true"
         >
-          {countUpdate}
+          {calculation.countUpdate}
         </text>
       )}
     </g>

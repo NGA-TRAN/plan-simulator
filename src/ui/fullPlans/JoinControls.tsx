@@ -15,7 +15,7 @@ import {
 } from "../../core/fullPlans/joinPreview.ts";
 import { usePlayback } from "../common/usePlayback.ts";
 import { initialView, type View } from "./PlanViewport.tsx";
-import { ComparisonControls } from "./PeakComparison.tsx";
+import { ComparisonControls, MilestoneMenu } from "./PeakComparison.tsx";
 import { number } from "./PeakDiagram.tsx";
 import { PlanTransport } from "./PlanTransport.tsx";
 
@@ -51,7 +51,6 @@ export function useJoinPlan(layout: FullPlanLayout) {
   const player = usePlayback(run.duration, run);
   const frame = joinPreviewFrame(run, player.time);
   const [selected, select] = useState<BranchId>("join");
-  const [treeOpen, setTree] = useState(false);
   const [view, setView] = useState<View>(() => ({
     ...initialView(true),
     zoom: 0.9,
@@ -75,8 +74,6 @@ export function useJoinPlan(layout: FullPlanLayout) {
     frame,
     selected,
     select,
-    treeOpen,
-    setTree,
     view,
     setView,
     focused,
@@ -102,7 +99,10 @@ const milestones = [
     time: (run: JoinPreview) => run.firstStation,
   },
   { label: "All results", time: (run: JoinPreview) => run.duration },
-];
+].map(({ label, time }) => ({
+  label,
+  step: (run: JoinPreview) => run.stops.indexOf(time(run)),
+}));
 
 export const JoinComparison = ({
   mixed,
@@ -125,10 +125,7 @@ export const JoinComparison = ({
     <ComparisonControls
       both={[mixed, sorted]}
       takeaway={takeaway}
-      milestones={milestones.map(({ label, time }) => ({
-        label,
-        step: (run: JoinPreview) => run.stops.indexOf(time(run)),
-      }))}
+      milestones={milestones}
       note="Only rides count toward input progress. Both plans also read 24 stations. Steps illustrate execution, not elapsed time."
     />
   );
@@ -297,22 +294,9 @@ export const JoinControls = ({
               <button onClick={() => seek(run.firstReturn + run.transfer / 2)}>
                 First batch to MAX
               </button>
+              <MilestoneMenu plans={[plan]} milestones={milestones} />
             </>
           )}
-          <select
-            aria-label="Jump to milestone"
-            value=""
-            onChange={(e) => seek(milestones[Number(e.target.value)].time(run))}
-          >
-            <option value="" disabled>
-              Jump to milestone…
-            </option>
-            {milestones.map(({ label }, i) => (
-              <option key={label} value={i}>
-                {label}
-              </option>
-            ))}
-          </select>
           <button onClick={() => open(true)}>View results</button>
         </div>
       </div>

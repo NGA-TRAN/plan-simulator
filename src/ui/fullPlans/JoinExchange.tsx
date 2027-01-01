@@ -1,16 +1,14 @@
 import { useId, type ReactNode } from "react";
 import type { StationExchange } from "../../core/fullPlans/joinExchange.ts";
 import type { PlanBatch } from "../../core/planStream.ts";
+import { repartitionSnapshot } from "../../core/repartition.ts";
 import { transfer } from "../../core/fullPlans/peakPlayback.ts";
 import { transferPositions } from "../../presentation/batchFlow.ts";
-import {
-  COLORS,
-  PARTITION_COLORS,
-  dataInk,
-} from "../../presentation/colors.ts";
-import { DataBatch, RowBatch } from "../common/DataBatch.tsx";
+import { PARTITION_COLORS, dataInk } from "../../presentation/colors.ts";
+import { DataBatch } from "../common/DataBatch.tsx";
 import { StationRows } from "../common/StationFlow.tsx";
-import { repartitionRouteRows } from "../lessons/repartition/repartitionPresentation.ts";
+import { RepartitionOperator } from "../lessons/repartition/RepartitionDiagram.tsx";
+import { exchangeBottom, PeakAssembly, PeakRoutes } from "./PeakExchange.tsx";
 
 const x = (p: number, count: number) => 10 + ((p + 0.5) * 880) / count;
 
@@ -28,6 +26,10 @@ export const JoinExchange = ({
   open: (title: string, content: ReactNode) => void;
 }) => {
   const { inputs, outputs, key, work } = exchange;
+  const snapshot = repartitionSnapshot(exchange.run, time);
+  const active = work.filter(
+    ({ batch }) => batch.start <= time && time < batch.at,
+  );
   const clip = useId().replace(/:/g, "");
   const columns = key === "id" ? ["id", "name"] : ["station_id", "trips"];
   const inspect = (batch: PlanBatch) =>
@@ -48,7 +50,11 @@ export const JoinExchange = ({
           : 0;
       return (
         <g key={p} transform={`translate(${x(p, parts.length)},0)`}>
-          <text y={input ? 292 : 61} fill={dataInk(color)} fontWeight="650">
+          <text
+            y={input ? exchangeBottom - 18 : -120}
+            fill={dataInk(color)}
+            fontWeight="650"
+          >
             {input ? "Input" : "Output"} P{p} · {count}{" "}
             {input ? "read" : "returned"}
           </text>
@@ -57,7 +63,7 @@ export const JoinExchange = ({
               [batch],
               time,
               transfer,
-              input ? 416 : 0,
+              input ? exchangeBottom + 106 : 0,
               106,
               () => 45,
               reduced,
@@ -92,92 +98,60 @@ export const JoinExchange = ({
       <div className="operator-flow-scroll">
         <svg
           className="fp-streams"
-          viewBox="0 -110 900 535"
+          viewBox={`0 -146 900 ${exchangeBottom + 266}`}
           style={{ minWidth: 765, maxWidth: 900 }}
           textAnchor="middle"
           role="group"
           aria-label={`RepartitionExec by ${key}`}
         >
           <clipPath id={clip}>
-            <rect x={-80} y={310} width={160} height={106} />
+            <rect x={-80} y={exchangeBottom} width={160} height={106} />
             <rect x={-80} y={-106} width={160} height={106} />
           </clipPath>
-          <rect
+          <RepartitionOperator
             x={8}
-            y={0}
+            top={0}
             width={884}
-            height={310}
-            rx={12}
-            data-surface="operator"
-            fill={COLORS.operatorSurface}
-            stroke={COLORS.operatorBorder}
+            bottom={exchangeBottom}
+            mode={`HASH · ${key}`}
           />
-          <text x={450} y={28} fontSize={16} fontWeight="650">
-            RepartitionExec · Hash({key})
-          </text>
           {streams(inputs, true)}
           {streams(outputs, false)}
-          {work.map(({ input, batch, routes }) => {
-            const progress = Math.min(
-              1,
-              Math.max(0, (time - batch.start) / (batch.at - batch.start)),
-            );
-            const active = time >= batch.start && time < batch.at;
-            const samples = routes.map((e) => e.rows![0]);
-            const source = {
-              x: x(input, inputs.length),
-              bottom: 270,
-              step: 20,
-            };
-            return routes.map((route, i) => {
-              const output = route.output!;
-              const color = PARTITION_COLORS[input];
-              const target = {
-                x: x(output, outputs.length),
-                top: 78 + input * 20,
-                step: 20,
-              };
-              const row = samples[i];
-              const [point] = repartitionRouteRows(
-                [row],
-                samples,
-                reduced ? 1 : progress,
-                source,
-                target,
-              );
-              return (
-                <g key={`${input}-${output}`} data-route={`${input}-${output}`}>
-                  <path
-                    d={`M${source.x} ${source.bottom - (samples.length - i) * 20} L${target.x} ${target.top}`}
-                    stroke={active ? color : COLORS.edge}
-                    opacity={active ? 0.7 : 0.25}
-                    strokeDasharray={active ? undefined : "4 4"}
-                  />
-                  {active && (
-                    <RowBatch
-                      kind="row"
-                      className="repartition-batch"
-                      x={point.x}
-                      y={point.y}
-                      rowStep={20}
-                      width={46}
-                      label={`Inspect P${input} → P${output}`}
-                      rows={[
-                        {
-                          id: row.id,
-                          key: row.key,
-                          text: row.key,
-                          color,
-                          textColor: COLORS.onData,
-                        },
-                      ]}
-                      onInspect={() => inspect(inputs[input])}
-                    />
-                  )}
-                </g>
-              );
-            });
-          })}
+          {snapshot.outputs.map((state, p) => (
+            <g key={p} transform={`translate(${x(p, outputs.length)},0)`}>
+              <PeakAssembly
+                partition={p}
+                held={state.buffered.length}
+                target={exchange.batchSize}
+                done={state.done}
+                routing={active.some(({ routes }) =>
+                  routes.some((r) => r.output === p),
+                )}
+                sent={
+                  state.done && time < outputs[p].at + transfer
+                    ? state.rows.length
+                    : undefined
+                }
+              />
+            </g>
+          ))}
+          {active.map(({ input, batch, routes }) => (
+            <PeakRoutes
+              key={input}
+              from={input}
+              sourceX={x(input, inputs.length)}
+              targetX={(to) => x(to, outputs.length)}
+              routes={routes.map((route) => ({
+                to: route.output!,
+                sample: route.rows![0],
+                count: route.rows!.length,
+              }))}
+              progress={
+                reduced ? 1 : (time - batch.start) / (batch.at - batch.start)
+              }
+              inspect={() => inspect(inputs[input])}
+            />
+          ))}
         </svg>
       </div>
       <p className="fp-note">

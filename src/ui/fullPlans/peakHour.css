@@ -364,6 +364,58 @@
 .fp-plan .fp-follow {
   margin-left: auto;
 }
+.fp-plan-guide {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 24px;
+  padding: 7px 18px;
+  background: var(--accent-surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.fp-flow-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.fp-plan-guide .inspect-hint {
+  display: inline;
+  font: inherit;
+  color: inherit;
+}
+.fp-plan-guide .inspect-hint svg {
+  vertical-align: middle;
+}
+.fp-flow-direction span,
+.fp-plan-guide strong {
+  color: var(--accent);
+  font-weight: 700;
+}
+.fp-flow-direction span {
+  font-size: 20px;
+  line-height: 1;
+}
+.fp-touch-action {
+  display: none;
+}
+@media (pointer: coarse) {
+  .fp-mouse-action {
+    display: none;
+  }
+  .fp-touch-action {
+    display: inline;
+  }
+}
+@container plan (max-width: 680px) {
+  .fp-plan-guide {
+    font-size: 13px;
+    column-gap: 16px;
+    padding-inline: 12px;
+  }
+}
 .fp-tree {
   overflow: auto;
   max-height: min(32vh, 252px);
@@ -437,6 +489,10 @@
     min-height: 252px;
     max-height: none;
   }
+  /* The mixed join has two more operators than the two-aggregate plan. */
+  .fp-join-preview .fp-compare .fp-tree {
+    min-height: 304px;
+  }
   .fp-compare .fp-tree button {
     grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: 12px;
@@ -454,6 +510,11 @@
   .fp-workspace:not(:has(.fp-tracker)) .fp-plan:has(.fp-tree) {
     display: grid;
     grid-template-columns: 282px minmax(0, 1fr);
+  }
+  .fp-workspace:not(:has(.fp-tracker)) .fp-plan:has(.fp-tree) .fp-plan-guide {
+    display: grid;
+    grid-template-columns: subgrid;
+    column-gap: 0;
   }
   .fp-plan .fp-heading {
     grid-column: 1 / -1;
@@ -524,6 +585,13 @@
 }
 .fp-streams {
   width: 100%;
+}
+.fp-streams .aggregate-activity-label {
+  font-size: 11px;
+}
+.fp-streams .aggregate-activity-small,
+.fp-streams .repartition-assembly-label {
+  font-size: 10px;
 }
 .fp-node,
 .fp-batch {
@@ -751,6 +819,12 @@
   .fp-heading {
     padding: 12px;
     gap: 6px;
+  }
+  .fp-plan .fp-heading > .button {
+    padding-inline: 7px;
+  }
+  .fp-zoom {
+    gap: 3px;
   }
   .fp-summary {
     font-size: 12px;
