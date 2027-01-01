@@ -41,6 +41,15 @@ test("sorted join: separate station and ride branches converge on matching parti
     from("stations").map((b) => b.rows),
     [2, 6, 7, 9],
   );
+  assert.deepEqual(
+    from("stations").map((b) => b.at),
+    [1, 1, 1, 1],
+  );
+  const firstReads = run.ready.map(
+    (_, p) => from("scan").find((b) => b.source === p)!.at,
+  );
+  assert.equal(new Set(firstReads).size, 1);
+  assert.ok(firstReads.every((at, p) => at > run.ready[p]));
   assert.equal(
     from("scan").reduce((n, b) => n + b.rows, 0),
     81920,
@@ -75,6 +84,30 @@ test("sorted join: separate station and ride branches converge on matching parti
 });
 
 for (const layout of ["original", "ranges"] as const) {
+  test(`${layout} MAX accepts only returned join batches after their transfer`, () => {
+    const run = joinPreview(undefined, layout);
+    const returns = run.transfers.filter((b) => b.from === "join");
+    for (const time of [...run.stops, ...returns.map((b) => b.until), 0]) {
+      const overview = joinPreviewFrame(run, time);
+      const { snapshot, frame } = joinRideFocus(run, time);
+      for (const [p, part] of overview.parts.entries()) {
+        const outputs = overview.join.outputs[p];
+        assert.equal(part.buffered, overview.join.buffered[p].length);
+        assert.equal(part.returned, outputs.flatMap((b) => b.rows).length);
+        const max = snapshot.nodes.max[p];
+        const working = frame.working.find(
+          (e) => e.node === "max" && e.partition === p,
+        );
+        const accepted = max.inputRows + (working?.input?.rows ?? 0);
+        const inFlight = overview.flights
+          .filter((b) => b.from === "join" && b.source === p)
+          .reduce((sum, b) => sum + b.rows, 0);
+        assert.equal(accepted + inFlight, part.returned);
+        assert.equal(max.outputRows, part.rows.max);
+      }
+    }
+  });
+
   test(`${layout} follows the supplied branches through the join, MAX and final projection`, () => {
     const run = joinPreview(undefined, layout);
     const mixed = layout === "original";
@@ -101,6 +134,8 @@ for (const layout of ["original", "ranges"] as const) {
       mixed ? [1] : [1, 1, 1, 1],
     );
     assert.equal(run.operator.run.probe.batches.flat().length, mixed ? 4 : 82);
+    for (const event of run.rides.events.filter((e) => e.routes?.length))
+      assert.ok(run.stops.some((t) => t > event.start && t < event.at));
     const outputs = run.transfers.filter((b) => b.from === "result");
     assert.equal(outputs.length, mixed ? 4 : 8);
     assert.equal(
@@ -214,7 +249,7 @@ test("matches remain buffered until each probe ends; rewind never exposes future
   const run = joinPreview();
   const first = joinPreviewFrame(run, run.firstMatch);
   assert.ok(first.matched > 0);
-  assert.equal(first.probeBatches, 1);
+  assert.equal(first.probeBatches, 3);
   assert.equal(first.joinBatches, 0);
   assert.equal(first.buffered, first.matched);
   assert.equal(first.returned, 0);

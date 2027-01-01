@@ -126,10 +126,15 @@ test("compare corresponding work and milestones, not step numbers", async ({
   page,
 }) => {
   await page.goto("/?lesson=bike-share-hourly-peak");
+  const menus = page.getByRole("combobox", { name: /milestone/ });
+  await expect(menus).toHaveCount(1);
+  await menus.selectOption({ label: "First hourly counts" });
+  await expect(page.getByRole("slider")).not.toHaveValue("0");
   await expect(
     page.getByRole("button", { name: "Open in Query Engine" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  await expect(menus).toHaveCount(1);
   const mixed = page.getByRole("region", {
     name: "2 mixed-station partitions",
   });

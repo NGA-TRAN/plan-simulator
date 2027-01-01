@@ -39,23 +39,45 @@ test("mixed pressure is opt-in, can be rewound and does not change sorted playba
   await partial.dblclick();
   const p0 = page.locator('[data-partition="0"]');
   await expect(p0).toContainText("Table cleared · 0 groups");
+  await expect(p0.locator("[data-aggregate-completed]")).toContainText(
+    "pressure",
+  );
   await page.getByRole("button", { name: "Previous step" }).click();
   await expect(p0).toContainText("486 open groups");
+  await expect(p0.locator('[data-pressure-pending="true"]')).toBeVisible();
+  await expect(p0.locator("[data-group-key]").first()).toBeVisible();
   await expect(p0.locator('[data-stage="output"]')).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Focus operator" })
     .selectOption("hash-count");
   await page.getByRole("button", { name: "First full batch" }).click();
-  await expect(p0).toContainText("416 / 1,024 buffered");
+  await expect(page.getByTestId("repartition-operator")).toBeVisible();
+  await expect(p0.locator("[data-assembly-reason]")).toContainText("assembled");
+  const step = await slider.inputValue();
+  const buffers = page.locator("[data-buffer-caption]");
+  await expect(buffers).toHaveText(
+    [416, 440, 440, 440].map((n) => `Buffered · ${n} / 1,024`),
+  );
+  const held = await buffers.allTextContents();
+  await page.getByRole("button", { name: "Back to plan" }).click();
+  const exchange = page.locator('[data-plan-node="hash-count"]');
+  await expect(slider).toHaveValue(step);
+  await expect(exchange.locator("[data-buffer-caption]")).toHaveText(held);
+  await expect(exchange.getByText("1,024 rows", { exact: true })).toHaveCount(
+    4,
+  );
+  await exchange.press("Enter");
+  await expect(slider).toHaveValue(step);
+  await expect(p0).toContainText("1,024 rows returned");
   await expect(p0.locator('[data-stage="output"]')).toContainText("1,024 rows");
   await expect(page.locator("[data-route]")).toHaveCount(16);
   await page.getByRole("button", { name: "Previous step" }).click();
-  await expect(p0).toContainText("416 / 1,024 buffered");
+  await expect(p0).toContainText("Buffered · 416 / 1,024");
   await page.getByRole("button", { name: "Previous step" }).click();
   // Another scan return now overlaps the first full exchange output.
   await expect(p0.locator('[data-stage="output"]')).toHaveCount(1);
   await page.getByRole("button", { name: "Previous step" }).click();
-  await expect(p0).toContainText("960 / 1,024 buffered");
+  await expect(p0).toContainText("Buffered · 960 / 1,024");
   await expect(p0.locator('[data-stage="output"]')).toHaveCount(0);
   const stopped = await slider.inputValue();
   await page.getByRole("radio", { name: /sorted/ }).check();
@@ -68,7 +90,7 @@ test("mixed pressure is opt-in, can be rewound and does not change sorted playba
   await expect(page.getByRole("region", { name: "Progress" })).toContainText(
     "486 completed hourly counts · 22 stations ready",
   );
-  await expect(p0).toContainText("0 / 1,024 buffered");
+  await expect(p0).toContainText("Buffered · 0 / 1,024");
   await expect(page.locator("[data-stage],[data-route]")).toHaveCount(0);
   await exercise.uncheck();
   await expect(slider).toHaveValue("0");
@@ -534,8 +556,18 @@ test("operator focus follows the plan clock and restores the viewport", async ({
   const count = page.locator('[data-plan-node="count"]');
   await count.dblclick();
   const focus = page.getByRole("region", { name: "Operator details" });
-  await expect(focus).toContainText("AggregateExec");
-  await expect(focus).toContainText("1,024 + 342 = 1,366");
+  await expect(focus.getByTestId("aggregate-operator")).toBeVisible();
+  const partition = focus.locator('[data-state-partition="0"]');
+  await expect(
+    partition.locator("[data-aggregate-count-update]"),
+  ).toContainText("1,024 + 342 = 1,366");
+  await expect(partition.locator("[data-aggregate-completed]")).toContainText(
+    "key change",
+  );
+  await expect(partition.locator("[data-group-key]")).toHaveCount(1);
+  await partition.locator("[data-group-key]").press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Station 1");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Previous step" }).click();
   await expect(focus).not.toContainText("1,366");
   await page.keyboard.press("Escape");

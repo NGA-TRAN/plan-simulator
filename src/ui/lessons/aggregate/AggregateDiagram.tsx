@@ -90,6 +90,65 @@ const Batch = ({
   );
 };
 
+export const AggregateOperator = ({
+  x,
+  top,
+  width,
+  bottom,
+  mode,
+  keys,
+  expression,
+}: {
+  x: number;
+  top: number;
+  width: number;
+  bottom: number;
+  mode: string;
+  keys: string;
+  expression: string;
+}) => {
+  const center = x + width / 2;
+  return (
+    <>
+      <rect
+        x={x}
+        y={top}
+        width={width}
+        height={bottom - top}
+        rx="12"
+        data-surface="operator"
+        fill={COLORS.operatorSurface}
+        stroke={COLORS.operatorBorder}
+        data-testid="aggregate-operator"
+      />
+      <text
+        x={center}
+        y={top + 26}
+        textAnchor="middle"
+        className="operator-title"
+      >
+        AggregateExec
+      </text>
+      <text
+        x={center}
+        y={top + 45}
+        textAnchor="middle"
+        className="repartition-mode-badge"
+      >
+        Mode: {mode}
+      </text>
+      <g textAnchor="middle" fontSize="13" fontWeight="650" fill={COLORS.ink}>
+        <text x={center} y={top + 64}>
+          GROUP BY {keys}
+        </text>
+        <text x={center} y={top + 81}>
+          {expression}
+        </text>
+      </g>
+    </>
+  );
+};
+
 export const AggregateDiagram = ({
   run,
   stations,
@@ -246,41 +305,15 @@ export const AggregateDiagram = ({
           </g>
         );
       })}
-      <rect
-        x="12"
-        y={OPERATOR_TOP}
+      <AggregateOperator
+        x={12}
+        top={OPERATOR_TOP}
         width={svgWidth - 24}
-        height={operatorBottom - OPERATOR_TOP}
-        rx="12"
-        data-surface="operator"
-        fill={COLORS.operatorSurface}
-        stroke={COLORS.operatorBorder}
-        data-testid="aggregate-operator"
+        bottom={operatorBottom}
+        mode={aggregateModeName(run.config)}
+        keys={stations ? RIDE_KEY : "key"}
+        expression={aggregateExpression(run.config, stations)}
       />
-      <text
-        x={svgWidth / 2}
-        y={OPERATOR_TOP + 26}
-        textAnchor="middle"
-        className="operator-title"
-      >
-        AggregateExec
-      </text>
-      <text
-        x={svgWidth / 2}
-        y={OPERATOR_TOP + 45}
-        textAnchor="middle"
-        className="repartition-mode-badge"
-      >
-        Mode: {aggregateModeName(run.config)}
-      </text>
-      <g textAnchor="middle" fontSize="13" fontWeight="650" fill={COLORS.ink}>
-        <text x={svgWidth / 2} y={OPERATOR_TOP + 64}>
-          GROUP BY {stations ? RIDE_KEY : "key"}
-        </text>
-        <text x={svgWidth / 2} y={OPERATOR_TOP + 81}>
-          {aggregateExpression(run.config, stations)}
-        </text>
-      </g>
       {snapshot.groups.map((groups, p) => (
         <AggregateStateFlow
           key={p}

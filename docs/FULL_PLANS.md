@@ -72,15 +72,18 @@ It tracks the furthest operator reached even if earlier operators are still
 working. Pan, scroll or select an operator to take control of the viewport.
 Re-enable **Follow flow** to catch up without seeking the simulation.
 
-**Plan tree** opens an optional root-first outline, in the same order as the
+**Plan tree** shows a root-first outline, in the same order as the
 physical plan in **View SQL & plan**. The animation still flows upward. Each
 entry shows the physical name, what distinguishes it from similar operators
 and its state on this playhead: Waiting, Active (started but not fully
 drained) or Done. Active does not mean a worker is currently using the CPU.
 Click to locate an operator without seeking or pausing. The outline sits
-beside the animation on wide screens and above it in narrow panes. In
-Compare, each plan has its own toggle. Open both trees to compare operators
-side by side. Each layout remembers its open state and selected operator.
+beside the animation on wide screens and above it in narrow panes. In both
+lessons, trees default to open when the lesson is at least 980 CSS pixels
+wide and collapsed otherwise. Compare uses the whole lesson width, not each
+pane's width. Once toggled, each lesson and layout remembers its own choice
+across resizes, layout changes, lesson switches and tool navigation while
+the embed stays mounted.
 
 Double-click an operator, tap it, press Enter or Space, or select it and
 choose **Inspect operator**. Use **Jump to operator** in details to switch
@@ -96,8 +99,10 @@ Opening a batch or the SQL dialog pauses playback for reading.
   scan partitions.
 - `ProjectionExec` animates the first three rows using the Basic Operators
   column view. Select a batch for all values.
-- `AggregateExec` uses the shared group lookup paths and incoming chips to
-  explain a COUNT or MAX update per partition. A scan chip represents a
+- `AggregateExec` uses the Basic Operators group table, lookup paths, chips,
+  completion receipts and equations to explain COUNT or MAX per partition.
+  Select an open group to inspect the full table when only a sample of
+  up to five groups is visible. A scan chip represents a
   station/hour contribution within the batch, not a single ride. Final
   chips represent typed partial states. The [parity tests](../tests/core/peakAggregate.test.ts)
   feed the same inputs and clock to Basic Operators' `prepareAggregate`,
@@ -106,8 +111,9 @@ Opening a batch or the SQL dialog pauses playback for reading.
 - In the overview, `RepartitionExec` routes fragments above the exchange,
   where they meet by destination before flowing up to `FinalPartitioned`.
   Muted paths show connections, not moving data. Focus animates one example
-  key per modeled route with the Basic Operators routing geometry. `1@00`
-  means station 1 at midnight.
+  key per modeled route with the Basic Operators routing and output assembly
+  views. Each output shows its own buffered rows against the plan's 1,024-row
+  target. `1@00` means station 1 at midnight.
   Neither aggregate nor exchange runs a second standalone example.
 
 Choose **Follow a station** for the optional chart and milestone shortcuts.
@@ -135,8 +141,10 @@ position. **Pause both** stops any running plan. Neither finishing one nor
 pausing it individually stops the other. When both finish, **Replay both**
 starts over. **Reset both** rewinds and pauses both.
 
-Use **Jump to milestone** for a comparison at the same logical milestone, not the
-same step or time. At **First hourly counts**, the mixed plan has read all 81,920 rides
+Both lessons have one **Jump to milestone** menu. It moves the visible plan
+in Single mode and both plans in Compare, retaining individual playback
+controls. Compare the same logical milestone, not the same step or time.
+At **First hourly counts**, the mixed plan has read all 81,920 rides
 and completed all 486 hourly counts; the sorted plan has read 12,288 rides
 and closed 22 groups. At **First station results**, the sorted plan returns stations
 3, 9 and 16 after reading 49,152 rides (60%); the mixed plan returns all
