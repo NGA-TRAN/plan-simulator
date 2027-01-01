@@ -2,6 +2,56 @@ import { expect, test } from "@playwright/test";
 
 const url = "/?lesson=bike-share-hourly-peak";
 
+for (const lesson of [
+  "bike-share-hourly-peak",
+  "bike-share-hourly-peak-join",
+]) {
+  test(`${lesson}: checkpoint help explains the slider without seeking`, async ({
+    page,
+  }) => {
+    await page.goto(`/?lesson=${lesson}`);
+    const controls = page.getByRole("region", { name: "Playback controls" });
+    const slider = controls.getByRole("slider", { name: "Checkpoint" });
+    const help = controls.getByRole("button", {
+      name: "What is a checkpoint?",
+    });
+    const tip = controls.getByRole("tooltip");
+    const next = controls.getByRole("button", { name: "Next checkpoint" });
+    const previous = controls.getByRole("button", {
+      name: "Previous checkpoint",
+    });
+    await expect(slider).toHaveAccessibleDescription(
+      /events.*share a checkpoint/i,
+    );
+    await expect(previous).toBeDisabled();
+    await next.click();
+    await expect(slider).toHaveValue("1");
+    await expect(controls.locator("output")).toHaveText(
+      `Checkpoint 1 / ${await slider.getAttribute("max")}`,
+    );
+    await help.hover();
+    await expect(tip).toContainText(/more checkpoints.*slower/i);
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await slider.focus();
+    await page.keyboard.press("Tab");
+    await expect(help).toBeFocused();
+    await expect(tip).toBeVisible();
+    await help.press("Escape");
+    await expect(tip).toBeHidden();
+    await expect(slider).toHaveValue("1");
+    await previous.click();
+    await expect(slider).toHaveValue("0");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await slider.press("End");
+    await expect(next).toBeDisabled();
+    const count = controls.locator("output");
+    expect(await count.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  });
+}
+
 test("mixed pressure is opt-in, can be rewound and does not change sorted playback", async ({
   page,
 }) => {
@@ -42,7 +92,7 @@ test("mixed pressure is opt-in, can be rewound and does not change sorted playba
   await expect(p0.locator("[data-aggregate-completed]")).toContainText(
     "pressure",
   );
-  await page.getByRole("button", { name: "Previous step" }).click();
+  await page.getByRole("button", { name: "Previous checkpoint" }).click();
   await expect(p0).toContainText("486 open groups");
   await expect(p0.locator('[data-pressure-pending="true"]')).toBeVisible();
   await expect(p0.locator("[data-group-key]").first()).toBeVisible();
@@ -71,12 +121,12 @@ test("mixed pressure is opt-in, can be rewound and does not change sorted playba
   await expect(p0).toContainText("1,024 rows returned");
   await expect(p0.locator('[data-stage="output"]')).toContainText("1,024 rows");
   await expect(page.locator("[data-route]")).toHaveCount(16);
-  await page.getByRole("button", { name: "Previous step" }).click();
+  await page.getByRole("button", { name: "Previous checkpoint" }).click();
   await expect(p0).toContainText("Buffered · 416 / 1,024");
-  await page.getByRole("button", { name: "Previous step" }).click();
+  await page.getByRole("button", { name: "Previous checkpoint" }).click();
   // Another scan return now overlaps the first full exchange output.
   await expect(p0.locator('[data-stage="output"]')).toHaveCount(1);
-  await page.getByRole("button", { name: "Previous step" }).click();
+  await page.getByRole("button", { name: "Previous checkpoint" }).click();
   await expect(p0).toContainText("Buffered · 960 / 1,024");
   await expect(p0.locator('[data-stage="output"]')).toHaveCount(0);
   const stopped = await slider.inputValue();
@@ -247,7 +297,7 @@ test("follow one station from an open hour to a ready peak without an engine", a
   const station = page.getByRole("region", { name: "Station tracker" });
   await expect(station).toBeHidden();
   await page.getByRole("button", { name: "Follow a station" }).click();
-  const next = page.getByRole("button", { name: "Next step" });
+  const next = page.getByRole("button", { name: "Next checkpoint" });
   await next.click();
   await expect(station).toContainText("1,024 read so far");
   await expect(station).not.toContainText("1,366");
@@ -268,7 +318,7 @@ test("follow one station from an open hour to a ready peak without an engine", a
     "81,920 / 81,920",
   );
   await expect(station).toContainText("Peak 1,366");
-  await page.getByRole("button", { name: "Previous step" }).click();
+  await page.getByRole("button", { name: "Previous checkpoint" }).click();
   await expect(station).toContainText("Peak pending");
   await page.getByRole("button", { name: "View SQL & plan" }).click();
   await expect(page.getByRole("dialog")).toContainText("MAX(trips)");
@@ -568,7 +618,7 @@ test("operator focus follows the plan clock and restores the viewport", async ({
   await partition.locator("[data-group-key]").press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Station 1");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Previous step" }).click();
+  await page.getByRole("button", { name: "Previous checkpoint" }).click();
   await expect(focus).not.toContainText("1,366");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("slider")).toHaveValue("5");

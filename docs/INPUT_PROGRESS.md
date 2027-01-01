@@ -2,8 +2,8 @@
 
 In **Compare plans by layout**, choose **Input rows read** to pause both plans at
 25%, 50%, 75% or 100% of each scan’s rows. [Input progress](../src/core/fullPlans/inputProgress.ts)
-sums actual scan returns, including short batches. It seeks the first playback
-step at or above the target, keeping all partitions that return together.
+sums actual scan returns, including short batches. It seeks the first
+checkpoint at or above the target, keeping all partitions that return together.
 Each plan can then advance independently.
 
 In the [local Peak hour lesson](FULL_PLANS.md#compare-plans-by-layout), both layouts

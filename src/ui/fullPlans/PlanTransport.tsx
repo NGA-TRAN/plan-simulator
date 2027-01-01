@@ -114,6 +114,52 @@ export function useReducedMotion() {
   return reduced;
 }
 
+const CheckpointHelp = ({ id }: { id: string }) => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    // A hover tooltip can be open while keyboard focus is in the diagram.
+    // Dismiss it before Escape takes the user out of operator focus.
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("keydown", dismiss, true);
+    return () => document.removeEventListener("keydown", dismiss, true);
+  }, [open]);
+
+  return (
+    <span
+      className="fp-checkpoint-help"
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setOpen(true);
+      }}
+      onPointerLeave={(e) => {
+        if (!e.currentTarget.matches(":focus-within")) setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="What is a checkpoint?"
+        aria-describedby={id}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={(e) => {
+          e.currentTarget.focus();
+          setOpen(true);
+        }}
+      >
+        ?
+      </button>
+      <span role="tooltip" id={id} hidden={!open}>
+        Each checkpoint shows the plan at one moment. Simultaneous events share
+        a checkpoint. More checkpoints don’t mean more work or a slower query.
+      </span>
+    </span>
+  );
+};
+
 export const PlanTransport = ({
   player,
   step,
@@ -126,6 +172,7 @@ export const PlanTransport = ({
   seek: (next: number) => void;
 }) => {
   const { playing } = player;
+  const hint = useId();
   return (
     <section className="fp-panel fp-transport" aria-label="Playback controls">
       <button className="button primary" onClick={player.togglePlay}>
@@ -136,7 +183,7 @@ export const PlanTransport = ({
       </button>
       <button
         className="button secondary"
-        aria-label="Previous step"
+        aria-label="Previous checkpoint"
         disabled={!step}
         onClick={() => seek(step - 1)}
       >
@@ -144,7 +191,7 @@ export const PlanTransport = ({
       </button>
       <button
         className="button secondary"
-        aria-label="Next step"
+        aria-label="Next checkpoint"
         disabled={step === end}
         onClick={() => seek(step + 1)}
       >
@@ -152,7 +199,9 @@ export const PlanTransport = ({
       </button>
       <div className="fp-seek">
         <input
-          aria-label="Teaching step"
+          aria-label="Checkpoint"
+          aria-describedby={hint}
+          aria-valuetext={`${step} of ${end}`}
           type="range"
           min={0}
           max={end}
@@ -160,8 +209,9 @@ export const PlanTransport = ({
           onChange={(e) => seek(e.target.valueAsNumber)}
         />
         <output>
-          Step {step} / {end}
+          Checkpoint {step} / {end}
         </output>
+        <CheckpointHelp id={hint} />
       </div>
       <select
         aria-label="Playback speed"

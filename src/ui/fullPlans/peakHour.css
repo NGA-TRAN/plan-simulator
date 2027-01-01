@@ -242,12 +242,47 @@
 }
 .fp-seek {
   flex: 1;
+  gap: 6px;
   margin: 0 12px;
 }
+.fp-seek input[type="range"] {
+  flex: 1;
+  margin-right: 6px;
+}
 .fp-seek output {
+  flex-shrink: 0;
   white-space: nowrap;
   font-weight: 600;
-  min-width: 80px;
+  min-width: 18ch;
+}
+.fp-checkpoint-help {
+  position: relative;
+  padding-block: 7px;
+  margin-block: -7px;
+}
+.fp-checkpoint-help button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--accent-border);
+  border-radius: 50%;
+  background: var(--accent-surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+.fp-checkpoint-help [role="tooltip"] {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  right: 0;
+  width: min(290px, 100cqi - 40px);
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 15%);
+  line-height: 1.5;
 }
 .fp-summary {
   display: flex;
@@ -792,10 +827,7 @@
     padding: 9px 5px;
   }
 }
-@container plan (max-width: 595px) {
-  .fp-direction {
-    display: none;
-  }
+@container plan (max-width: 710px) {
   .fp-transport {
     gap: 6px;
     padding: 10px;
@@ -815,6 +847,11 @@
     flex-basis: 100%;
     order: 2;
     margin: 8px;
+  }
+}
+@container plan (max-width: 595px) {
+  .fp-direction {
+    display: none;
   }
   .fp-heading {
     padding: 12px;

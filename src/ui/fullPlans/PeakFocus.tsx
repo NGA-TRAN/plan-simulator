@@ -51,7 +51,7 @@ export function inspectPeakBatch(
     `RecordBatch ${batch.id}`,
     <>
       <p>
-        {pending ? "Not yet read" : `Step ${event.step}`} · {node.op} · P
+        {pending ? "Not yet read" : `Checkpoint ${event.step}`} · {node.op} · P
         {event.partition} · {rowCount(rows)}
       </p>
       {event.node === "scan" && (
