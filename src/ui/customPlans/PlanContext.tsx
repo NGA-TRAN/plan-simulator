@@ -1,6 +1,8 @@
+import { useId, useState } from "react";
 import type { PhysicalRun } from "../../core/physical/playback.ts";
 import type { UnaryRun } from "../../core/unaryPlan.ts";
 import type {
+  CompletedQuery,
   DatasetLearning,
   ResolvedInputs,
 } from "../../planImport/contract.ts";
@@ -62,10 +64,10 @@ export const LearningIntro = ({
   return (
     <details className="cp-learning">
       <summary>
-        <strong>{learning.focus}</strong> · {learning.description}
+        <strong>Simulation goal</strong> · {learning.description}
       </summary>
       <p>{focus}</p>
-      <strong>Learning goals for this dataset</strong>
+      <strong>{learning.focus}</strong>
       <ul>
         {learning.objectives.map((text, i) => (
           <li key={i}>{text}</li>
@@ -75,9 +77,17 @@ export const LearningIntro = ({
   );
 };
 
-export const SourceLayout = ({ input }: { input: Input }) => {
+const Settings = ({ input }: { input: Input }) => {
+  const { dataset, effectiveSettings } = input;
+  const optimizer = Object.entries(effectiveSettings.optimizer ?? {}).filter(
+    ([, value]) => value !== undefined,
+  );
   return (
     <>
+      <p>
+        DataFusion {input.engineVersion} · {dataset.id} v{dataset.version} ·{" "}
+        {dataset.layout} layout
+      </p>
       <h3>Source layout</h3>
       {input.tables.map(({ name, partitions }) => (
         <p key={name}>
@@ -111,6 +121,96 @@ export const SourceLayout = ({ input }: { input: Input }) => {
           </p>
         );
       })}
+      <h3>Effective settings</h3>
+      <ul>
+        <li>
+          <strong>
+            Target partitions: {effectiveSettings.targetPartitions}
+          </strong>{" "}
+          — a planning target. Existing partitions can exceed it.
+        </li>
+        <li>
+          <strong>Batch size: {effectiveSettings.batchSize}</strong> — the
+          target number of rows per batch. Source batches can differ.
+        </li>
+      </ul>
+      {optimizer.length > 0 && (
+        <details>
+          <summary>Optimizer settings</summary>
+          <pre tabIndex={0}>
+            {optimizer.map(([k, v]) => `${k} = ${v}`).join("\n")}
+          </pre>
+        </details>
+      )}
+      <p>
+        Playback shows an illustrative schedule and routing, not measured
+        execution time.
+      </p>
     </>
+  );
+};
+
+export const Submission = ({
+  completed,
+  input,
+  onNewPlan,
+}: {
+  completed: CompletedQuery;
+  input?: Input;
+  onNewPlan?: () => void;
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const analyze = completed.request.action === "analyze";
+  const output = analyze ? completed.measuredPlan : completed.physicalPlan;
+  return (
+    <div className="cp-submission">
+      <div className="cp-actions">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={() => setExpanded(!expanded)}
+        >
+          SQL &amp; settings · {analyze ? "Explain Analyze" : "Explain"}
+        </button>
+        {onNewPlan && (
+          <button type="button" onClick={onNewPlan}>
+            New plan in Query Engine
+          </button>
+        )}
+      </div>
+      <div id={id} hidden={!expanded} className="cp-settings">
+        {expanded && (
+          <>
+            <h3>Submitted SQL</h3>
+            {completed.request.sql ? (
+              <pre tabIndex={0}>{completed.request.sql}</pre>
+            ) : (
+              <p>Submitted SQL unavailable.</p>
+            )}
+            <h3>{analyze ? "Physical plan with metrics" : "Physical plan"}</h3>
+            {analyze && (
+              <p>
+                Metrics come from the original run. Execution metrics are not
+                used for playback.
+              </p>
+            )}
+            {output ? (
+              <pre tabIndex={0}>{output}</pre>
+            ) : (
+              <p>Original plan output unavailable.</p>
+            )}
+            {completed.logicalPlan && (
+              <details>
+                <summary>Logical plan</summary>
+                <pre tabIndex={0}>{completed.logicalPlan}</pre>
+              </details>
+            )}
+            {input && <Settings input={input} />}
+          </>
+        )}
+      </div>
+    </div>
   );
 };

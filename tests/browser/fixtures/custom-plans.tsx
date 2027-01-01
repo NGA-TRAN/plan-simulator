@@ -135,7 +135,12 @@ function submission(id: string, unsupported: boolean) {
       [8, 50],
     ],
   ];
-  const settings = { targetPartitions: 2, batchSize: 4, rangeLayout: false };
+  const settings = {
+    targetPartitions: 2,
+    batchSize: 4,
+    rangeLayout: false,
+    optimizer: { subset_repartition_threshold: 0 },
+  };
   const dataset = { id: "tiny-shop", version: "1" };
   const manifest = {
     version: 1,
@@ -168,8 +173,10 @@ function submission(id: string, unsupported: boolean) {
   };
   const run = {
     engineVersion: "56.0.0",
+    measuredPlan: "ProjectionExec: metrics=[output_rows=5]",
     request: {
       id,
+      sql: "SELECT id AS order_id, amount FROM orders WHERE amount >= 30",
       version: 1,
       dataset,
       settings,
@@ -344,6 +351,7 @@ const Host = () => {
               : submission(String(id), unsupported)
           }
           parsePhysicalPlanStrict={parse}
+          onNewPlan={() => setActive(false)}
           theme={dark ? "dark" : "light"}
           active={active}
           navigationRequestId={String(navigation)}

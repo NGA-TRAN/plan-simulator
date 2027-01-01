@@ -4,10 +4,7 @@ import {
   type BoundSource,
   type UnaryRun,
 } from "../../core/unaryPlan.ts";
-import type {
-  DatasetLearning,
-  ResolvedInputs,
-} from "../../planImport/contract.ts";
+import type { DatasetLearning } from "../../planImport/contract.ts";
 import { InspectIcon } from "../common/Inspection.tsx";
 import { usePlayback } from "../common/usePlayback.ts";
 import { jumpTo, MilestoneMenu } from "../fullPlans/PeakComparison.tsx";
@@ -19,7 +16,7 @@ import {
 import { initialView } from "../fullPlans/PlanViewport.tsx";
 import { usePlanInspector } from "../fullPlans/usePlanInspector.tsx";
 import { RowTable } from "./Batches.tsx";
-import { LearningIntro, SourceLayout, planFocus } from "./PlanContext.tsx";
+import { LearningIntro, planFocus } from "./PlanContext.tsx";
 import { OperatorScene } from "./OperatorScene.tsx";
 import { Overview } from "./Overview.tsx";
 import { describePlan, rows } from "./presentation.ts";
@@ -33,10 +30,11 @@ import { PhysicalOperator } from "./PhysicalScene.tsx";
 import { PhysicalOverview } from "./PhysicalOverview.tsx";
 import { describePhysical, pressureChoices } from "./physicalPresentation.ts";
 
+const pressureHelp =
+  "Changing pressure restarts playback. Selected partial aggregates flush their states after each nonempty batch in this simulation.";
+
 type Props = {
-  input: Extract<ResolvedInputs, { status: "available" }>;
   learning?: DatasetLearning;
-  analyze: boolean;
   active: boolean;
   navigationRequestId: string;
 } & (
@@ -46,9 +44,7 @@ type Props = {
 export const CustomPlayback = ({
   run: original,
   source,
-  input,
   learning,
-  analyze,
   active,
   navigationRequestId,
 }: Props) => {
@@ -189,55 +185,6 @@ export const CustomPlayback = ({
             ))}
           </>,
         );
-  const inspectPlan = () =>
-    open(
-      "Physical plan & settings",
-      <>
-        <p>
-          DataFusion {input.engineVersion} · {input.dataset.id} v
-          {input.dataset.version} · {input.dataset.layout} layout
-        </p>
-        <SourceLayout input={input} />
-        <h3>Physical plan</h3>
-        <pre>{input.physicalPlan}</pre>
-        <h3>Effective settings</h3>
-        <p>
-          Target partitions: {input.effectiveSettings.targetPartitions} · Batch
-          size: {run.batchSize}
-        </p>
-        <p>
-          The partition target guides planning. A memory scan can distribute
-          whole batches across more partitions when enough batches are
-          available. Existing partitions can exceed the target. Follow
-          RepartitionExec or CoalescePartitionsExec to see where the width
-          changes.
-        </p>
-        <p>
-          Playback time is illustrative.{" "}
-          {scene.physical &&
-            "Larger batches and more filter matches can take longer to display. "}
-          This is not measured execution time.
-        </p>
-        {!!eligible.length && (
-          <p>
-            Memory is shared, but each Partial aggregate partition requests
-            memory separately. This exercise assumes the selected partitions
-            cannot grow after each nonempty batch. They return partial states
-            early, then start fresh.
-          </p>
-        )}
-        {input.effectiveSettings.optimizer && (
-          <details>
-            <summary>Optimizer settings</summary>
-            <pre>
-              {Object.entries(input.effectiveSettings.optimizer)
-                .map(([k, v]) => `${k} = ${v}`)
-                .join("\n")}
-            </pre>
-          </details>
-        )}
-      </>,
-    );
   return (
     <section
       className={scene.physical ? "fp-pane cp-physical" : "fp-pane"}
@@ -248,70 +195,6 @@ export const CustomPlayback = ({
       }}
     >
       {learning && <LearningIntro learning={learning} focus={focusHint} />}
-      <div className="fp-plan-line">
-        <strong aria-label="Plan summary">
-          {scene.physical
-            ? `${input.scans.map((s) => s.table).join(" + ")} · ${description.nodes.length} physical ${description.nodes.length === 1 ? "operator" : "operators"}`
-            : description.nodes.map((n) => n.name).join(" → ")}
-        </strong>
-        <div className="fp-query-actions">
-          {eligible.length > 0 && (
-            <div className="cp-pressure-control">
-              {eligible.length === 1 ? (
-                <label className="fp-follow fp-pressure">
-                  <input
-                    type="checkbox"
-                    aria-describedby={pressureHint}
-                    checked={!!scenario}
-                    onChange={(e) =>
-                      changePressure(e.target.checked ? "all" : "")
-                    }
-                  />
-                  Memory pressure on partial aggregates
-                </label>
-              ) : (
-                <label className="cp-pressure">
-                  Memory pressure on partial aggregates{" "}
-                  <select
-                    aria-describedby={pressureHint}
-                    value={scenario?.selection ?? ""}
-                    onChange={(e) => changePressure(e.target.value)}
-                  >
-                    <option value="">Off</option>
-                    {eligible.map(({ id, label }) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                    <option value="all">All eligible partial aggregates</option>
-                  </select>
-                </label>
-              )}
-              <small id={pressureHint}>
-                Changing pressure restarts playback.
-              </small>
-            </div>
-          )}
-          <button className="text-button" onClick={inspectPlan}>
-            View plan &amp; settings
-          </button>
-        </div>
-      </div>
-      <p className="cp-source">
-        {input.dataset.id
-          .replaceAll("-", " ")
-          .replace(/^./, (c) => c.toUpperCase())}{" "}
-        · {input.dataset.layout} layout · Target partitions:{" "}
-        {input.effectiveSettings.targetPartitions} · Scans:{" "}
-        {input.scans.map((s) => `${s.table} ${s.partitions.length}`).join(", ")}{" "}
-        · Batch size {run.batchSize} · Illustrative schedule
-        {description.nodes.some((n) => n.op === "RepartitionExec")
-          ? " and routing"
-          : ""}
-        .{analyze && " Execution metrics are not used for playback."}
-        {scenario &&
-          " What if: each selected Partial flushes states after every nonempty batch."}
-      </p>
       {failure && <p role="alert">{failure}</p>}
       <PlanTransport
         player={player}
@@ -333,6 +216,43 @@ export const CustomPlayback = ({
             </button>
           )}
         </div>
+        {eligible.length > 0 && (
+          <div className="cp-pressure-control" title={pressureHelp}>
+            {eligible.length === 1 ? (
+              <label className="fp-follow fp-pressure">
+                <input
+                  type="checkbox"
+                  aria-describedby={pressureHint}
+                  checked={!!scenario}
+                  onChange={(e) =>
+                    changePressure(e.target.checked ? "all" : "")
+                  }
+                />
+                Memory pressure on partial aggregates
+              </label>
+            ) : (
+              <label className="cp-pressure">
+                Memory pressure on partial aggregates{" "}
+                <select
+                  aria-describedby={pressureHint}
+                  value={scenario?.selection ?? ""}
+                  onChange={(e) => changePressure(e.target.value)}
+                >
+                  <option value="">Off</option>
+                  {eligible.map(({ id, label }) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                  <option value="all">All eligible partial aggregates</option>
+                </select>
+              </label>
+            )}
+            <span hidden id={pressureHint}>
+              {pressureHelp}
+            </span>
+          </div>
+        )}
         <strong>
           {rows(resultCount)} received{frame.done ? " · Complete" : ""}
         </strong>

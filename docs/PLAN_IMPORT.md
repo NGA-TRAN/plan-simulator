@@ -57,11 +57,13 @@ mutable preview label. Use HTTPS or loopback for Web Crypto.
 
 The host owns React 18, Query Engine, the strict parser and navigation.
 Show introductory guidance when no simulation is available. Keep one current
-plan mounted in memory. A new-plan action can open the editor without clearing
-the paused simulation. If displaying the submitted SQL and physical output,
-use the original completed run's `request.sql` and `physicalPlan` (Explain)
-or `measuredPlan` (Analyze). Neither the visible editor draft nor the measured
-text is a playback input. Do not persist run objects in URLs or browser history.
+plan mounted in memory. Pass `onNewPlan` to show **New plan in Query Engine**;
+the callback opens the editor without submitting SQL or clearing the simulation.
+The embed renders **SQL & settings** itself. Do not duplicate it in the host.
+It shows the completed run's `request.sql` and `physicalPlan` (Explain) or
+`measuredPlan` (Analyze), plus source layout, planned scans and settings for
+validated plans. Neither the editor draft nor measured text is a playback
+input. Do not persist run objects in URLs or browser history.
 
 ### Original unary profile (V1 inputs)
 

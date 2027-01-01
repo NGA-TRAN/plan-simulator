@@ -27,6 +27,8 @@ export interface CustomPlanSimulationProps {
   readonly theme: "light" | "dark";
   /** Keep mounted while inactive. Returning restores the paused playhead, focus and viewport. */
   readonly active: boolean;
+  /** Open the host's editor without submitting SQL or clearing this session. */
+  readonly onNewPlan?: () => void;
 }
 
 export declare const CustomPlanSimulation: ComponentType<CustomPlanSimulationProps>;

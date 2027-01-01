@@ -51,7 +51,7 @@ type Request = {
   version: number;
   action: string;
   id: string;
-  /** Rejection signal only for legacy V2 without physical arguments. */
+  /** Display only, except as a rejection signal for legacy V2 without physical arguments. */
   sql?: string;
   dataset: Dataset;
   settings: Settings;
@@ -136,6 +136,9 @@ type Submission = { request: Request; engineVersion: string };
 export type CompletedQuery = Submission & {
   status: string;
   physicalPlan?: string;
+  /** Original output for inspection only; never parsed for playback. */
+  measuredPlan?: string;
+  logicalPlan?: string;
   simulationInputs?: Manifest | Unavailable;
 };
 export type ResolvedInputs =

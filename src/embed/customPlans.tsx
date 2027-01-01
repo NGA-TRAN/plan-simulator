@@ -14,6 +14,7 @@ import {
 } from "../planImport/importPlan.ts";
 import { PlanShell } from "../ui/fullPlans/PlanViewport.tsx";
 import { CustomPlayback } from "../ui/customPlans/CustomPlayback.tsx";
+import { Submission } from "../ui/customPlans/PlanContext.tsx";
 import planStyles from "../ui/fullPlans/peakHour.css?inline";
 import joinStyles from "../ui/fullPlans/joinPreview.css?inline";
 import styles from "../ui/customPlans/custom.css?inline";
@@ -36,6 +37,8 @@ export interface CustomPlanSimulationProps {
   readonly theme: "light" | "dark";
   /** Keep mounted while inactive. Returning never restarts playback. */
   readonly active: boolean;
+  /** Open the host's editor without submitting SQL or clearing this session. */
+  readonly onNewPlan?: () => void;
 }
 
 async function prepare(
@@ -96,6 +99,7 @@ const Session = ({
   parsePhysicalPlanStrict,
   active,
   navigationRequestId,
+  onNewPlan,
 }: CustomPlanSimulationProps) => {
   // The host may reconstruct props while navigating. Validate once per
   // immutable submission and ignore late completions from a replaced session.
@@ -116,6 +120,38 @@ const Session = ({
       live = false;
     };
   }, [initial]);
+  const { completed, resolved, learning } = initial.request;
+  return (
+    <>
+      <Submission
+        completed={completed}
+        input={
+          report?.status === "ready" && resolved.status === "available"
+            ? resolved
+            : undefined
+        }
+        onNewPlan={onNewPlan}
+      />
+      <PlanReport
+        {...{ failed, report, learning, active, navigationRequestId }}
+      />
+    </>
+  );
+};
+
+const PlanReport = ({
+  failed,
+  report,
+  learning,
+  active,
+  navigationRequestId,
+}: {
+  failed: boolean;
+  report?: Awaited<ReturnType<typeof prepare>>;
+  learning?: DatasetLearning;
+  active: boolean;
+  navigationRequestId: string;
+}) => {
   if (failed)
     return (
       <p role="alert">
@@ -158,14 +194,10 @@ const Session = ({
         )}
       </section>
     );
-  const { resolved, completed } = initial.request;
-  if (resolved.status !== "available") return null;
   return (
     <CustomPlayback
       {...report.playback}
-      input={resolved}
-      learning={initial.request.learning}
-      analyze={completed.request.action === "analyze"}
+      learning={learning}
       active={active}
       navigationRequestId={navigationRequestId}
     />

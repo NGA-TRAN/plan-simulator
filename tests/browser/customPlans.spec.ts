@@ -11,19 +11,57 @@ test("optional host learning copy stays distinct from source, plan and schedule"
   await expect(page.locator(".cp-learning")).toHaveCount(0);
   await page.getByText("Branching plan").click();
   const intro = page.locator(".cp-learning");
-  await expect(intro).toContainText(
-    "Practice following a row through a branch.",
+  await expect(intro.locator("summary")).toHaveText(
+    "Simulation goal · Practice following a row through a branch.",
   );
-  await intro.getByText("Trace the keys").click();
+  await intro.locator("summary").click();
+  await expect(intro).toContainText("Trace the keys");
   await expect(intro.getByText("Find the matching key.")).toBeVisible();
   await expect(intro).toContainText("one index shared by the probe partitions");
   await expect(page.getByRole("slider")).toHaveValue("0");
-  await page.getByRole("button", { name: "View plan & settings" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("orders · P0: 8 rows in 3 batches");
-  await expect(dialog).toContainText("orders · P0: 2 batches · P1: 1 batch");
-  await expect(dialog).toContainText("Target partitions: 2");
-  await expect(dialog).toContainText("not measured execution time");
+  await expect(page.getByText("View plan & settings")).toHaveCount(0);
+  await expect(page.getByLabel("Plan summary")).toHaveCount(0);
+  await expect(page.getByText("Source layout")).not.toBeVisible();
+  await page
+    .getByRole("button", { name: "SQL & settings · Explain Analyze" })
+    .click();
+  const settings = page.locator(".cp-submission");
+  await expect(settings).toContainText("orders · P0: 8 rows in 3 batches");
+  await expect(settings).toContainText("orders · P0: 2 batches · P1: 1 batch");
+  await expect(
+    settings.getByRole("listitem").filter({ hasText: "Target partitions: 2" }),
+  ).toBeVisible();
+  await expect(settings).toContainText("not measured execution time");
+});
+
+test("submission details keep original output, nested settings and paused progress until replacement", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const toggle = page.getByRole("button", {
+    name: "SQL & settings · Explain Analyze",
+  });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("slider").fill("3");
+  await toggle.click();
+  const details = page.locator(".cp-submission");
+  await expect(details).toContainText("SELECT id AS order_id");
+  await expect(details).toContainText("metrics=[output_rows=5]");
+  await expect(details.getByText("Optimizer settings")).toBeVisible();
+  await expect(
+    details.getByText(/subset_repartition_threshold/),
+  ).not.toBeVisible();
+  await details.getByText("Optimizer settings").click();
+  await expect(details).toContainText("subset_repartition_threshold = 0");
+  expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.getByRole("button", { name: "New plan in Query Engine" }).click();
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(page.getByRole("slider")).toHaveValue("3");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "New submission" }).click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
 
 test("long combined milestones fit a narrow host and First result seeks to actual rows", async ({
