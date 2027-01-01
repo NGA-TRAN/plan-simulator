@@ -3,6 +3,8 @@
 The same physical plan can support two different questions. These examples
 describe the roadmap; see the [operator catalog](operators/README.md) for
 current coverage and [AGENTS.md](../AGENTS.md) for contributor rules.
+The [physical plan import proposal and delivery log](PLAN_IMPORT.md) tracks
+the two entry points: a completed Query Engine plan and local text import.
 
 ## Milestone 1: How could this plan execute?
 
