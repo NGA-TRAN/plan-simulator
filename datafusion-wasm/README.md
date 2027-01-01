@@ -43,6 +43,9 @@ optimization and before instrumentation. Neither adds a gather:
   threshold across partitions, so a drained partition may emit fewer than
   two rows. A single-partition sort is already the root. A plan without a
   sort at either position is rejected.
+  Add `orderedSortInput: true` to check the memory batches against the sort
+  key and declare their order after planning. [SortExec](../docs/operators/SORT_EXEC.md)
+  then forwards batches or limits each partition without building a heap.
 
 ## What is recorded
 

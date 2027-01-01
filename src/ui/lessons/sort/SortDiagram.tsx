@@ -89,6 +89,12 @@ function laneStatus(
   return returned ? "TopK returned" : "All rejected";
 }
 
+function forwardStatus(stopped: boolean, ended: boolean, received: number) {
+  if (stopped) return "Fetch reached";
+  if (ended) return received ? "Input ended" : "Empty input";
+  return "Pass-through";
+}
+
 const TopKDetail = ({
   lane,
   buffer,
@@ -222,13 +228,13 @@ export const SortDiagram = ({
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
   }, [media]);
-  const topK = run.fetch !== null;
+  const topK = !run.inputOrdered && run.fetch !== null;
   const maxRows = Math.min(
     run.fetch ?? Infinity,
     Math.max(...run.lanes.map((lane) => lane.batchByValue.size)),
   );
   const laneWidth =
-    maxRows > COLUMN_ROWS
+    !run.inputOrdered && maxRows > COLUMN_ROWS
       ? 360
       : run.lanes.length === 1
         ? 284
@@ -238,9 +244,11 @@ export const SortDiagram = ({
   const width = laneWidth * run.lanes.length + 20;
   const bottom =
     TOP +
-    118 +
+    136 +
     (topK ? DECISION_HEIGHT : 0) +
-    ROW_STEP * Math.min(COLUMN_ROWS, Math.max(4, maxRows));
+    (run.inputOrdered
+      ? 0
+      : ROW_STEP * Math.min(COLUMN_ROWS, Math.max(4, maxRows)));
   const height = bottom + INPUT_HEIGHT + 46;
   return (
     <div className="sort-diagram">
@@ -283,6 +291,8 @@ export const SortDiagram = ({
             const buffer = buffers[p];
             const { held } = buffer;
             const sorted = time >= lane.sortAt;
+            const stopped = run.inputOrdered && returned === run.fetch;
+            const latest = emitted.at(-1);
             const incoming = inputPositions(
               lane.input,
               time,
@@ -299,7 +309,9 @@ export const SortDiagram = ({
               MOTION.flow.output,
               reduced,
             ).filter(({ y, height }) => y + height > 30 && y < TOP);
-            const status = laneStatus(topK, sorted, received, held, returned);
+            const status = run.inputOrdered
+              ? forwardStatus(stopped, sorted, received)
+              : laneStatus(topK, sorted, received, held, returned);
             const table = (
               side: "input" | "output",
               { batch, index, y, height }: (typeof incoming)[number],
@@ -367,7 +379,12 @@ export const SortDiagram = ({
                 <g clipPath={`url(#${clip}-out)`}>
                   {outgoing.map((pos) => table("output", pos))}
                 </g>
-                <g data-testid="sort-buffer" data-buffered={held}>
+                <g
+                  data-testid={
+                    run.inputOrdered ? "sort-forward" : "sort-buffer"
+                  }
+                  data-buffered={held}
+                >
                   <rect
                     x={-laneWidth / 2 + 10}
                     y={TOP + 39}
@@ -392,7 +409,15 @@ export const SortDiagram = ({
                   {topK && (
                     <TopKDetail lane={lane} buffer={buffer} time={time} />
                   )}
-                  {held > 0 ? (
+                  {run.inputOrdered ? (
+                    <text y={TOP + 86}>
+                      {latest
+                        ? `B${lane.batchByValue.get(latest.ids[0])} → ${latest.rows.length} of ${lane.input[received - 1].rows.length} rows`
+                        : sorted
+                          ? "No batch"
+                          : "Waiting for input"}
+                    </text>
+                  ) : held > 0 ? (
                     <BufferRows
                       lane={lane}
                       buffer={buffer}
@@ -404,7 +429,7 @@ export const SortDiagram = ({
                     <text
                       y={
                         (TOP + bottom) / 2 +
-                        30 +
+                        18 +
                         (topK ? DECISION_HEIGHT / 2 : 0)
                       }
                       fill={COLORS.muted}
@@ -416,19 +441,35 @@ export const SortDiagram = ({
                           : "Waiting for input"}
                     </text>
                   )}
+                  <text
+                    y={bottom - 24}
+                    fill={COLORS.muted}
+                    fontSize="12"
+                    data-testid="sort-peak"
+                  >
+                    {run.inputOrdered
+                      ? "No sort buffer"
+                      : `Peak: ${buffer.peak} ${topK ? "candidate" : "row"}${buffer.peak === 1 ? "" : "s"}`}
+                  </text>
                 </g>
                 <g clipPath={`url(#${clip}-in)`}>
                   {incoming.map((pos) => table("input", pos))}
                 </g>
                 {!pending.length && (
                   <text y={bottom + 82} fill={COLORS.muted}>
-                    {sorted ? "End of input" : "All batches received"}
+                    {stopped
+                      ? "No more demand"
+                      : sorted
+                        ? "End of input"
+                        : "All batches received"}
                   </text>
                 )}
                 <text y={height - 25} fill={COLORS.muted} fontSize="12">
-                  {pending.length > incoming.length
-                    ? `+${pending.length - incoming.length} more upstream`
-                    : `${pending.length} upstream ${pending.length === 1 ? "batch" : "batches"}`}
+                  {stopped && lane.unrequested > 0
+                    ? `${lane.unrequested} ${lane.unrequested === 1 ? "batch" : "batches"} not requested`
+                    : pending.length > incoming.length
+                      ? `+${pending.length - incoming.length} more upstream`
+                      : `${pending.length} upstream ${pending.length === 1 ? "batch" : "batches"}`}
                 </text>
                 <text y={height - 7} fill={dataInk(color)} fontWeight="600">
                   P{p} · INPUT

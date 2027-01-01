@@ -22,24 +22,24 @@ export const SortLesson = ({ picker }: { picker: ReactNode }) => {
     <OperatorFrame
       picker={picker}
       operator="SortExec"
-      title={
-        run.fetch === null
-          ? "When can a partition start returning rows?"
-          : `Which rows make the top ${run.fetch}?`
-      }
+      title="When can SortExec skip sorting?"
       subtitle={
-        run.fetch === null
-          ? "Each partition buffers its own input, then sorts and returns batches without waiting for the others."
-          : "Each partition keeps up to K candidates. Watch the inferred decisions, then compare the recorded outputs."
+        run.inputOrdered
+          ? "Each partition guarantees the requested order. SortExec can return the first batch immediately."
+          : run.fetch === null
+            ? "Without an ordering guarantee, each partition holds all its rows until its own input ends."
+            : `Each partition keeps up to ${run.fetch} candidates. A better row could arrive in the last batch.`
       }
       run={run}
-      modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches, ${run.fetch === null ? "illustrative timing and partition overlap" : "inferred candidate decisions and illustrative timing"}`}
+      modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches · Illustrative timing${run.inputOrdered ? " · Order declared on the scan after planning" : " · Inferred row counts inside SortExec"}`}
       onDefault={() => setConfig({ ...DEFAULT_SORT_LESSON })}
-      settings={<SortSettings config={config} onChange={setConfig} />}
-      guide={<SortGuide fetch={run.fetch} />}
+      settings={
+        <SortSettings config={config} onChange={setConfig} showInputOrder />
+      }
+      guide={<SortGuide />}
       inspector={(time) => (
         <>
-          <h2>Input rows</h2>
+          <h2>Recorded input batches</h2>
           {run.lanes.map((lane, p) => (
             <section key={p}>
               <h3>P{p} · Input</h3>
@@ -47,6 +47,9 @@ export const SortLesson = ({ picker }: { picker: ReactNode }) => {
                 rows={lane.input.flatMap((f) => f.rows)}
                 lane={lane}
               />
+              {lane.unrequested > 0 && (
+                <p>Upstream batches not requested: {lane.unrequested}</p>
+              )}
             </section>
           ))}
           <SortedRows run={run} time={time} />

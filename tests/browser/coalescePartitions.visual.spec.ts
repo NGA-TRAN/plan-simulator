@@ -21,10 +21,13 @@ test("gather in flight from the right lane", async ({ page }) => {
   await expect(page).toHaveScreenshot("gather.png", { fullPage: true });
 });
 
-test("gather with one confirmed empty input in dark mode", async ({ page }) => {
+test("gather shows the ID drop and an empty input in dark mode", async ({
+  page,
+}) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.getByLabel("Partitions", { exact: true }).selectOption("4");
-  await settle(page, "7.4");
+  await settle(page, "9.4");
+  await expect(page.getByText("Not sorted: 11 → 4")).toBeVisible();
   await expect(page.getByTestId("coalesce-lane").last()).toHaveText(
     "P3 · Empty",
   );

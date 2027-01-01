@@ -53,7 +53,8 @@ export const SortedRows = ({
           <h3>
             P{p} · {rows.length}{" "}
             {run.fetch === null && `of ${lane.batchByValue.size} `}rows returned
-            {run.fetch !== null && ` · K = ${run.fetch}`}
+            {run.fetch !== null &&
+              ` · ${run.inputOrdered ? "Fetch" : "K ="} ${run.fetch}`}
           </h3>
           <SortRowsTable rows={rows} lane={lane} />
         </section>
@@ -80,6 +81,14 @@ export const SortScene = ({
   const sortState = state.nodes[sortNode];
   const buffers = run.lanes.map((lane) => sortBufferAt(lane, time));
   const held = buffers.reduce((n, buffer) => n + buffer.held, 0);
+  const topK = !run.inputOrdered && run.fetch !== null;
+  const mode = run.inputOrdered
+    ? run.fetch === null
+      ? "Pass-through"
+      : `Limit only · Fetch ${run.fetch}`
+    : topK
+      ? `TopK · K = ${run.fetch}`
+      : "Full sort";
   return (
     <article
       className="run-card operator-card sort-card"
@@ -88,7 +97,13 @@ export const SortScene = ({
       data-direction={config.direction}
     >
       <div className="run-title">
-        <h2>{run.fetch === null ? "Full sort" : `TopK · K = ${run.fetch}`}</h2>
+        <div>
+          <h2>{mode}</h2>
+          <span className="run-subtitle">
+            {run.inputOrdered ? "Already sorted input" : "Unordered input"} ·{" "}
+            {DIRECTION_LABELS[config.direction]}
+          </span>
+        </div>
         <div className="sort-card-actions">
           <button
             className="text-button"
@@ -121,7 +136,7 @@ export const SortScene = ({
         </div>
         <div>
           <strong data-testid="sort-buffered-count">{held}</strong>
-          <span>{run.fetch === null ? "rows held" : "candidates held"}</span>
+          <span>{topK ? "candidates held" : "rows held for sorting"}</span>
         </div>
         <div>
           <strong data-testid="sort-row-count">{sortState.rowsOut}</strong>
@@ -129,21 +144,14 @@ export const SortScene = ({
         </div>
       </div>
       <p className="sort-context">
-        {run.fetch === null ? (
-          <>
-            B1, B2, … identify the original input batches.{" "}
-            {run.lanes.length > 1
-              ? "Each output is sorted locally. Global order needs a separate SortPreservingMergeExec."
-              : "All rows share one sorted output."}
-          </>
-        ) : (
-          <>
-            Candidate decisions and cutoffs are inferred. Output batches are
-            recorded.{" "}
-            {run.lanes.length > 1 &&
-              "A shared filter can reject rows before a partition has K candidates. These local outputs are not the global LIMIT."}
-          </>
-        )}
+        {run.inputOrdered
+          ? run.fetch === null
+            ? "Batches keep their original boundaries. No sort buffer is needed."
+            : `Each partition returns at most ${run.fetch} rows, slicing the last batch if needed. No TopK candidates are held.`
+          : topK
+            ? "Candidate decisions and cutoffs are inferred. A shared cutoff can leave a partition with fewer than K rows."
+            : "Peak counts rows held for sorting, not bytes. Try Fetch → First 3 to compare TopK."}
+        {run.lanes.length > 1 && " Global order needs a separate merge."}
       </p>
     </article>
   );

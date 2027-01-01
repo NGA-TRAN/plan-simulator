@@ -58,7 +58,11 @@ test("plan-only orderings have no execution; reject unsupported physical options
     /column/i,
   );
   const ordered = { ...sort, inputOrdered: true };
-  assert.throws(() => prepareSort(ordered), /inputOrdered/);
+  assert.equal(sortFrame(prepareSort(ordered), 2).snapshot, undefined);
+  assert.throws(
+    () => prepareSort({ ...sort, inputOrdered: 1 as never }),
+    /inputOrdered/,
+  );
   const offset = { ...order, skip: 1 };
   assert.throws(() => prepareSortPreservingMerge(offset), /skip/);
   assert.throws(() => sortFrame(prepareSort(sort), NaN), /time/i);
@@ -128,6 +132,24 @@ const orderedStream = () => ({
   endAt: [6, 8, 2],
 });
 const merge = { ...order, partitions: 3 };
+
+test("ordered SortExec preserves input boundaries, validates order and stops at local fetch", () => {
+  const plan = { ...sort, partitions: 3, inputOrdered: true };
+  const input = orderedStream();
+  const full = prepareSort(plan, input);
+  const early = sortFrame(full, 3).snapshot!;
+  assert.deepEqual(early.outputs[0], input.batches[0].slice(0, 2));
+  assert.deepEqual(early.buffered, [[], [], []]);
+  assert.deepEqual(early.ended, [false, false, true]);
+  const limited = prepareSort({ ...plan, fetch: 1 }, input);
+  assert.deepEqual(sortFrame(limited, 4).working, []);
+  const final = sortFrame(limited, 2).snapshot!;
+  assert.equal(final.done, true);
+  assert.deepEqual(final.outputs[1], [{ id: "b", at: 2, rows: [row("b", 2)] }]);
+  assert.deepEqual(sortFrame(limited, 0).snapshot!.outputs, [[], [], []]);
+  input.batches[0][2].rows[0].cells.score = 0;
+  assert.throws(() => prepareSort(plan, input), /ordered.*P0/);
+});
 
 test("merge waits for all heads or EOF and again at refill; pending never flushes a short batch", () => {
   const prepared = prepareSortPreservingMerge(merge, orderedStream());

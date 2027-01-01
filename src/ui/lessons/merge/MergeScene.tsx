@@ -7,6 +7,7 @@ import type {
 } from "../../../core/sortPreservingMergeRecording.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { MergeDiagram } from "./MergeDiagram.tsx";
+import { mergeActivity } from "./mergeActivity.ts";
 
 const Rows = ({
   rows,
@@ -62,19 +63,40 @@ const OutputRows = ({
 
 export const MergeInspector = ({ run, time }: View) => {
   const state = lessonSnapshot(run, time);
+  const { builder, decision, stopped, pending, emitted } = mergeActivity(
+    run,
+    state,
+    time,
+  );
   return (
     <>
+      <p>{decision}</p>
+      {state.building.length > 0 && (
+        <>
+          <h2>{builder} · not returned</h2>
+          <Rows rows={state.building} partitions={run.config.partitions} />
+        </>
+      )}
       {run.limit && (
         <>
+          {pending > 0 && (
+            <>
+              <h2>GlobalLimit ready · not returned</h2>
+              <Rows
+                rows={emitted.flatMap((b) => b.rows).slice(-pending)}
+                partitions={run.config.partitions}
+              />
+            </>
+          )}
           <OutputRows run={run} time={time} result />
           <h3>Skipped by GlobalLimitExec · {state.skipped}</h3>
           <Rows
-            rows={run.outputs.flatMap((b) => b.rows).slice(0, state.skipped)}
+            rows={emitted.flatMap((b) => b.rows).slice(0, state.skipped)}
             partitions={run.config.partitions}
           />
-          <OutputRows run={run} time={time} />
         </>
       )}
+      <OutputRows run={run} time={time} />
       <h2>Sorted inputs received</h2>
       {state.lanes.map((lane, p) => (
         <section key={p}>
@@ -82,10 +104,16 @@ export const MergeInspector = ({ run, time }: View) => {
             P{p} ·{" "}
             {lane.ended
               ? "End observed"
-              : state.status === "complete"
+              : stopped
                 ? "Stopped · end unknown"
                 : "End not observed"}
           </h3>
+          {stopped && lane.rows.length > 0 && (
+            <>
+              <p>Left in the cursor · not selected</p>
+              <Rows rows={lane.rows} partitions={run.config.partitions} />
+            </>
+          )}
           {run.inputs[p]
             .filter((b) => b.at <= time)
             .map((b, i) => (
@@ -113,60 +141,9 @@ export const MergeInspector = ({ run, time }: View) => {
           )}
         </section>
       ))}
-      <h2>Building · not returned</h2>
-      <Rows rows={state.building} partitions={run.config.partitions} />
-      {!run.limit && <OutputRows run={run} time={time} />}
     </>
   );
 };
-
-function decision(run: MergeRun, state: MergeState) {
-  const { pick, lanes, building, returned } = state;
-  const {
-    mergeFetch: fetch,
-    limit,
-    config: { rowsPerBatch },
-  } = run;
-  if (limit) {
-    if (state.status === "complete")
-      return `GlobalLimit skipped ${state.skipped} and returned ${state.delivered}. ${state.mergeEnded ? "The merge ended." : "No merge end was observed."}`;
-    if (returned > state.skipped + state.delivered)
-      return `Merge returned ${returned} so far. GlobalLimit skips the first ${limit.skip}; the next result batch has not returned yet.`;
-    if (state.delivered === limit.fetch)
-      return "GlobalLimit reached its fetch. It needs no more rows from the merge.";
-    if (state.mergeEnded)
-      return "The merge ended. No more rows to skip or return.";
-    if (!state.sourceEnded.every(Boolean))
-      return "Each local sort needs its own input end before it can return a batch.";
-  }
-  const winner = building.at(-1);
-  const taken =
-    pick && winner
-      ? `${pick.tie ? "Tie · " : ""}Took ${winner.k ?? "NULL"} (${winner.v}) from P${pick.partition}. `
-      : "";
-  if (returned === fetch)
-    return "Fetch reached. The merge needs no more rows; some inputs may not have ended.";
-  if (state.status === "complete")
-    return "All inputs ended. The globally ordered stream is complete.";
-  if (returned + building.length === fetch)
-    return taken + "Fetch reached. Return the remaining rows.";
-  if (building.length === rowsPerBatch)
-    return taken + "Batch full, ready to return.";
-  const waiting = lanes.flatMap((l, p) =>
-    !l.ended && !l.rows.length ? [`P${p}`] : [],
-  );
-  if (waiting.length)
-    return taken + `Need a head or end from ${waiting.join(", ")}.`;
-  const heads = lanes.flatMap((l) =>
-    l.rows.length ? [l.rows[0].k ?? "NULL"] : [],
-  );
-  if (!heads.length)
-    return building.length
-      ? "All inputs ended. Return the remaining rows."
-      : "All inputs ended.";
-  if (heads.length === 1) return taken + "Only one partition still has rows.";
-  return taken + `Compare heads: ${heads.join(", ")}.`;
-}
 
 export const MergeScene = ({
   run,
@@ -175,6 +152,7 @@ export const MergeScene = ({
   inspect,
 }: View & { state: MergeState; inspect: (content: ReactNode) => void }) => {
   const { partitions, fetch, direction } = run.config;
+  const activity = mergeActivity(run, state, time);
   return (
     <article
       className="run-card operator-card sort-card"
@@ -210,11 +188,12 @@ export const MergeScene = ({
         data-testid="merge-decision"
         aria-live="polite"
       >
-        {decision(run, state)}
+        {activity.decision}
       </p>
       <MergeDiagram
         run={run}
         state={state}
+        activity={activity}
         time={time}
         inspect={(title, rows) =>
           inspect(
@@ -233,7 +212,7 @@ export const MergeScene = ({
         {!run.limit && (
           <div>
             <strong>{state.building.length}</strong>
-            <span>rows in progress</span>
+            <span>{activity.ready ? "rows ready" : "rows in progress"}</span>
           </div>
         )}
         <div>
@@ -249,10 +228,9 @@ export const MergeScene = ({
       </div>
       <p className="sort-context">
         {run.limit
-          ? "Source batches below Sort are previews. Crossed-out keys were skipped by GlobalLimit."
+          ? "Crossed-out keys are skipped by GlobalLimit."
           : `Inputs from ${fetch ? "SortExec (TopK)" : "SortExec"}.`}{" "}
-        From shows the input partition and original source batch. The dashed
-        batch has not been returned.
+        From = input partition and source batch.
       </p>
     </article>
   );

@@ -5,6 +5,11 @@ import type {
   CoalesceState,
 } from "../../../core/coalescePartitionsRecording.ts";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
+import {
+  COLORS,
+  PARTITION_COLORS,
+  dataInk,
+} from "../../../presentation/colors.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { CoalesceDiagram } from "./CoalesceDiagram.tsx";
 
@@ -32,6 +37,38 @@ const Returned = ({ batches }: { batches: CoalesceBatch[] }) => (
     ))}
   </>
 );
+
+const ReturnedIds = ({ batches }: { batches: CoalesceBatch[] }) => {
+  const ids = batches.flatMap((batch) => batch.rows.map((row) => row.id));
+  const drop = ids.findIndex((id, i) => i > 0 && id < ids[i - 1]);
+  return (
+    <div
+      role="group"
+      aria-label="Returned IDs by source batch"
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "4px 12px",
+        marginTop: 6,
+        whiteSpace: "nowrap",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      <span style={{ color: COLORS.muted }}>Returned IDs</span>
+      {!batches.length && "—"}
+      {batches.map(({ at, source, ids: batchIds }) => (
+        <strong key={at} style={{ color: dataInk(PARTITION_COLORS[source]) }}>
+          P{source} [{batchIds.join(", ")}]
+        </strong>
+      ))}
+      {drop > 0 && (
+        <span style={{ color: COLORS.warning, fontWeight: 600 }}>
+          Not sorted: {ids[drop - 1]} → {ids[drop]}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const CoalesceInspector = ({ run, time }: View) => {
   const state = lessonSnapshot(run, time);
@@ -81,12 +118,16 @@ function explain(
     return `Fetch ${fetch} reached exactly at a batch boundary.`;
   }
   if (state.status === "complete")
-    return "All inputs ended. The output contains every batch, in this run’s arrival order.";
+    return "Each input kept its own order. The output follows batch arrival order.";
   if (current) {
+    if (fetch !== null && fetch - returned < current.rows.length)
+      return `Fetch ${fetch} has room for only ${fetch - returned} of P${current.source}’s ${current.rows.length} rows.`;
     const prior = last?.rows.at(-1);
     if (prior && current.rows[0].id < prior.id)
-      return `P${current.source} supplied ID ${current.rows[0].id} after ID ${prior.id}. Each input is in order, but the output is not.`;
-    return `P${current.source} supplied batch ${current.number}. No comparison with other partitions is needed.`;
+      return `P${current.source} is ready with ID ${current.rows[0].id}. ID ${prior.id} has already left.`;
+    if (current.rows.length === 1)
+      return `P${current.source} has just one row. It can go out as its own batch.`;
+    return `P${current.source} batch ${current.number} is ready. Unlike an ordered merge, the gather doesn’t compare input heads.`;
   }
   const ended = state.lanes.filter((l) => l.ended).length;
   if (ended === state.lanes.length)
@@ -97,8 +138,8 @@ function explain(
   )
     return `${ended} of ${state.lanes.length} inputs ended. Other partitions can still return batches.`;
   if (last)
-    return `Returned P${last.source} batch ${last.number} intact. Any ready partition can supply the next batch.`;
-  return "Step through the batches. Which input will reach the single output first?";
+    return `Returned P${last.source} batch ${last.number} intact. Any ready partition can go next.`;
+  return "IDs increase within each input. Will they still increase in the output?";
 }
 
 export const CoalesceScene = ({
@@ -129,9 +170,10 @@ export const CoalesceScene = ({
           Returned rows <span aria-hidden="true">↗</span>
         </button>
       </div>
-      <p className="merge-decision" aria-live="polite">
-        {explain(state, outputs, run, time)}
-      </p>
+      <div className="merge-decision" aria-live="polite">
+        <p>{explain(state, outputs, run, time)}</p>
+        <ReturnedIds batches={outputs} />
+      </div>
       <CoalesceDiagram
         inputs={run.inputs}
         outputs={outputs}
@@ -161,9 +203,8 @@ export const CoalesceScene = ({
         </div>
       </div>
       <p className="sort-context">
-        From identifies the source partition and batch. Inputs below the box
-        preview recorded reads. A missing preview does not mean the input has
-        ended.
+        Each bracket is one returned batch. From identifies its input partition
+        and batch. Previews below the box show upcoming reads, not all input.
       </p>
     </article>
   );

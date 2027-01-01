@@ -20,7 +20,7 @@ export type SortStream = PlanStream & { outputBatchSize: number };
 
 export function checkSortOrder(plan: SortOrder, kind: "sort" | "merge") {
   const options = ["partitions", "column", "direction", "nullsFirst", "fetch"];
-  if (kind === "sort") options.push("preservePartitioning");
+  if (kind === "sort") options.push("preservePartitioning", "inputOrdered");
   checkOptions(plan, options, kind);
   checkPartitions(plan.partitions);
   choice(plan.direction, SORT_DIRECTIONS, "sort direction");

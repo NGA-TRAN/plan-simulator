@@ -1,3 +1,4 @@
+import { limitSlice } from "./limitPlan.ts";
 import {
   checkTime,
   workingAt,
@@ -11,16 +12,22 @@ import {
   type SortStream,
 } from "./sortOrder.ts";
 
-export type SortPlan = SortOrder & { preservePartitioning: boolean };
+export type SortPlan = SortOrder & {
+  preservePartitioning: boolean;
+  /** The child guarantees this exact key, direction and NULL placement locally. */
+  inputOrdered?: boolean;
+};
 export type { SortStream };
 
 type Held = { row: PlanRow; at: number; evictedAt?: number };
 
-/** Small, bounded, unordered input. Local EOF releases all sorted chunks.
+/** Small, bounded input. Unless already ordered, local EOF releases sorted chunks.
  * TopK's shared filter requires a supplied order between partition batches. */
 export function prepareSort(supplied: SortPlan, stream?: SortStream) {
   const plan = structuredClone(supplied);
   checkSortOrder(plan, "sort");
+  if (plan.inputOrdered !== undefined && typeof plan.inputOrdered !== "boolean")
+    throw new Error("Expected boolean inputOrdered");
   if (typeof plan.preservePartitioning !== "boolean")
     throw new Error("Expected boolean preservePartitioning");
   if (!plan.preservePartitioning && plan.partitions !== 1)
@@ -32,6 +39,29 @@ export function prepareSort(supplied: SortPlan, stream?: SortStream) {
   const compare = checkSortStream(plan, input);
   const { fetch } = plan;
   const held = input.batches.map((): Held[] => []);
+  if (plan.inputOrdered) {
+    const endAt = [...input.endAt];
+    const outputs = input.batches.map((part, p) => {
+      let previous: PlanRow | undefined;
+      let remaining = fetch ?? null;
+      const batches: PlanBatch[] = [];
+      for (const { id, at, rows } of part) {
+        for (const row of rows) {
+          if (previous && compare(previous, row) > 0)
+            throw new Error(`Expected ordered sort input in P${p}`);
+          previous = row;
+        }
+        if (remaining === 0) continue;
+        const { selected, stopped } = limitSlice(rows, 0, remaining);
+        batches.push({ id, at, rows: selected });
+        if (remaining !== null) remaining -= selected.length;
+        if (stopped) endAt[p] = at;
+      }
+      return batches;
+    });
+    const duration = endAt.reduce((a, b) => Math.max(a, b), 0);
+    return { plan, run: { input, held, outputs, endAt, duration } };
+  }
   const retained = input.batches.map((): Held[] => []);
   const byKey = (a: Held, b: Held) => compare(a.row, b.row);
   if (fetch == null) {
@@ -81,7 +111,7 @@ export function prepareSort(supplied: SortPlan, stream?: SortStream) {
     return batches;
   });
   const duration = input.endAt.reduce((a, b) => Math.max(a, b), 0);
-  return { plan, run: { input, held, outputs, duration } };
+  return { plan, run: { input, held, outputs, endAt: input.endAt, duration } };
 }
 
 export type PreparedSort = ReturnType<typeof prepareSort>;
@@ -89,7 +119,7 @@ export type PreparedSort = ReturnType<typeof prepareSort>;
 export function sortFrame({ plan, run }: PreparedSort, time: number) {
   checkTime(time);
   if (!run) return { plan, time, working: undefined, snapshot: undefined };
-  const ended = run.input.endAt.map((at) => at <= time);
+  const ended = run.endAt.map((at) => at <= time);
   const buffered = run.held.map((part, p) =>
     ended[p]
       ? []
@@ -100,11 +130,13 @@ export function sortFrame({ plan, run }: PreparedSort, time: number) {
           )
           .map(({ row }) => row),
   );
-  const outputs = run.outputs.map((part, p) => (ended[p] ? part : []));
+  const outputs = run.outputs.map((part) => part.filter((b) => b.at <= time));
   return {
     plan,
     time,
-    working: workingAt(run.input, time),
+    working: workingAt(run.input, time).filter(
+      ({ partition }) => !ended[partition],
+    ),
     snapshot: { ended, done: ended.every(Boolean), buffered, outputs },
   };
 }

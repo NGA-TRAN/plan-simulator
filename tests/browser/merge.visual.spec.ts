@@ -13,6 +13,17 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/?lesson=sort-preserving-merge-exec");
 });
 
+test("merge has a full batch ready before its first return", async ({
+  page,
+}) => {
+  await settle(page, "4.4");
+  await expect(page.getByTestId("merge-builder")).toContainText("Ready M1");
+  await expect(page.getByTestId("merge-row-count")).toHaveText("0");
+  await expect(page.getByTestId("merge-lesson")).toHaveScreenshot(
+    "merge-ready.png",
+  );
+});
+
 test("merge holds a partial batch at the tied head refill", async ({
   page,
 }) => {

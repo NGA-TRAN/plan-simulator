@@ -7,6 +7,7 @@ const slider = (page: Page) =>
 test("picks move only the winning head and are not returned until the batch arrives", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page
     .getByLabel("Basic operators")
@@ -16,30 +17,46 @@ test("picks move only the winning head and are not returned until the batch arri
     page.getByRole("group", { name: "Merged output P0" }),
   ).toHaveCount(1);
   const lanes = page.getByTestId("merge-lane");
+  const decision = page.getByTestId("merge-decision");
+  const builder = page.getByTestId("merge-builder");
   const next = page.getByRole("button", { name: "Next event" });
   await next.click();
   await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Waiting"]);
+  await expect(decision).toContainText("Waiting for P1");
   await next.click();
   await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Head 1"]);
   await next.click();
-  await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Head 2"]);
-  const fragment = page.getByRole("button", {
-    name: "Inspect batch in progress",
-  });
-  await expect(fragment.locator("[data-merge-row] text")).toHaveText([
+  await expect(lanes).toHaveText(["P0 · Head 3", "P1 · Won 1 · Next 2"]);
+  await expect(decision).toContainText("P1 won with 1 (e) · lowest key");
+  await expect(builder).toHaveText("Building M1 · 1 / 4");
+  const assembling = page.getByRole("button", { name: /not returned/ });
+  await expect(
+    assembling.locator('[data-data-kind="batch-fragment"]'),
+  ).toHaveCount(1);
+  await expect(assembling.locator("[data-picked] text")).toHaveText([
     "1",
     "e",
     "P1 · B2",
   ]);
   await slider(page).fill("4.4");
-  await expect(fragment.locator("[data-merge-row]")).toHaveCount(4);
+  await expect(builder).toHaveText("Ready M1 · 4 / 4 · Batch full");
+  await expect(
+    assembling.locator('[data-data-kind="record-batch"]'),
+  ).toHaveCount(1);
+  await expect(assembling.locator("[data-merge-row]")).toHaveCount(4);
   await expect(page.locator("[data-flow-output]")).toHaveCount(0);
   await expect(page.getByTestId("merge-row-count")).toHaveText("0");
+  await assembling.press("Space");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "Ready M1 · 4 / 4 · Batch full · not returned",
+  );
+  await page.keyboard.press("Escape");
   await next.click();
-  await expect(fragment).toHaveCount(0);
+  await expect(assembling).toHaveCount(0);
+  await expect(builder).toHaveText("M1 returned · 4 rows");
   await expect(page.getByTestId("merge-row-count")).toHaveText("4");
   await page.locator("[data-flow-output]").press("Enter");
-  const dialog = page.getByRole("dialog");
   await expect(dialog.locator("tbody td:first-child")).toHaveText([
     "1",
     "2",
@@ -53,11 +70,10 @@ test("picks move only the winning head and are not returned until the batch arri
     "P0",
   ]);
   await page.keyboard.press("Escape");
-  await slider(page).fill("6.6");
-  await expect(lanes).toHaveText(["P0 · Need next head", "P1 · Head 5"]);
-  await next.click();
-  await expect(lanes).toHaveText(["P0 · Head 6", "P1 · Head 5"]);
-  await expect(page.getByTestId("merge-row-count")).toHaveText("4");
+  await slider(page).fill("4.4");
+  await expect(builder).toContainText("Ready M1");
+  await expect(page.locator("[data-flow-output]")).toHaveCount(0);
+  await expect(page.getByTestId("merge-row-count")).toHaveText("0");
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.locator("[data-flow-output], [data-head]")).toHaveCount(0);
   await page.locator("[data-flow-input]").first().press("Space");
@@ -69,21 +85,75 @@ test("picks move only the winning head and are not returned until the batch arri
   ]);
 });
 
+test("a tied pick waits for the winning input to refill, including on rewind", async ({
+  page,
+}) => {
+  await page.goto(url);
+  const decision = page.getByTestId("merge-decision");
+  const lanes = page.getByTestId("merge-lane");
+  const picked = page.locator("[data-picked]");
+  await slider(page).fill("6");
+  await expect(page.locator("[data-head] text:first-of-type")).toHaveText([
+    "5",
+    "5",
+  ]);
+  await expect(decision).not.toContainText("Tie");
+
+  const checkWait = async () => {
+    await expect(lanes).toHaveText(["P0 · Won 5 · Waiting", "P1 · Head 5"]);
+    await expect(decision).toContainText(
+      "Tie on 5 with P1. P0 won this run (d).",
+    );
+    await expect(decision).toContainText("Waiting for P0: next head or end");
+    await expect(picked).toHaveAttribute("data-merge-row", "d");
+    await expect(page.getByTestId("merge-builder")).toHaveText(
+      "Building M2 · 2 / 4",
+    );
+    await expect(page.getByTestId("merge-row-count")).toHaveText("4");
+  };
+  const next = page.getByRole("button", { name: "Next event" });
+  await next.click();
+  await checkWait();
+  await next.click();
+  await expect(lanes).toHaveText(["P0 · Head 6", "P1 · Head 5"]);
+  await expect(picked).toHaveCount(0);
+  await next.click();
+  await expect(picked).toHaveAttribute("data-merge-row", "f");
+  await expect(decision).toContainText("P1 won with 5 (f) · lowest key");
+  await slider(page).fill("6.6");
+  await checkWait();
+});
+
 test("fetch stops on a partial return; descending and source settings re-record", async ({
   page,
 }) => {
   await page.goto(url);
   await page.getByLabel("Fetch", { exact: true }).selectOption("5");
+  const builder = page.getByTestId("merge-builder");
+  const rows = page.getByTestId("merge-row-count");
+  await slider(page).fill("6");
+  await expect(builder).toHaveText("Ready M2 · 1 / 4 · Fetch 5");
+  await expect(rows).toHaveText("4");
+  await expect(page.locator("[data-head]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(builder).toHaveText("M2 returned · 1 row");
+  await expect(rows).toHaveText("5");
   await slider(page).fill("7.4");
   await expect(page.getByTestId("merge-lane")).toHaveText([
-    "P0 · Stopped",
-    "P1 · Stopped",
+    "P0 · Stopped · 1 left",
+    "P1 · Stopped · 1 left",
   ]);
   await expect(page.getByTestId("merge-lesson")).toContainText("TopK");
   await page.getByRole("button", { name: "Inspect data" }).click();
   await expect(page.getByRole("dialog")).toContainText("Stopped · end unknown");
   await page.keyboard.press("Escape");
   await page.getByLabel("Direction").selectOption("desc");
+  await slider(page).fill("2.6");
+  await expect(page.getByTestId("merge-decision")).toContainText(
+    "NULL sorts first",
+  );
+  await slider(page).fill("3.2");
+  await expect(page.getByTestId("merge-decision")).toContainText("highest key");
   await page.getByLabel("Input batches").selectOption("6");
   await page.getByLabel("Rows per batch").selectOption("2");
   await expect(slider(page)).toHaveValue("0");
@@ -144,15 +214,25 @@ test("fetch alone caps the merge; Skip adds the recorded sort and limit stages",
     "P1 · 4 read · 3 out",
   ]);
   await expect(merged).toHaveText("0");
+  const held = page
+    .getByRole("group", { name: "GlobalLimit input" })
+    .locator("[data-merge-row]");
+  const status = page.getByTestId("merge-limit-status");
+  await slider(page).fill("8.2");
+  await expect(page.getByTestId("merge-builder")).toContainText("Ready M1");
+  await expect(held).toHaveCount(0);
   await slider(page).fill("9.2");
   await expect(merged).toHaveText("4");
   await expect(result).toHaveText("0");
+  await expect(status).toHaveText("2 skipped · 2 ready · 0 returned");
+  await expect(held).toHaveCount(4);
   await expect(page.locator("[data-skipped] text:first-of-type")).toHaveText([
     "1",
     "2",
   ]);
   await page.getByRole("button", { name: "Next event" }).click();
   await expect(result).toHaveText("2");
+  await expect(held).toHaveCount(0);
   await page
     .getByRole("button", { name: "Inspect Result batch L1" })
     .press("Enter");
@@ -160,7 +240,17 @@ test("fetch alone caps the merge; Skip adds the recorded sort and limit stages",
   const keys = dialog.locator("tbody td:first-child");
   await expect(keys).toHaveText(["3", "3"]);
   await page.keyboard.press("Escape");
+  await slider(page).fill("11.8");
+  await expect(status).toHaveText("2 skipped · 1 ready · 2 returned");
+  await expect(held).toHaveCount(1);
+  await slider(page).fill("9.2");
+  await expect(status).toHaveText("2 skipped · 2 ready · 0 returned");
+  await expect(held).toHaveCount(4);
+  await expect(
+    page.getByRole("button", { name: "Inspect Result batch L1" }),
+  ).toHaveCount(0);
   await slider(page).fill((await slider(page).getAttribute("max"))!);
+  await expect(held).toHaveCount(0);
   await expect(merged).toHaveText("5");
   await expect(result).toHaveText("3");
   await expect(page.getByTestId("merge-decision")).toContainText(
@@ -188,6 +278,13 @@ test("OFFSET alone can skip every row without a TopK or a result batch", async (
 }) => {
   await page.goto(url);
   await page.getByLabel("Skip", { exact: true }).selectOption("12");
+  await slider(page).fill("9.2");
+  await expect(page.getByTestId("merge-decision")).toContainText(
+    "skipped all of M1",
+  );
+  await expect(page.getByTestId("merge-limit-status")).toHaveText(
+    "4 skipped · 0 returned",
+  );
   await slider(page).fill((await slider(page).getAttribute("max"))!);
   await expect(page.getByTestId("merge-lesson")).not.toContainText("TopK");
   await expect(page.getByTestId("merge-limit-status")).toHaveText(
