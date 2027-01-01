@@ -1,14 +1,14 @@
 # Bring your own DataFusion physical plan
 
-**Experimental Custom Plans embed for local review.** The [two curated
-lessons](FULL_PLANS.md) remain usable independently. The embed is not
-part of a published release or the standalone lesson picker.
+**Experimental Query Plans embed (`CustomPlanSimulation`).** This player
+is separate from the [two curated lessons](FULL_PLANS.md) and the standalone
+lesson picker. It requires a host with Query Engine and the strict parser.
 Start with bounded, single-node DataFusion 56 plans. Success means a new
 combination of supported operators works without new code for that query.
 
 ## Intended user experience
 
-1. **First priority: Query Engine → Explain or Explain Analyze → Simulate.**
+1. **First priority: Query Engine → Run, Explain or Explain Analyze → Simulate.**
    Put **Simulate plan** next to **Visualize plan** on the completed result. Open
    that exact physical plan with the selected built-in dataset, layout and
    submitted settings. Never read a newer editor draft, replan, rerun SQL
@@ -36,13 +36,42 @@ The [import boundary](../src/planImport/importPlan.ts) accepts a strict
 parser function. The host supplies it; never substitute the tolerant display
 parser. [Structural types](../src/planImport/contract.ts) describe the
 required subset of both APIs. No sibling checkout, engine package or parser
-is needed to build Simulator. The React embed is a separate follow-up.
-The text import workflow is still future work.
+is needed to build Simulator. The [React entry](../src/embed/customPlans.tsx)
+accepts inputs from a host. The text import workflow is still future work.
 
 The host request stays at version 1. Query Engine's separate
 `simulationInputs.version` selects the binding profile: use **2** for
 [physical trees](#physical-trees-v2-inputs), **1** for the original unary
 profile below. Neither path executes SQL or consumes a metrics trace.
+
+### Building and verifying the Query Plans player
+
+From a clean committed checkout with the pinned Node version and `npm ci`,
+run `npm run build:custom-plans`. The [builder](../tools/build-custom-plans.mjs)
+exports one React module and its [host declaration](../tools/custom-plans.d.ts),
+not a standalone app. Each build creates a new ignored review directory.
+Give the host the printed bundle directory, commit ID and SHA-256 of
+`SHA256SUMS`. Verify the inventory digest, every listed file and `REVISION`
+before loading the candidate. A commit ID is required; do not substitute a
+mutable preview label. Use HTTPS or loopback for Web Crypto.
+
+For a release, build from the merged revision. Attach `SHA256SUMS` and the
+five files it lists (`custom-plans.js`, `custom-plans.d.ts`, `LICENSE`,
+`NOTICE`, `REVISION`) as individual assets under `custom-plans-<full commit>`.
+Pin the inventory digest independently. Download into a clean directory,
+compare the digest and revision to the reviewed pins, then run
+`shasum -a 256 -c SHA256SUMS`. Keep the license and notice with the player.
+This package does not replace the separate `query-plans-*` lesson archives.
+
+The host owns React 18, Query Engine, the strict parser and navigation.
+Show introductory guidance when no simulation is available. Keep one current
+plan mounted in memory. Pass `onNewPlan` to show **New plan in Query Engine**;
+the callback opens the editor without submitting SQL or clearing the simulation.
+The embed renders **SQL & settings** itself. Do not duplicate it in the host.
+It shows the completed run's `request.sql` and `physicalPlan` (Run or Explain) or
+`measuredPlan` (Analyze), plus source layout, planned scans and settings for
+validated plans. Neither the editor draft nor measured text is a playback
+input. Do not persist run objects in URLs or browser history.
 
 ### Original unary profile (V1 inputs)
 
@@ -184,7 +213,7 @@ Simulator. The host supplies a separate, versioned import request, not a
 `QuerySampleReference` or a new catalog lesson. No Query Engine runtime
 dependency in Simulator. Lazy-load the parser outside the simulation core.
 
-**Custom Plans v1 (experimental, not a published API).** A separate React entry
+**Custom Plans v1 (experimental).** A separate React entry
 `CustomPlanSimulation` accepts `request: { version: 1, origin: "query-engine",
 completed, resolved, learning? }`, `parsePhysicalPlanStrict`, `navigationRequestId`,
 `theme` and `active`. Pass the completed run and its resolution together,
@@ -196,13 +225,13 @@ paused at zero, even for identical SQL. Keep one current simulation mounted.
 Deactivation pauses; reactivation restores viewport, focus and playhead
 without auto-resuming. No persistence across replacement or unmount.
 
-With `simulation.6`, select the `listDatasets()` entry matching **both**
+With `simulation.6` or later, select the `listDatasets()` entry matching **both**
 `completed.request.dataset.id` and `.version` and pass its `learning` in the
-request. The host sorts entries by `learning.order`. Simulator shows `focus`
-and `description` before playback. Expand to see the plan-specific cue and
-the dataset's broader `objectives`. Omission is supported: never guess copy
-from a dataset name or use learning goals to infer behavior. View plan &
-settings separates original table partitions and batch counts from planned
+request. The host sorts entries by `learning.order`. Simulator shows the
+`description` before playback. Expand **Simulation goal** to see the plan-specific
+cue, `focus` and the dataset's broader `objectives`. Omission is supported:
+never guess copy from a dataset name or use learning goals to infer behavior.
+**SQL & settings** separates original table partitions and batch counts from planned
 scan assignments, ordering, target partitions and runtime batch size.
 
 The two intended origins have different evidence:
@@ -210,7 +239,7 @@ The two intended origins have different evidence:
 - **Completed query:** opt in to simulation inputs at submission. On
   Simulate, the host resolves the original completed run, then hands off
   the run identity and self-contained data. Use the resolved **unannotated**
-  `physicalPlan` for both Explain and Analyze. Keep `measuredPlan` for
+  `physicalPlan` for Run, Explain and Analyze. Keep `measuredPlan` for
   display; never strip it to reconstruct a plan or run a second Explain.
   Validate exact plan bytes, engine build, dataset, layout and settings.
 - **Text import:** physical text, selected producer profile, seed and explicit
@@ -281,7 +310,10 @@ inconsistent constraints. Changing assumptions resets only that simulation.
 
 ## Physical trees (V2 inputs)
 
-Request `simulationInputs: { version: 2 }` when submitting Explain or Analyze.
+Request `simulationInputs: { version: 2 }` when submitting Run, Explain or
+Explain Analyze. Run requires `simulation.7` or a compatible engine. The
+completed Run's original SQL and unannotated `physicalPlan` must match the
+resolved request and plan. Preview rows (possibly truncated) are never inputs.
 Pass the original completed run and the result of `resolveSimulationInputs`
 through the same host API. Keep the payload in memory: Int64 and UInt64 use
 `bigint`, including range cuts. The strict parser receives the unannotated
@@ -292,10 +324,15 @@ physical plan. Simulator never reads dataset IDs or SQL to choose an operator.
 Every descriptor must match the operator and child path. Bind columns by
 position; projected names can repeat. Validate source type, width, nullability,
 batch identity, lane membership and row count before using projected cells.
-One to four memory partitions; any printed scan fetch must match its binding.
+One to eight physical partitions per operator; this playback budget is not
+a DataFusion limit. A larger actual width returns `PARTITION_LIMIT` with the
+operator and counts, even if the session target differs. Any printed scan
+fetch must match its binding.
 For range scans, verify ascending
 integer keys (nulls first), the entire within-partition ordering and every
 row's cut interval. Equality belongs on the right. Do not redistribute.
+When an inner join projects away both equivalent range keys, require unknown
+distribution with the original probe width and no ordering on the missing key.
 
 The [operator binder](../src/planImport/physicalOperators.ts) and
 [distribution checks](../src/planImport/physicalDistribution.ts) require
@@ -308,6 +345,22 @@ The [tree player](../src/core/physical/playback.ts) composes:
   evaluates the predicate against its child, then keeps the embedded
   projection's columns in slot order. `projection=[]` preserves the number
   of passing rows for e.g. COUNT(*), without inventing a value column.
+  Up to 16 flat `AND` terms may compare a nullable Int32 slot with an Int32
+  literal (`<`, `<=`, `=`, `>=`, `>`) or test `IS NULL`. Following
+  [DataFusion's Kleene AND](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/binary.rs#L1538-L1562),
+  FALSE dominates UNKNOWN and only TRUE survives. This models the decision,
+  not the engine's predicate evaluation order. Reject unbound or partial terms.
+- Computed `ProjectionExec` columns: an aliased [Int32 → Int64 cast](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/cast.rs#L571-L599)
+  or one signed `+`, `-`, `*` or `/` per output. Bind both operands against
+  the immediate child, including explicit widening casts. Require at least
+  one typed column; a decimal integer literal must fit that operand width.
+  Validate output type and nullability. Only direct slots carry key identity.
+  For the Query Engine's default non-ANSI profile, [DataFusion 56 arithmetic](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/binary.rs#L641-L652)
+  propagates NULL, wraps signed sums, differences and products at 32 or 64
+  bits, and divides toward zero. Zero divisors and division overflow stop
+  playback. Use exact `bigint` intermediates. Reject nested arithmetic in
+  one expression, narrowing casts, `TRY_CAST` and non-integer arithmetic.
+  Separate physical projections can compute and reuse intermediate columns.
 - [Grouped and global aggregates](PHYSICAL_AGGREGATE.md) with verified state slots,
   including Partial → FinalPartitioned and clustered SinglePartitioned.
   `gby=[]` accepts unclustered Partial → gather → Final or Single. An
@@ -388,7 +441,8 @@ Partitioned without a gather in this example. The simulator never changes modes.
 units, not measured durations. Scans, routing and aggregation scale with
 rows relative to the batch target. Filters charge for all tested rows and
 additional retained rows. Probe work considers input and matched pairs.
-Projecting whole columns stays a short fixed operation. Equal work may
+Projecting whole columns stays a short fixed operation. Computed projections
+scale with the input row count. Equal work may
 finish simultaneously. Both work dots and transfers follow the same
 playhead; reduced motion hides dots. Milestones use actual scheduled
 events, combine coincident stops, and omit events that do not occur. A
@@ -411,9 +465,13 @@ release candidates do not depend on this work.
   42 supported cases matched published alpha.4 schemas and complete result
   multisets after disposal of the resolver. The other 30 stopped explicitly.
   The check validates results and seek consistency, not native timing.
-- **Separate embed review:** validate the same bundle inside Visualizer
-  with real Explain and Analyze responses and the strict parser before
-  any release.
+- **Local slice 3 — first user review:** `CustomPlanSimulation` renders
+  the live overview, milestones, operator focus and row inspection. The
+  [browser fixture](../tests/browser/fixtures/custom-plans.tsx) supplies
+  synthetic responses. Run `npm run test:e2e -- customPlans` to exercise
+  the host lifecycle and playback. Separately, the packed integration check
+  uses real Tiny shop Explain and Analyze responses and the strict parser.
+  Validate the same bundle inside Visualizer before any release.
 - **Local demand checks:** Query Engine `0.1.0-alpha.4.simulation.2` and
   `plan-viz` `0.1.36-parser.0`, 15 Tiny shop queries including the three
   introductory presets × settings 1/4, 2/2, 2/1, 4/1024 × Explain/Analyze.
@@ -461,6 +519,16 @@ release candidates do not depend on this work.
   merged aggregates and limits: 48 matched (including ordered sequences),
   and 12 unordered limit cases checked cardinality, uniqueness and input
   membership instead of assuming a particular subset. No timing claims.
+- **Local `simulation.7`:** all 20 catalog presets, both Bike share layouts,
+  Run/Explain/Analyze, targets 1, sample default and 8, plus the sorted peak
+  join at 6 (`hash_join_single_partition_threshold = 0`). Batch targets
+  3/16/1024 for Tiny shop/Medium shop/Bike share. Of 228 cases, 210 matched
+  DataFusion schemas and row multisets. Tiny shop's original Join → Project
+  returned eight orders with `CAST(amount@2 AS Int64) * 2 as doubled` in
+  all nine target/action combinations. The 18 explicit rejections are
+  generated series and inline values without source bindings. The
+  six-partition join returned 22 rows. Mixed
+  long morning rides returned 1,382 trips totaling 118,163 minutes.
 - **Future local text import:** reuse the same path with seeded inputs,
   editable assumptions, paste/upload and clear unsupported-plan feedback.
 - **Subsequent slices:** validate bounded sender pressure before expanding

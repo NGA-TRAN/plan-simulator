@@ -6,6 +6,50 @@ export const batchTableHeight = (rows: number) => 26 + rows * 22;
 const heightOf = (batch: Batch, tokenHeight?: number) =>
   tokenHeight ?? batchTableHeight(batch.ids.length);
 
+/** Flights are already in FIFO order and active at this playhead. Give
+ * each its own path: a later return can queue behind a batch, never push
+ * it forward. Equal-time returns to the collector travel as one stack. */
+export function flightPositions<
+  T extends { batch: { at: number }; until: number },
+>(live: readonly T[], time: number, distance: number, reduced: boolean) {
+  const gap = 2;
+  const height = reduced
+    ? Math.min(34, (distance - 10) / Math.max(1, live.length) - gap)
+    : 34;
+  const pitch = height + gap;
+  let trailingEdge = -Infinity;
+  return live.map((flight, i) => {
+    if (reduced)
+      return {
+        flight,
+        height,
+        y: (distance - live.length * pitch + gap) / 2 + i * pitch,
+        opacity: 1,
+      };
+    const phase = progressWithin(
+      time,
+      flight.batch.at,
+      flight.until - flight.batch.at,
+    );
+    // Keep the ID visible at the exact return stop. Clip the glyph as
+    // it emerges from the producer and as it enters the next operator.
+    // The 90-unit lane gives three full pitches of travel, enough
+    // spacing even for a flush one third of a flight behind its leader.
+    const start = distance - 16;
+    const paired = live[i + 1]?.until === flight.until;
+    const end = -height - (paired ? pitch : 0);
+    const y = Math.max(trailingEdge, start + (end - start) * phase);
+    trailingEdge = y + pitch;
+    const visible = Math.min(distance - y, y + height);
+    return {
+      flight,
+      height,
+      y,
+      opacity: Math.min(1, Math.max(0, visible) / height),
+    };
+  });
+}
+
 /** A connected stream, unlike a history, empties as batches reach the
  * consumer. Travel the entire glyph through both clipping edges. */
 export function transferPositions<T extends { at: number }>(

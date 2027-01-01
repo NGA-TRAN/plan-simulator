@@ -2,6 +2,42 @@ import { expect, test } from "@playwright/test";
 
 const host = "/tests/browser/fixtures/full-plans.html";
 
+test("pinching a Compare pane leaves the other plan and page zoom alone", async ({
+  page,
+}) => {
+  await page.goto(host);
+  await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  const panes = page.locator(".fp-viewport");
+  const scales = page.locator(".fp-zoom output");
+  await expect(panes).toHaveCount(2);
+  const other = await scales.last().innerText();
+  await panes
+    .first()
+    .dispatchEvent("wheel", { ctrlKey: true, deltaY: -150, cancelable: true });
+  await expect(scales.first()).toHaveText("200%");
+  await panes
+    .first()
+    .dispatchEvent("wheel", { ctrlKey: true, deltaY: 300, cancelable: true });
+  await expect(scales.first()).toHaveText("25%");
+  await expect(scales.last()).toHaveText(other);
+  expect(
+    await page
+      .locator(".fp-heading")
+      .first()
+      .evaluate((el) =>
+        el.dispatchEvent(
+          new WheelEvent("wheel", {
+            ctrlKey: true,
+            deltaY: -100,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      ),
+  ).toBe(true);
+  await expect(scales.first()).toHaveText("25%");
+});
+
 for (const lesson of [
   "bike-share-hourly-peak",
   "bike-share-hourly-peak-join",

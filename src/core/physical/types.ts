@@ -13,13 +13,27 @@ export type Scan = {
   ascending?: string[];
   partitions: { sourcePartition: number; sourceBatch: number; rows: Row[] }[][];
 };
-export type Project = { operator: "ProjectionExec"; slots: number[] };
+export type IntegerOperand = { slot: number } | { literal: bigint };
+export type IntegerExpression = {
+  type: "Int32" | "Int64";
+  left: IntegerOperand;
+  /** Without a binary operation this is a standalone widening cast. */
+  binary?: { op: "+" | "-" | "*" | "/"; right: IntegerOperand };
+};
+export type Project = {
+  operator: "ProjectionExec";
+  /** Only a bare slot preserves the input column's distribution identity. */
+  slots: (number | IntegerExpression)[];
+};
+export type Predicate = { slot: number } & (
+  | { comparison: "IS NULL"; threshold?: never }
+  | { comparison: ">=" | ">" | "=" | "<" | "<="; threshold: number }
+);
 export type Filter = {
   operator: "FilterExec";
-  slot: number;
+  /** Nonempty conjunction evaluated against the unprojected child. */
+  predicates: Predicate[];
   projection?: number[];
-  comparison: ">=" | ">" | "=" | "<" | "IS NULL";
-  threshold?: number;
 };
 export type Measure = {
   fn: "COUNT" | "SUM" | "MAX" | "AVG";

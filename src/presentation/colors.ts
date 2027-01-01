@@ -41,7 +41,7 @@ export const DATA_COLORS = [
   "var(--data-cyan)",
   "var(--data-red)",
 ] as const;
-export const PARTITION_COLORS = DATA_COLORS.slice(0, 4);
+export const PARTITION_COLORS = [...DATA_COLORS];
 export const KEY_COLORS: Record<string, string> = {
   A: DATA_COLORS[0],
   B: DATA_COLORS[3],

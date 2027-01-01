@@ -30,12 +30,11 @@ export type AggregatePlan = {
 
 export type PreparedAggregate = { plan: AggregatePlan; run?: AggregateRun };
 
-/** No sorting, routing, inferred input or private clock. Compile the host's
- * schedule once, then read it at any playhead position, including on rewind. */
-export function prepareAggregate(
+/** The supplied-stream machine and the physical tree have different lane budgets. */
+export function validateAggregatePlan(
   plan: AggregatePlan,
-  input?: AggregateInputStream & { outputBatchSize: number },
-): PreparedAggregate {
+  maxPartitions: number,
+) {
   checkOptions(
     plan,
     ["mode", "fn", "keys", "partitions", "order", "groupClusteringMode"],
@@ -62,10 +61,19 @@ export function prepareAggregate(
   if (
     !Number.isInteger(plan.partitions) ||
     plan.partitions < 1 ||
-    plan.partitions > 4 ||
+    plan.partitions > maxPartitions ||
     (plan.mode !== "Partial" && plan.mode.endsWith("Partitioned") !== multiple)
   )
     throw new Error("Partition count does not match supported aggregate mode");
+}
+
+/** No sorting, routing, inferred input or private clock. Compile the host's
+ * schedule once, then read it at any playhead position, including on rewind. */
+export function prepareAggregate(
+  plan: AggregatePlan,
+  input?: AggregateInputStream & { outputBatchSize: number },
+): PreparedAggregate {
+  validateAggregatePlan(plan, 4);
   const prepared: PreparedAggregate = { plan: structuredClone(plan) };
   if (!input) return prepared;
   const machine = new AggregateMachine(

@@ -47,6 +47,11 @@ boundaries. Document any operator-specific differences.
    result or in the inspector. Distinguish genuinely unrequested inputs after
    an early stop from transfers still in progress. Check stepping, rewind and
    reduced motion at both ends of a transfer.
+8. **Polling in Query Plans:** show returned batches and buffer contents.
+   Do not animate inferred polls. One returned batch does not establish
+   the number or order of `poll_next` calls, especially across exchanges.
+   Require a verified poll trace for the same plan and runtime before
+   showing individual calls. See [the evidence boundary](PLAN_IMPORT.md#polling-evidence).
 
 Use [OperatorFrame](../src/ui/common/OperatorFrame.tsx) for playback, help and
 inspection. [OperatorFlow](../src/ui/common/OperatorFlow.tsx) covers compact
@@ -79,11 +84,22 @@ repeated operators on different branches.
   the overview, other operators and the other Compare pane. Fit operator
   restores automatic sizing. Only the live diagram scales, not its controls,
   inspector or playback. Use the shared operator or hash join scroll surface.
+- Pinch over a plan or operator to zoom around the pointer. Keep ordinary
+  two-finger scrolling native and leave page zoom alone outside the diagram.
+  Pinching the overview turns off Follow flow; pinching an operator does not
+  move the overview or change playback.
 - Follow rule 7 above at both ends of every connection. Dotted links inside
   a join show which index each probe uses, not additional batch transfers.
 - Test the full outline, not just the most interesting node. Check each
   scene, the same batch across adjacent operators, switching while playing,
   rewind and drain. See [the branching test](../tests/browser/joinPreview.spec.ts).
+- In [Custom Plans](PLAN_IMPORT.md#physical-trees-v2-inputs), repeated nodes
+  use their physical position, not the operator name, as identity. Show
+  actual input and output widths separately at exchanges and joins. Display
+  column slots as well as names in row inspectors. Keep 64-bit cells exact.
+  Use the plan's batch target, label modeled routing, and distinguish
+  buffered, ready and returned rows. [Check the join](../tests/browser/customPlans.spec.ts)
+  at first match, first return, completion and rewind.
 
 ## Color roles
 

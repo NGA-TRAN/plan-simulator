@@ -26,6 +26,7 @@
     "build:datafusion": "sh datafusion-wasm/build.sh",
     "build:lessons": "node tools/build-lessons.mjs",
     "build:full-plans": "npm run type-check && node tools/build-full-plans.mjs",
+    "build:custom-plans": "npm run type-check && node tools/build-custom-plans.mjs",
     "test:visual:docker": "sh tools/visual-docker.sh test:visual",
     "test:visual:docker:update": "sh tools/visual-docker.sh test:visual:update",
     "preview": "vite preview --host 127.0.0.1"

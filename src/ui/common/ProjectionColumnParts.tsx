@@ -104,6 +104,7 @@ export const ColumnVector = ({
 export const ExpressionLinks = ({
   expression,
   index,
+  expressionFraction,
   left,
   columns,
   outputSlot,
@@ -119,6 +120,7 @@ export const ExpressionLinks = ({
 }: {
   expression: ColumnFlowExpression;
   index: number;
+  expressionFraction: number;
   left: number;
   columns: readonly ColumnSlot[];
   outputSlot: ColumnSlot;
@@ -133,16 +135,10 @@ export const ExpressionLinks = ({
   marker: string;
 }) => {
   const target = left + outputSlot.x;
-  const start =
-    MOTION.projection.entryFraction +
-    index * MOTION.projection.expressionFraction;
-  const progress = clamp(
-    (phase - start) / MOTION.projection.expressionFraction,
-  );
+  const start = MOTION.projection.entryFraction + index * expressionFraction;
+  const progress = clamp((phase - start) / expressionFraction);
   const computing =
-    active &&
-    phase >= start &&
-    phase < start + MOTION.projection.expressionFraction;
+    active && phase >= start && phase < start + expressionFraction;
 
   return (
     <g>
@@ -218,6 +214,7 @@ export const ExpressionLinks = ({
 export const ExpressionSlot = ({
   expression,
   index,
+  expressionFraction,
   left,
   column,
   expressionY,
@@ -231,6 +228,7 @@ export const ExpressionSlot = ({
 }: {
   expression: ColumnFlowExpression;
   index: number;
+  expressionFraction: number;
   left: number;
   column: ColumnSlot;
   expressionY: number;
@@ -248,21 +246,12 @@ export const ExpressionSlot = ({
     column.width - PROJECTION_LAYOUT.columnGap,
   );
   const computed = expression.kind !== "column";
-  const computing =
-    active &&
-    phase >=
-      MOTION.projection.entryFraction +
-        index * MOTION.projection.expressionFraction &&
-    phase <
-      MOTION.projection.entryFraction +
-        (index + 1) * MOTION.projection.expressionFraction;
+  const start = MOTION.projection.entryFraction + index * expressionFraction;
+  const end =
+    MOTION.projection.entryFraction + (index + 1) * expressionFraction;
+  const computing = active && phase >= start && phase < end;
   const result = active
-    ? clamp(
-        (phase -
-          (MOTION.projection.entryFraction +
-            (index + 1) * MOTION.projection.expressionFraction)) /
-          MOTION.projection.resultFraction,
-      )
+    ? clamp((phase - end) / MOTION.projection.resultFraction)
     : 0;
 
   return (

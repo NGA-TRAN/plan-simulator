@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { preparePhysicalPlan } from "../../src/core/physical/playback.ts";
+import { projectValue } from "../../src/core/physical/projection.ts";
 import type { Field, PhysicalNode } from "../../src/core/physical/types.ts";
 import {
   Incompatible,
@@ -114,6 +116,134 @@ function rejects(p: ReturnType<typeof plan>, code?: string) {
   });
 }
 
+test("physical projections preserve slots and compute typed, nullable integer outputs per batch", () => {
+  const source = scan([
+    field("k"),
+    field("n", "Int32", true),
+    field("wide", "Int64"),
+  ]);
+  const rows = [
+    { id: "a", cells: [3, 40, 9007199254740993n] },
+    { id: "b", cells: [1, null, -7n] },
+    { id: "c", cells: [1, 2147483647, 9223372036854775807n] },
+  ];
+  assert.equal(source.physical.op.operator, "DataSourceExec");
+  source.physical.op.partitions = [
+    [{ sourcePartition: 0, sourceBatch: 0, rows }],
+    [],
+  ];
+  const project = plan(
+    "ProjectionExec",
+    {
+      expr: "[k@0 as key, n@1 as n, CAST(n@1 AS Int64) as wide_n, CAST(n@1 AS Int64) * 2 as doubled, n@1 + k@0 as sum, 10 - wide@2 as diff, wide@2 / 2 as half, wide@2 + 1 as next]",
+    },
+    [source],
+    [
+      field("key"),
+      field("n", "Int32", true),
+      field("wide_n", "Int64", true),
+      field("doubled", "Int64", true),
+      field("sum", "Int32", true),
+      field("diff", "Int64"),
+      field("half", "Int64"),
+      field("next", "Int64"),
+    ],
+  ).bind();
+  const { root } = preparePhysicalPlan({
+    root: project.physical,
+    batchSize: 2,
+  });
+  assert.deepEqual(
+    root.batches.map((lane) => lane.map((b) => b.rows.length)),
+    [[2, 1], []],
+  );
+  assert.deepEqual(
+    root.batches[0].flatMap((b) => b.rows),
+    [
+      {
+        id: "a",
+        cells: [
+          3,
+          40,
+          40n,
+          80n,
+          43,
+          -9007199254740983n,
+          4503599627370496n,
+          9007199254740994n,
+        ],
+      },
+      { id: "b", cells: [1, null, null, null, null, 17n, -3n, -6n] },
+      {
+        id: "c",
+        cells: [
+          1,
+          2147483647,
+          2147483647n,
+          4294967294n,
+          -2147483648,
+          -9223372036854775797n,
+          4611686018427387903n,
+          -9223372036854775808n,
+        ],
+      },
+    ],
+  );
+});
+
+test("signed division truncates toward zero, propagates NULL and stops on invalid results", () => {
+  const divide = {
+    type: "Int64",
+    left: { slot: 0 },
+    binary: { op: "/", right: { slot: 1 } },
+  } as const;
+  assert.equal(projectValue(divide, [-7n, 2n]), -3n);
+  assert.equal(projectValue(divide, [null, 0n]), null);
+  assert.equal(projectValue(divide, [7n, null]), null);
+  assert.throws(() => projectValue(divide, [7n, 0n]), /division by zero/);
+  assert.throws(() => projectValue(divide, [-(1n << 63n), -1n]), /overflow/);
+});
+
+test("computed projections check operand types, aliases, ranges and distribution", () => {
+  const source = scan([
+    field("id"),
+    field("v", "Int64"),
+    field("label", "Utf8"),
+  ]);
+  const projection = (expr: string, type = "Int64") =>
+    plan(
+      "ProjectionExec",
+      { expr: `[${expr} as result]` },
+      [source],
+      [field("result", type)],
+    );
+  for (const expr of [
+    "TRY_CAST(id@0 AS Int64)",
+    "CAST(label@2 AS Int64)",
+    "CAST(v@1 AS Int32)",
+    "v@1 * 9223372036854775808",
+    "v@1 + id@0",
+    "label@2 * 2",
+    "v@1 + 2 * 3",
+    "v@1 * 2.5",
+    "v@1 || 1",
+    "v@1 * 2 as hidden",
+    "CAST(id@3 AS Int64) * 2",
+  ])
+    rejects(projection(expr));
+  rejects(projection("id@0 * 2147483648", "Int32"));
+  rejects(projection("CAST(id@0 AS Int64) * 2", "Int32"), "INVALID_SCHEMA");
+  rejects(
+    plan(
+      "ProjectionExec",
+      { expr: "[id@0 * 2 as id]" },
+      [scan([field("id")], { partitioning: hash("id@0") })],
+      [field("id")],
+      { partitioning: hash("id@0") },
+    ),
+  );
+});
+
 test("slot-based unary expressions reject unsupported syntax, schema drift, wrappers and extra options", () => {
   const source = scan([field("id"), field("id", "Int32", true)]);
   const projection = (expr: string) =>
@@ -128,7 +258,7 @@ test("slot-based unary expressions reject unsupported syntax, schema drift, wrap
     "[x@1 as b]",
     "[id@1 as c]",
     "[CAST(id@1 AS Int32) as b]",
-    "[id@1 + 1 as b]",
+    "[id@1 + 1.5 as b]",
   ])
     rejects(projection(expr));
   const wrapped = projection("[id@1 as b]");
@@ -138,15 +268,17 @@ test("slot-based unary expressions reject unsupported syntax, schema drift, wrap
     plan("FilterExec", { "": predicate }, [source], source.physical.schema);
   assert.deepEqual(filter("id@1 >= -1").bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: ">=",
-    threshold: -1,
+    predicates: [{ slot: 1, comparison: ">=", threshold: -1 }],
   });
   assert.deepEqual(filter("id@1 IS NULL").bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: "IS NULL",
+    predicates: [{ slot: 1, comparison: "IS NULL" }],
   });
+  rejects(filter("id@1 > 0 AND id@0 <= 2147483648"));
+  rejects(filter("id@1 > 0 AND id@2 = 1"), "INVALID_COLUMN");
+  rejects(filter("id@1 > 0 AND id@0 < 3 OR id@0 = 4"));
+  rejects(filter("id@0 <= 0 AND "));
+  rejects(filter(Array(17).fill("id@1 = 1").join(" AND ")));
   rejects(filter("id@1 > 2147483648"));
   rejects(filter("id@1 = 0 OR id@0 = 1"));
   rejects(
@@ -175,9 +307,7 @@ test("FilterExec binds its predicate before the exact, unaliased projection", ()
     plan("FilterExec", { "": "amount@1 > 50", projection }, [input], output);
   assert.deepEqual(filter("[id@0]").bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: ">",
-    threshold: 50,
+    predicates: [{ slot: 1, comparison: ">", threshold: 50 }],
     projection: [0],
   });
   rejects(filter("[]"), "INVALID_SCHEMA");
@@ -224,8 +354,7 @@ test("FilterExec remaps hash slots and keeps only the surviving sort prefix", ()
   };
   assert.deepEqual(reordered.bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: "IS NULL",
+    predicates: [{ slot: 1, comparison: "IS NULL" }],
     projection: [1, 0],
   });
   reordered.meta.partitioning = hash("amount@0");
@@ -440,6 +569,16 @@ test("Partial and FinalPartitioned agree on ordered Arrow states through an exch
       { partitioning },
     );
   rejects(exchange("1"));
+  const wide = plan(
+    "RepartitionExec",
+    { partitioning: "Hash([region@0], 6)", input_partitions: "2" },
+    [bound],
+    states,
+    { partitioning: { ...partitioning, count: 6 } },
+  );
+  assert.equal(wide.bind().physical.partitions, 6);
+  wide.meta.partitioning = partitioning;
+  rejects(wide, "UNSUPPORTED_EXPRESSION");
   const shuffled = exchange("2").bind();
   const schema = [
     region,
@@ -591,6 +730,33 @@ test("Partitioned joins require exact, co-located keys; a removed hash key is no
       { partitioning: hash("tier@0"), aggregateMode: "SinglePartitioned" },
     ),
   );
+});
+
+test("a join projecting away both range keys keeps probe width but loses its range and order", () => {
+  const id = field("id"),
+    payload = field("payload");
+  const join = plan(
+    "HashJoinExec",
+    {
+      mode: "CollectLeft",
+      join_type: "Inner",
+      on: "[(id@0, id@0)]",
+      projection: "[payload@2]",
+    },
+    [
+      scan([id], { partitioning: unknown(1) }),
+      scan([id, payload], sorted("id@0")),
+    ],
+    [payload],
+  );
+  assert.doesNotThrow(join.bind);
+  join.meta.partitioning = unknown(1);
+  rejects(join, "INVALID_DISTRIBUTION");
+  join.meta.partitioning = sorted("payload@0").partitioning!;
+  rejects(join, "INVALID_DISTRIBUTION");
+  join.meta.partitioning = unknown(2);
+  join.meta.ordering = { scope: "partition", keys: [key("payload@0")] };
+  rejects(join, "INVALID_DISTRIBUTION");
 });
 
 test("range subset grouping, inner key equivalence and clustering require proof on the input", () => {

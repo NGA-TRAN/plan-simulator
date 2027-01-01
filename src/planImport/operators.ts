@@ -50,7 +50,12 @@ function checkShape(
   }
 }
 
-export function scanSizes(node: LocatedNode, ordered = false, fetched = false) {
+export function scanSizes(
+  node: LocatedNode,
+  ordered = false,
+  fetched = false,
+  maxPartitions = 4,
+) {
   checkShape(node, 0, [
     "partitions",
     "partition_sizes",
@@ -59,10 +64,13 @@ export function scanSizes(node: LocatedNode, ordered = false, fetched = false) {
   ]);
   const count = field(node, "partitions");
   const sizes = field(node, "partition_sizes");
-  if (!/^[1-4]$/.test(count.rawValue))
+  if (
+    !/^[1-9]\d*$/.test(count.rawValue) ||
+    Number(count.rawValue) > maxPartitions
+  )
     throw new Incompatible(
       "INVALID_PARTITIONS",
-      "Expected 1–4 physical memory scan partitions.",
+      `Expected 1–${maxPartitions} physical memory scan partitions.`,
       node,
       count.span,
     );

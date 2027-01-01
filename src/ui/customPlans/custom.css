@@ -1,0 +1,134 @@
+.cp-shell .fp-page {
+  width: min(1150px, 96%);
+  padding: 14px 0;
+}
+.cp-shell .fp-page:has(.cp-physical) {
+  width: min(1460px, 96%);
+}
+.cp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 0 2px 4px;
+}
+.cp-actions button {
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  font-weight: 600;
+}
+.cp-actions [aria-expanded]::before {
+  content: "";
+  display: inline-block;
+  margin: 0 8px 1px 2px;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.cp-actions [aria-expanded="true"]::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+.cp-actions button + button {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cp-settings {
+  margin: 6px 0 12px;
+  padding: 4px 16px 12px;
+  line-height: 1.55;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.cp-settings h3,
+.cp-settings details,
+.cp-settings > p:last-child {
+  font-size: inherit;
+  margin-top: 10px;
+}
+.cp-settings pre {
+  margin: 4px 0 10px;
+  padding: 10px;
+  background: var(--lane);
+  border-radius: 6px;
+  max-height: 14rem;
+  overflow: auto;
+  font-size: 12px;
+}
+.cp-settings details,
+.cp-learning {
+  border: 0;
+  padding: 0;
+}
+.cp-learning {
+  margin: 0 2px 12px;
+  font-size: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cp-learning summary {
+  font-weight: 400;
+  color: var(--muted);
+}
+.cp-learning strong {
+  color: var(--ink);
+}
+.cp-learning[open] p {
+  margin: 6px 0;
+  color: var(--accent);
+}
+.cp-learning ul,
+.cp-settings ul {
+  margin: 3px 0 8px;
+  padding-left: 20px;
+}
+.cp-shell .fp-jumps,
+.cp-shell .fp-jumps select,
+.cp-shell .cp-pressure-control,
+.cp-shell .cp-pressure,
+.cp-shell .cp-pressure select {
+  max-width: 100%;
+  min-width: 0;
+}
+.cp-shell .cp-pressure {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cp-shell .fp-summary .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cp-shell .fp-summary strong {
+  margin-left: auto;
+}
+.cp-shell .fp-viewport {
+  max-height: clamp(410px, calc(100vh - 325px), 980px);
+}
+.cp-shell .fp-direction,
+.cp-report {
+  overflow-wrap: anywhere;
+}
+.cp-report {
+  padding: 20px;
+  line-height: 1.7;
+}
+.cp-report [role="alert"] {
+  border-left: 3px solid var(--warning);
+  padding: 6px 12px;
+  margin: 12px 0;
+}
+.cp-shell .fp-dialog-body {
+  overflow-x: auto;
+}
+.cp-shell .fp-dialog-body table {
+  margin: 5px 0 12px;
+}

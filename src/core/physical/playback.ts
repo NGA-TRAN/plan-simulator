@@ -1,4 +1,4 @@
-import { filterResult } from "../filter.ts";
+import { filterResult, type Truth } from "../filter.ts";
 import { integer } from "../lessonTrace.ts";
 import { BatchAssembler } from "../repartition.ts";
 import { executeAggregate } from "./aggregate.ts";
@@ -6,6 +6,7 @@ import { executeExchange } from "./exchange.ts";
 import { executeJoin, joinReady } from "./join.ts";
 import { gatherConsumer, limitConsumer, type Consumer } from "./limit.ts";
 import { executeMerge } from "./merge.ts";
+import { projectValue } from "./projection.ts";
 import { executeSort } from "./sort.ts";
 import {
   batchId,
@@ -105,12 +106,31 @@ function scan(
   return { updates, batches, endAt };
 }
 
+// SQL AND: a false term overrides an earlier unknown. Only TRUE passes.
+function evaluate(row: Row, filter: Filter): Truth {
+  let result: Truth = "TRUE";
+  for (const term of filter.predicates) {
+    const value = row.cells[term.slot];
+    if (value !== null && typeof value !== "number")
+      throw new Error("Expected a nullable Int32 predicate input");
+    const decision = filterResult(value, term);
+    if (decision === "FALSE") return "FALSE";
+    if (decision === "UNKNOWN") result = "UNKNOWN";
+  }
+  return result;
+}
+
 function unary(
   node: PhysicalNode,
   op: Filter | Project,
   child: Stage,
   target: number,
 ): Stream {
+  if (op.operator === "FilterExec" && !op.predicates.length)
+    throw new Error("Expected a nonempty filter predicate");
+  const computes =
+    op.operator === "ProjectionExec" &&
+    op.slots.some((s) => typeof s !== "number");
   const updates: Update[] = [];
   const endAt: number[] = [];
   let history = 0;
@@ -132,24 +152,19 @@ function unary(
     for (const input of part) {
       const start = input.at + transfer;
       if (op.operator === "ProjectionExec") {
-        // Selecting whole columns does not iterate over the rows in DataFusion.
-        const at = start + work / 2;
+        // Only computed expressions do per-row work in DataFusion.
+        const at =
+          start + (computes ? workFor(input.rows.length, target) : work / 2);
         emit(
           input.rows.map(({ id, cells }) => ({
             id,
-            cells: op.slots.map((i) => cells[i]),
+            cells: op.slots.map((expr) => projectValue(expr, cells)),
           })),
           at,
         );
         updates.push({ partition, input, start, at, phase: "Project" });
       } else {
-        const mask = input.rows.map((r) =>
-          filterResult(r.cells[op.slot] as number | null, {
-            comparison: op.comparison,
-            threshold: op.threshold ?? 0,
-            partitions: node.partitions,
-          }),
-        );
+        const mask = input.rows.map((r) => evaluate(r, op));
         const { projection } = op;
         const passing = input.rows.filter((_, i) => mask[i] === "TRUE");
         const at = start + workFor(input.rows.length, target, passing.length);

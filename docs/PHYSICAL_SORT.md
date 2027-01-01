@@ -50,10 +50,16 @@ positions in commit order, breaking simultaneous commits by partition index.
 The physical stream keeps its own timestamps. These are illustrative steps,
 not evidence of polls, worker placement, runtime cost or overlap.
 
-At readiness, subtract rows already returned from `retained` to find the
-remaining count. For parallel TopK, **First shared cutoff** identifies
-the first committed `publishedCutoff`. The latest publication gives the
-shared key and its source partition, distinct from each lane's own boundary.
+[`PhysicalSort`](../src/ui/customPlans/PhysicalSort.tsx) takes `PhysicalScene`.
+It shows connected transfers below and above one operator, with input
+positions beside the keys. Inspect the key definition, latest input, current
+buffer or ready rows, and returned rows. `retained` at readiness minus rows
+returned gives the remaining count. The playhead controls both inspection
+and motion; reduced motion skips the reorder animation.
+
+For parallel TopK, **First shared cutoff** seeks to the first committed
+`publishedCutoff`. The header shows the latest published key and its source
+partition; each lane shows its own boundary while its candidate set is full.
 The cutoff is not a global candidate list. When the supplied parent is a
 `SortPreservingMergeExec` with fetch, it selects the global result from the
 ordered local streams. For `SELECT id, amount FROM orders ORDER BY id LIMIT 5`

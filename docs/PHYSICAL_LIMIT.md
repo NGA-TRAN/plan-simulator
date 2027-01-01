@@ -55,7 +55,9 @@ by the gather. Without ORDER BY the selected row IDs are schedule-dependent.
 To see the difference, run `SELECT id FROM orders LIMIT 5 OFFSET 2` on
 Medium shop with target 4. With the same scan and gather fetch of 7, batch
 size 2 gives `2 + 2 + 2 + 1` in the teaching schedule. Size 16 lets the first
-batch satisfy the entire gather. **First gathered batch** identifies the first
+batch satisfy the entire gather. [Gather details](../src/ui/customPlans/PhysicalGather.tsx)
+move one selected input at a time, distinguish ready batches from forwarded
+ones and show the final slice. **First gathered batch** seeks to the first
 actual return, not the first arrival. Other ready inputs can go unconsumed.
 
 Count each stage's committed input updates, not everything its child
