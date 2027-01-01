@@ -217,6 +217,11 @@ export const MemoryScanLesson = ({
             contribute to two outputs. No matches means no output batch.
           </p>
           <p>
+            Select a dashed buffer to see where its rows came from. At 30% in
+            the default example, B1–B3 contribute 921 rows. B4 fills the first
+            batch and leaves 204 rows for the next one.
+          </p>
+          <p>
             Each scan step polls every open stream once. With FilterExec, the
             next event shows the filter consuming the batch. Only batches still
             in transit appear between operators. Inspect data keeps the complete
