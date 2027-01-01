@@ -12,7 +12,7 @@ At **First match**, P0–P3 hold 0, 7, 7 and 8 matches respectively.
 All 22 are buffered; none have been returned. At **First
 batch to MAX**, P1 has returned 132 rows and the other three partitions
 still hold 22, 146 and 146 rows. Only the 132-row batch is traveling to MAX.
-Open `HashJoinExec` at either step to compare its per-partition counts with
+Open `HashJoinExec` at either checkpoint to compare its per-partition counts with
 the overview. The target is 1,024 rows, but each partition flushes its
 remainder when its probe input ends. On mixed input the first match and
 the flush coincide in this teaching schedule. At completion all four
@@ -37,7 +37,7 @@ because this sample has one station for every probe key. The shared
 [HashJoin model](../src/core/hashJoinPlan.ts) uses Int32 keys, projection
 `[0, 1, 3]` and the 1,024-row output target. The native check compares all
 24 build rows and all 486 projected matches as multisets. The
-start times, durations, intermediate counts at each step and order of
+start times, durations, intermediate counts at each checkpoint and order of
 completion illustrate one schedule; only the totals below were observed.
 
 Open the rides `DataSourceExec` before playback to see why it waits.

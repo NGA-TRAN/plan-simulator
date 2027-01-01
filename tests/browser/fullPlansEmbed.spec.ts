@@ -77,6 +77,34 @@ test("Single plan and comparison summarize the same physical plans in data-flow 
   await expect(summary).toContainText("Partial COUNT");
 });
 
+test.describe("checkpoint help on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("each comparison pane describes its own slider", async ({ page }) => {
+    await page.goto(fixture);
+    await page.getByRole("button", { name: "Compare plans by layout" }).tap();
+    const controls = page.getByRole("region", { name: "Playback controls" });
+    await expect(controls).toHaveCount(2);
+    for (const pane of await controls.all()) {
+      const slider = pane.getByRole("slider", { name: "Checkpoint" });
+      await pane.getByRole("button", { name: "What is a checkpoint?" }).tap();
+      const tip = pane.getByRole("tooltip");
+      await expect(tip).toBeVisible();
+      await expect(page.getByRole("tooltip")).toHaveCount(1);
+      await expect(slider).toHaveAttribute(
+        "aria-describedby",
+        (await tip.getAttribute("id"))!,
+      );
+      const box = (await tip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      await pane.getByRole("button", { name: "Next checkpoint" }).tap();
+      await expect(tip).toBeHidden();
+      await expect(slider).toHaveValue("1");
+    }
+  });
+});
+
 test("View SQL & plan distinguishes the shared override from optimizer defaults", async ({
   page,
 }) => {
@@ -167,7 +195,7 @@ test("expansion keeps the scan in view and narrow hosts stack both plans", async
   );
 });
 
-test("compare corresponding work and milestones, not step numbers", async ({
+test("compare corresponding work and milestones, not checkpoint numbers", async ({
   page,
 }) => {
   await page.goto("/?lesson=bike-share-hourly-peak");
@@ -198,7 +226,7 @@ test("compare corresponding work and milestones, not step numbers", async ({
   await expect(sorted.getByLabel("Progress")).toContainText("0 stations ready");
   const sortedStep = await sorted.getByRole("slider").inputValue();
   expect(await mixed.getByRole("slider").inputValue()).not.toBe(sortedStep);
-  await mixed.getByRole("button", { name: "Next step" }).click();
+  await mixed.getByRole("button", { name: "Next checkpoint" }).click();
   await expect(sorted.getByRole("slider")).toHaveValue(sortedStep);
   await page.getByRole("button", { name: "Follow a station" }).click();
   await sorted.getByLabel("Follow station").selectOption("7");
@@ -295,7 +323,7 @@ test("jump both by input rows, then step independently or finish results", async
     "Open COUNT groups: 4",
   );
   const sortedStep = await sorted.getByRole("slider").inputValue();
-  await mixed.getByLabel("Previous step").click();
+  await mixed.getByLabel("Previous checkpoint").click();
   await expect(sorted.getByRole("slider")).toHaveValue(sortedStep);
   await expect(takeaway).not.toContainText("Both scans have read 61,440 rides");
   await mixed.getByText("What if?", { exact: true }).click();

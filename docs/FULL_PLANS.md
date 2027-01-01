@@ -17,8 +17,11 @@ uses the original two-aggregate lesson.
 
 Run `npm run dev` and append `?lesson=bike-share-hourly-peak` to the server URL.
 In **Single plan**, read the summary above playback from left to right. Each
-step corresponds to one physical operator in the selected layout. **View SQL
+item corresponds to one physical operator in the selected layout. **View SQL
 & plan** shows the SQL, settings and full native plan, with the root first.
+
+The **Checkpoint** slider marks moments you can inspect. Simultaneous events
+share a checkpoint. Hover, focus or tap **?** beside the counter for help.
 
 Read the animated diagram from the bottom. Both layouts start with in-memory RecordBatches, not
 files. Below `DataSourceExec`, pending batches approach their scan partition
@@ -55,7 +58,7 @@ exchange release 1,024 rows per output while retaining the remainder.
 The [playback timeline](../src/core/fullPlans/peakPlayback.ts) schedules each
 input from its producer's return, then gives the operator time to work before
 committing the next update. These intervals are teaching assumptions, not
-native polling or elapsed time. Transfers overlap and cross step boundaries
+native polling or elapsed time. Transfers overlap and cross checkpoint boundaries
 without stopping. A batch leaves both views of its stream on arrival. After
 the last batch leaves, the totals remain but the stream is empty.
 
@@ -122,7 +125,7 @@ either layout; the shortcut follows the selected hour and station.
 The bars show completed hours only; the scale follows the largest count seen
 so far. Use Left/Right on a bar to inspect adjacent hours.
 
-Switching layouts pauses playback and restores that layout's step, operator
+Switching layouts pauses playback and restores that layout's checkpoint, operator
 focus, zoom and scroll position. The station and hour are shared.
 
 ## Compare plans by layout
@@ -143,7 +146,7 @@ starts over. **Reset both** rewinds and pauses both.
 
 Both lessons have one **Jump to milestone** menu. It moves the visible plan
 in Single mode and both plans in Compare, retaining individual playback
-controls. Compare the same logical milestone, not the same step or time.
+controls. Compare the same logical milestone, not the same checkpoint number.
 At **First hourly counts**, the mixed plan has read all 81,920 rides
 and completed all 486 hourly counts; the sorted plan has read 12,288 rides
 and closed 22 groups. At **First station results**, the sorted plan returns stations
@@ -154,8 +157,8 @@ The shared station shortcut appears only for stations with a result. The
 shortcuts inside each tracker move just that plan.
 
 For an **equal-input comparison**, leave memory pressure off and choose
-[**Input rows read → 75%**](INPUT_PROGRESS.md). This stops mixed at step 27
-and sorted at step 45. Both have read 61,440 rides, though not necessarily
+[**Input rows read → 75%**](INPUT_PROGRESS.md). This stops mixed at checkpoint 27
+and sorted at checkpoint 45. Both have read 61,440 rides, though not necessarily
 the same station-hour keys. Sorted has returned 289 complete hourly counts and
 three station results. Mixed has 486 open groups per scan partition (1,944
 Partial COUNT states) and no completed counts. Sorted retains just four
@@ -166,9 +169,10 @@ of retained groups, not measured memory or a count of all buffered rows.
 At **100%**, sorted has returned 461 hourly counts and 12 station results;
 mixed still has no completed counts. **All results** drains the pipelines:
 both return 486 hourly counts and the same 22 station results.
-The sliders count inspection points, not work:
-at 1× the mixed animation has 59 steps over about 42 seconds and sorted
-has 132 over about 35 seconds.
+Sorted ranges stream counts as keys change, so there are more intermediate
+results to inspect. At 1×, the sorted animation reaches checkpoint 132 in
+about 35 seconds; mixed reaches checkpoint 59 in about 42 seconds.
+Neither count nor duration measures query performance.
 
 ## Host integration contract
 
@@ -296,7 +300,7 @@ No optimizer, text interpreter, SQL runtime or recorded trace is involved.
   colocate hours separated by the first hash. The root projection names the
   maximum `busiest_hour_trips`; there is no winning-hour column.
 - **Modeled:** each round advances each active scan partition by one batch or its own
-  end marker per round. A step may contain several node events. Ties follow
+  end marker per round. A checkpoint may contain several node events. Ties follow
   upstream-to-downstream then partition order for inspection only. Non-scan batches
   group each update's returned values for teaching, not native batch packing.
   A partition can flush values and finish in the same round.
@@ -352,7 +356,7 @@ work and returns in playback order, with a final stop after the output drains.
 `inspectStation(run, station, step)` uses the same prefix; omit `step` only for
 the separate completed-result view. A null count means no returned group,
 not zero. Compare `milestones.firstHour`, `firstStation`, `stationReady` and
-`complete` across runs, not durations or equal step numbers.
+`complete` across runs, not durations or equal checkpoint numbers.
 
 The [aggregate](../tests/core/peakAggregate.test.ts) and
 [projection and exchange](../tests/core/peakStreams.test.ts) tests give Basic
