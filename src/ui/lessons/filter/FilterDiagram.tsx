@@ -18,6 +18,7 @@ import {
 } from "../../../presentation/batchFlow.ts";
 import { MOTION } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
+import { InspectMark } from "../../common/Inspection.tsx";
 import { inspectAction } from "../../common/inspectAction.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { bufferCaption, OutputBuffer } from "../../common/OutputBuffer.tsx";
@@ -191,6 +192,8 @@ export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
             const decisions = lane.decisions[lane.read - 1] ?? [];
             const matches = decisions.filter((d) => d === "TRUE").length;
             const returned = lane.output.flat().length;
+            const hasDetails =
+              lane.buffered.length > 0 || lane.ready.length > 0;
             const color = PARTITION_COLORS[p];
             const table = (
               side: "input" | "output",
@@ -211,7 +214,6 @@ export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
                   color={color}
                   data-flow-input={side === "input" ? label : undefined}
                   data-flow-output={side === "output" ? label : undefined}
-                  marker={false}
                   className="flow-token"
                   title={label}
                   label={`Inspect ${label}`}
@@ -298,16 +300,22 @@ export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
                   P{p} · {lane.matched} matched · {returned} returned
                 </text>
                 <g
-                  {...inspectAction(() =>
-                    inspect(
-                      <>
-                        <h2>P{p} · Filter output buffer</h2>
-                        <FilterBufferDetails lane={lane} />
-                      </>,
-                    ),
-                  )}
-                  aria-label={`Inspect P${p} output buffer`}
+                  {...(hasDetails &&
+                    inspectAction(() =>
+                      inspect(
+                        <>
+                          <h2>P{p} · Filter output buffer</h2>
+                          <FilterBufferDetails lane={lane} />
+                        </>,
+                      ),
+                    ))}
+                  aria-label={
+                    hasDetails ? `Inspect P${p} output buffer` : undefined
+                  }
                 >
+                  {hasDetails && (
+                    <title>Inspect P{p} buffered and ready rows</title>
+                  )}
                   <text x="200" y={TOP + 83} fontSize="13" fill={COLORS.muted}>
                     {lane.ready.length
                       ? `Ready to return · ${lane.ready.map(rowIds).join(" / ")}`
@@ -328,6 +336,12 @@ export const FilterDiagram = ({ run, time, inspect }: DiagramProps) => {
                         (lane.inputEnded ? "Drained" : "Empty")}
                     </text>
                   </OutputBuffer>
+                  {hasDetails && (
+                    <InspectMark
+                      x={353}
+                      y={TOP + (lane.buffered.length ? 104 : 79)}
+                    />
+                  )}
                 </g>
                 {current ? (
                   <g transform={`translate(0 ${MASK_TOP})`}>

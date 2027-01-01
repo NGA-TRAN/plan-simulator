@@ -1,6 +1,7 @@
 import { MOTION, presentationEnd } from "../../presentation/motion.ts";
 import { useContext, useEffect, useRef, useState } from "react";
 import { LessonHost } from "./lessonHost.ts";
+import { InspectHint } from "./Inspection.tsx";
 import type { ReactNode } from "react";
 import type { LessonState, LessonEvent } from "../../core/lessonTrace.ts";
 import { usePlayback } from "./usePlayback.ts";
@@ -168,20 +169,19 @@ export const OperatorFrame = ({
             Inspect data ↗
           </button>
         </section>
-        <div
-          className="operator-status"
-          role="status"
-          data-testid="operator-status"
-        >
-          {state.status === "failed"
-            ? state.error
-            : time === 0
-              ? "Ready"
-              : done
-                ? "Complete"
-                : playing
-                  ? "Running"
-                  : "Paused"}
+        <div className="operator-status">
+          <span role="status" data-testid="operator-status">
+            {state.status === "failed"
+              ? state.error
+              : time === 0
+                ? "Ready"
+                : done
+                  ? "Complete"
+                  : playing
+                    ? "Running"
+                    : "Paused"}
+          </span>
+          <InspectHint />
         </div>
         {children(time, (content) => {
           setSelection(content);

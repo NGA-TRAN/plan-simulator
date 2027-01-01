@@ -134,12 +134,16 @@ These checks are not a complete accessibility audit of every scene/state.
 
 [`DataGlyphs.tsx`](../src/ui/common/DataGlyphs.tsx) supplies `FileGlyph` and
 `RecordBatchFrame`; [`dataGlyphs.ts`](../src/presentation/dataGlyphs.ts) owns their
-shared geometry and file identity mapping. Every inspectable file or batch
-goes through `DataBatch` in [`DataBatch.tsx`](../src/ui/common/DataBatch.tsx), which
-owns the frame, tooltip and inspect button. `RowBatch` draws a batch as its
-rows. Compact labels, column tables and file glyphs are content inside it.
-Files have a folded corner; RecordBatches have a flat neutral envelope, an optional identity band and a small table mark
-where space permits. Keep labels outside tiny pieces rather than hiding counts.
+shared geometry and file identity mapping. Files have a folded corner.
+RecordBatches have a flat envelope and optional identity band.
+
+Use one [inspection hint](../src/ui/common/Inspection.tsx) above each simulation.
+[`DataBatch` and `RowBatch`](../src/ui/common/DataBatch.tsx) include a magnifier,
+tooltip and keyboard handling. For a custom SVG target, pair `InspectMark` with
+[`inspectAction`](../src/ui/common/inspectAction.ts), a label and a title. Mark
+only the region that opens details, never an inert buffer or every cell inside
+one button. Click, tap, Enter and Space open details. In the plan overview,
+clicking the operator body selects it; its magnifier opens it directly.
 
 Cells carry existing key/partition shades. A solid envelope groups one modeled
 batch, including round-robin routing; individual hash-routing rows have no batch

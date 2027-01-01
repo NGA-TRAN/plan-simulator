@@ -6,6 +6,7 @@ import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { HashJoinTraySide } from "../../common/HashJoinTrayView.tsx";
 import type { JoinChip } from "../../common/HashJoinTrayView.tsx";
 import { inspectAction } from "../../common/inspectAction.ts";
+import { InspectMark } from "../../common/Inspection.tsx";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { bufferCaption, OutputBuffer } from "../../common/OutputBuffer.tsx";
 import {
@@ -195,6 +196,7 @@ export const BuildTable = ({
           : undefined
       }
     >
+      {open && <title>Inspect {heading} · build rows and index</title>}
       <rect
         x={left}
         y={y}
@@ -205,6 +207,7 @@ export const BuildTable = ({
         fill={COLORS.activitySurface}
         stroke={BUILD}
       />
+      {open && <InspectMark x={left + width - 12} y={y + 13} />}
       {compact ? (
         <HashJoinTraySide
           side="build"
@@ -519,7 +522,10 @@ export const ProbeLane = ({
       {...(open && inspectAction(open))}
       aria-label={open ? `Inspect probe P${p}` : undefined}
     >
-      <title data-join-lookup>{detail}</title>
+      <title data-join-lookup>
+        {open && `Inspect probe P${p} · `}
+        {detail}
+      </title>
       <rect
         data-join-probe-frame
         data-surface="activity"
@@ -531,6 +537,7 @@ export const ProbeLane = ({
         fill={COLORS.activitySurface}
         stroke={PROBE}
       />
+      {open && <InspectMark x={left + width - 12} y={y + 13} />}
       {compact ? (
         <>
           <HashJoinTraySide

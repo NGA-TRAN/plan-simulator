@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { RecordBatchFrame } from "./DataGlyphs.tsx";
+import { InspectMark } from "./Inspection.tsx";
+import { inspectAction } from "./inspectAction.ts";
 
 type DataBatchProps = {
   /** Horizontal center, in the parent SVG's coordinates. */
@@ -22,8 +24,6 @@ type DataBatchProps = {
   color?: string;
   /** Border color that marks this batch as active, such as Buffer's front batch. */
   emphasis?: string;
-  /** Show the small table icon in the frame's corner when there is room. */
-  marker?: boolean;
   opacity?: number;
   /** The diagram's CSS class, which sets its cursor and focus style. */
   className?: string;
@@ -48,42 +48,35 @@ export const DataBatch = ({
   kind = "record-batch",
   color,
   emphasis,
-  marker,
   opacity,
   className,
   children,
   ...data
 }: DataBatchProps) => {
+  const size = Math.min(height, width < 60 ? 10 : width < 140 ? 12 : 14);
   return (
     <g
       transform={`translate(${x - width / 2} ${y})`}
       opacity={opacity}
-      role="button"
-      tabIndex={0}
+      {...inspectAction(onInspect)}
       aria-label={label}
       className={className}
       data-data-kind={kind === "row" ? "row" : undefined}
-      onClick={onInspect}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onInspect();
-        }
-      }}
       {...data}
     >
-      {title && <title>{title}</title>}
+      <title>{title ? `Inspect: ${title}` : label}</title>
       {(kind === "record-batch" || kind === "batch-fragment") && (
         <RecordBatchFrame
           width={width}
           height={height}
           color={color}
           kind={kind}
-          marker={marker}
+          marker={false}
           emphasis={emphasis}
         />
       )}
       {children}
+      <InspectMark x={width - size / 2} y={size / 2} size={size} />
     </g>
   );
 };
@@ -130,7 +123,7 @@ export const RowBatch = ({
   fontSize?: number;
   /** As for `DataBatch`, without files. */
   kind?: "record-batch" | "batch-fragment" | "row";
-} & Omit<DataBatchProps, "height" | "kind" | "marker">) => {
+} & Omit<DataBatchProps, "height" | "kind">) => {
   const dense = rowStep < DATA_BATCH_ROW_STEP;
   const height = rows.length * rowStep;
   return (
@@ -141,7 +134,6 @@ export const RowBatch = ({
       width={width + 2 * FRAME_PADDING}
       height={Math.max(dense ? 3 : 4, height + (dense ? 3 : 2))}
       kind={kind}
-      marker={false}
     >
       <g transform={`translate(${FRAME_PADDING} ${FRAME_PADDING})`}>
         {rows.map((row, i) => {

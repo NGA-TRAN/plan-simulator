@@ -6,6 +6,7 @@ import { COLORS, dataInk } from "../../../presentation/colors.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
 import { inspectAction } from "../../common/inspectAction.ts";
+import { InspectMark } from "../../common/Inspection.tsx";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { LessonBuildTable, LessonProbeLane } from "./HashJoinActivity.tsx";
 import { HashJoinInputs } from "./HashJoinInputs.tsx";
@@ -169,12 +170,13 @@ export const OutputLane = ({
         rx={4}
         fill="transparent"
       />
-      <text x={x} y={15} fontWeight="650">
+      <text x={x - 7} y={15} fontWeight="650" fontSize={width < 150 ? 11 : 13}>
         Output P{p} · {count} {count === 1 ? "row" : "rows"}
       </text>
       <text x={x} y={31} fontSize="11" fill={COLORS.muted}>
         {status}
       </text>
+      <InspectMark x={x + width / 2 - 8} y={11} size={12} />
     </g>
     <line
       data-output-arrow={p}

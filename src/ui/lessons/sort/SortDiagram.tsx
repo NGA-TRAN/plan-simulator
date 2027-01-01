@@ -325,7 +325,6 @@ export const SortDiagram = ({
                   width={TABLE_WIDTH}
                   height={height}
                   color={color}
-                  marker={false}
                   className="flow-token"
                   data-flow-input={side === "input" ? label : undefined}
                   data-flow-output={side === "output" ? label : undefined}

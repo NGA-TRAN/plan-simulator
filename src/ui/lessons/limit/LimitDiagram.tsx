@@ -149,7 +149,6 @@ export const LimitDiagram = ({ run, lanes, time, inspect }: Props) => {
                   width={TABLE}
                   height={batchTableHeight(batch.ids.length)}
                   color={color}
-                  marker={false}
                   className="flow-token"
                   title={label}
                   label={`Inspect ${label}`}

@@ -381,6 +381,14 @@
   align-items: center;
   gap: 7px;
 }
+.fp-plan-guide .inspect-hint {
+  display: inline;
+  font: inherit;
+  color: inherit;
+}
+.fp-plan-guide .inspect-hint svg {
+  vertical-align: middle;
+}
 .fp-flow-direction span,
 .fp-plan-guide strong {
   color: var(--accent);
@@ -604,6 +612,11 @@
 }
 .fp-focus .fp-heading {
   justify-content: flex-start;
+}
+.fp-focus > .inspect-hint {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
 }
 .fp-explanation,
 .fp-source {
