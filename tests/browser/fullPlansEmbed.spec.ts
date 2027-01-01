@@ -2,6 +2,51 @@ import { expect, test } from "@playwright/test";
 
 const fixture = "/tests/browser/fixtures/full-plans.html";
 
+for (const [lesson, operator] of [
+  ["bike-share-hourly-peak", "trips"],
+  ["bike-share-hourly-peak-join", "join"],
+]) {
+  test(`${lesson} fits both operator diagrams and zooms them independently`, async ({
+    page,
+  }) => {
+    await page.goto(fixture);
+    await page.getByLabel("Query Plans").selectOption(lesson);
+    await page.getByRole("button", { name: "Compare plans by layout" }).click();
+    const panes = page.locator(".fp-pane:visible");
+    await expect(panes).toHaveCount(2);
+    for (const pane of await panes.all()) {
+      await pane.locator(`[data-tree-node="${operator}"]`).press("Enter");
+    }
+    const diagrams = page.locator(
+      ".fp-focus:visible :is(.operator-flow-scroll, .hashjoin-flow-scroll) > svg",
+    );
+    const widths = () =>
+      diagrams.evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().width)),
+      );
+    await expect(diagrams).toHaveCount(2);
+    const before = await widths();
+    for (const diagram of await diagrams.all()) {
+      expect(
+        await diagram.evaluate((el) => {
+          const pane = el.parentElement!;
+          return pane.clientWidth >= pane.scrollWidth;
+        }),
+      ).toBe(true);
+    }
+    const first = panes.first();
+    await first.getByLabel("Zoom in").click();
+    const after = await widths();
+    expect(after[0]).toBeGreaterThan(before[0]);
+    expect(after[1]).toBe(before[1]);
+    await page.getByRole("button", { name: "Hide", exact: true }).click();
+    await page.getByRole("button", { name: "Return", exact: true }).click();
+    await expect.poll(widths).toEqual(after);
+    await first.getByRole("button", { name: "Fit operator" }).click();
+    await expect.poll(widths).toEqual(before);
+  });
+}
+
 test("Single plan and comparison summarize the same physical plans in data-flow order", async ({
   page,
 }) => {

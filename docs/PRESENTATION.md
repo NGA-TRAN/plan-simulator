@@ -75,6 +75,10 @@ repeated operators on different branches.
   relation, mode or expression. Keep playing or paused while entering,
   switching and leaving focus. Pause for data inspection. Escape closes the
   inspector first, then returns to the plan with keyboard focus restored.
+- Fit the operator diagram to its pane by default. Keep zoom independent of
+  the overview, other operators and the other Compare pane. Fit operator
+  restores automatic sizing. Only the live diagram scales, not its controls,
+  inspector or playback. Use the shared operator or hash join scroll surface.
 - Follow rule 7 above at both ends of every connection. Dotted links inside
   a join show which index each probe uses, not additional batch transfers.
 - Test the full outline, not just the most interesting node. Check each
@@ -184,6 +188,16 @@ Counters update at the event; travel is staggered so the batches stay legible.
 At **1×**, every lesson advances **one unit per second**. The speed menu scales
 the whole playhead. Scan's former 1.25 multiplier has been removed. Pause, seek,
 event stepping and reduced motion retain their existing roles.
+
+In Filter, HashJoin and Aggregate, **Previous event** and **Next event**
+step between distinct timestamps. Simultaneous changes stay together.
+**Jump to milestone** uses [named stops](../src/core/operatorMilestones.ts)
+from the current execution, not animation durations. A match, a ready batch
+and a return may coincide or happen separately. Omit unobserved stops.
+Between named stops, show the latest visible event and its time. `+N` counts
+other kinds of action at that instant. The inspector shares the same selection.
+For Query Plans, map the stop to the host clock before seeking; a local
+timestamp is not a plan step number.
 
 | Profile | Separate stages and current defaults |
 | --- | --- |

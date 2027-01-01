@@ -648,6 +648,16 @@
 .fp-focus .fp-heading {
   justify-content: flex-start;
 }
+/* The standalone diagrams set inline legibility limits. Only the focused
+   plan's main SVG follows its own Fit/zoom controls, not nested batches. */
+.fp-focus :is(.operator-flow-scroll, .hashjoin-flow-scroll) > svg {
+  width: var(--fp-operator-width);
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.fp-focus .sort-shared-heading .operator-title {
+  font-size: calc(16px * var(--fp-operator-scale));
+}
 .fp-focus > .inspect-hint {
   display: flex;
   justify-content: center;
@@ -862,6 +872,17 @@
   }
   .fp-zoom {
     gap: 3px;
+  }
+  .fp-focus .fp-switch-operator {
+    width: 134px;
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .fp-focus .fp-zoom {
+    margin-left: auto;
+  }
+  .fp-focus .fp-zoom button:last-child {
+    padding-inline: 5px;
   }
   .fp-summary {
     font-size: 12px;

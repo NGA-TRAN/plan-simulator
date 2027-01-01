@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { DataFusion } from "../../../core/datafusionRecording.ts";
 import { DEFAULT_AGGREGATE } from "../../../core/aggregate.ts";
 import type { AggregateConfig, AggregateRow } from "../../../core/aggregate.ts";
+import { aggregateMilestones } from "../../../core/aggregateMilestones.ts";
 import type { AggregatePipelineScenario } from "../../../core/aggregatePipeline.ts";
 import {
   aggregateComparisonFromDataFusion,
@@ -47,7 +48,8 @@ const frameRun = (
     events: events.map(({ name, e }, i) => ({
       at: e.at,
       sequence: i + 1,
-      kind: `${name} · ${e.kind}`,
+      stage: name,
+      kind: e.kind,
       partition: e.partition ?? e.output ?? 0,
       ids: [],
       state: { status: i === events.length - 1 ? "complete" : "running" },
@@ -148,6 +150,7 @@ export const AggregateLesson = ({
     return <DataFusionStatus result={result} picker={picker} />;
   if (!run) return null;
   const { comparison, pipeline } = result.run;
+  const visibleStage = pipeline || view === "compare" ? undefined : view;
   const end = pipeline
     ? Math.ceil(pipeline.duration * 10) / 10
     : Math.ceil(
@@ -171,6 +174,13 @@ export const AggregateLesson = ({
       }
       operator="AggregateExec"
       run={run}
+      visibleStage={visibleStage}
+      milestones={aggregateMilestones(
+        pipeline ??
+          comparison.runs.filter(
+            (r) => !visibleStage || visibleStage === aggregateView(r),
+          ),
+      )}
       playbackEnd={end}
       navigation={navigation}
       onDefault={() => {

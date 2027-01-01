@@ -1,8 +1,9 @@
 # DataSourceExec: file scans and in-memory batches
 
 The Scan lesson has two illustrative file examples and **In-memory scans**.
-The file examples use the DataFusion 55.2 source audit below; native file
-conformance is still pending. Memory assignments and output boundaries were
+The file examples use the DataFusion 55.2 source audit below. The
+[fixed CSV check](#native-check-fixed-csv-groups) covers two supplied file
+orders in DataFusion 56. Memory assignments and output boundaries were
 checked separately with DataFusion 56. Neither profile predicts performance.
 
 ## In-memory scan: before the first poll
@@ -262,9 +263,42 @@ focused tests first failed without the model, then verified disjoint ownership,
 per-stream monotonicity across batches/files, identical input/result sets and
 duration, invalid group rejection and the unchanged default scan. Browser checks
 cover shade correspondence, emitted batch colors, 2/4 partitions, movement,
-inspection, example switching and mobile layout. Native scan conformance remains
-pending; these generated examples do not certify a storage connector or native
-hash/range metadata propagation. See [testing](../TESTING.md).
+inspection, example switching and mobile layout. See [testing](../TESTING.md).
+
+### Native check: fixed CSV groups
+
+The [native reference](../../tools/reference/fileScan.rs) builds `DataSourceExec`
+directly over twelve synthetic, uncompressed local CSV files. It uses
+DataFusion **56.0.0** (`7e7ae72a820e2bf87da1205b96639fba334ed2f7`) and Arrow
+**60.2.0** from the [recorder lockfile](../../datafusion-wasm/Cargo.lock).
+The header names two non-null Int32 columns: `file_id` and `key`. File F*n*
+contains four consecutive keys starting at `4 × (n − 1)`, 25 copies each.
+The two plans supply the default range example's file orders above, with
+F1–F6 in P0 and F7–F12 in P1. No SQL, optimizer, filter, fetch, declared
+ordering, range metadata or metrics are involved.
+
+`target_partitions = 4` does not change the two supplied
+[file groups](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/file_scan_config/mod.rs#L908-L911).
+`enable_file_stream_work_stealing = false` disables the
+[shared file queue](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/file_scan_config/mod.rs#L1239-L1259).
+The [reader](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/file_scan_config/mod.rs#L751-L780)
+uses the session `batch_size = 50`.
+[Partitioned collection](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/execution_plan.rs#L1829-L1873)
+drains each stream to EOF and retains partition identity, not completion order.
+
+Both [native scans](../../fixtures/fileScan/datafusion-56.0.json) returned
+1,200 rows: two streams of twelve 50-row batches each. Each file contributed
+two batches, in the supplied order, even when the keys decreased between files.
+The [test](../../tests/core/fileScanNative.test.ts) compares all keys as a
+multiset, then checks planned groups, stream count, file IDs, exact key order
+and batch boundaries within each stream against model events. It also checks
+model completion and final row counts, not the number or timing of native polls.
+[Reproduction commands](../../tools/reference/README.md#datasourceexec-fixed-csv-groups).
+
+These checks apply only to the aligned, unfiltered CSV inputs. They do not
+validate the parallel example's assignment policy, hash/range metadata,
+optimizer redistribution, work stealing, byte ranges, arbitrary packing,
+filter pushdown, Parquet, I/O scheduling, worker placement or speedups.
 
 ## First lesson and actual prototype
 
@@ -574,10 +608,5 @@ See the [pinned predicate handling evidence](https://github.com/apache/datafusio
 - [Visual regression tests](../../tests/browser/source.visual.spec.ts): reviewed
   PNG comparisons for controls, filters, dense/collapsed streams, mobile, optional
   panels and controlled animation frames. See [the regression guide](../TESTING.md).
-
-
-The native conformance gate remains open: construct explicit file groups with
-work stealing disabled, execute the pinned scan, and compare rows/lineage and
-stream behavior. Native batch boundaries require a controlled reader fixture;
-timing must not be compared to the synthetic one-unit service model. Source
-inspection and passing JavaScript tests are not native execution validation.
+- [Native file validation](#native-check-fixed-csv-groups): two fixed-group
+  CSV scans. The one-unit service model remains illustrative.

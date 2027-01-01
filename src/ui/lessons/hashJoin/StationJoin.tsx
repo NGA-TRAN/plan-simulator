@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { hashJoinMilestones } from "../../../core/hashJoinMilestones.ts";
 import { hashJoinFrame } from "../../../core/hashJoinPlan.ts";
 import { stationJoin } from "../../../core/stationExamples.ts";
 import {
@@ -67,6 +68,7 @@ export const StationJoin = ({
       picker={picker}
       navigation={navigation}
       run={timeline}
+      milestones={hashJoinMilestones(join)}
       operator="HashJoinExec"
       title="Build a table. Stream the other side."
       subtitle="Watch a partitioned join combine small sets of matches into one output batch."
