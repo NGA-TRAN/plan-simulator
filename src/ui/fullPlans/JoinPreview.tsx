@@ -20,6 +20,7 @@ import {
   PARTITION_COLORS,
 } from "../../presentation/colors.ts";
 import { DataBatch } from "../common/DataBatch.tsx";
+import { bufferCaption } from "../common/OutputBuffer.tsx";
 import { StationRows } from "../common/StationFlow.tsx";
 import type { FullPlanLessonProps } from "../../fullPlans/contract.ts";
 import { StationJoinScene } from "../lessons/hashJoin/StationJoinScene.tsx";
@@ -29,7 +30,8 @@ import {
   PeakOperatorScene,
   inspectPeakBatch,
 } from "./PeakFocus.tsx";
-import { PlanViewport } from "./PlanViewport.tsx";
+import { PlanShell, PlanViewport } from "./PlanViewport.tsx";
+import { HashRoutes, routingHeight } from "./PeakDiagram.tsx";
 import {
   LayoutChoice,
   usePlanNavigation,
@@ -99,9 +101,9 @@ const width = 920;
 const gap = 82;
 const height = 78;
 const joinCardY = 84;
-const joinHeight = joinCardY + 70;
+const joinCardHeight = 76;
+const joinHeight = joinCardY + joinCardHeight + 10;
 const column = 446;
-const pitch = gap + height;
 const token = 22;
 const top = 108;
 const cell = (column - 16) / 4;
@@ -110,6 +112,34 @@ const probeX = width - column;
 const singleScan = (run: JoinPreview, id: BranchId) =>
   id === "stations" && run.layout === "original";
 const fmt = (n: number) => n.toLocaleString("en-US");
+
+// Lay out each child from its consumer, so an exchange only lengthens
+// its own branch. Its output batches start where the routing curves end.
+function joinLayout(run: JoinPreview) {
+  const bottoms = new Map<BranchId, number>();
+  const entries = run.outline.map((entry) => {
+    const { node, consumer } = entry;
+    const y =
+      (consumer ? bottoms.get(consumer.id)! + gap : top) +
+      (node.op === "RepartitionExec" ? routingHeight : 0);
+    bottoms.set(node.id, y + (node.id === "join" ? joinHeight : height));
+    return { ...entry, y };
+  });
+  return { entries, height: Math.max(...bottoms.values()) + gap };
+}
+
+function routingRounds(run: JoinPreview, id: BranchId) {
+  if (id === "hash-count") return run.rides.events.filter((e) => e.node === id);
+  const exchange =
+    id === "hash-stations" ? run.buildExchange : run.probeExchange;
+  return exchange!.work.map(({ input, batch, routes }) => ({
+    partition: input,
+    start: batch.start,
+    at: batch.at,
+    until: batch.at + run.transfer,
+    routes: routes.map((route) => ({ to: route.output! })),
+  }));
+}
 
 function state(run: JoinPreview, id: BranchId, time: number) {
   const { start, end } = run.lifecycle.get(id)!;
@@ -133,11 +163,13 @@ const Streams = ({
 }) => {
   const clip = useId().replace(/:/g, "");
   const source = id === "scan" || id === "stations";
+  const exchange =
+    id === "hash-count" || id === "hash-trips" || id === "hash-stations";
   const { time } = frame;
   return (
     <g
       data-streams={id}
-      transform={`translate(${id === "join" ? probeX : 0} 0)`}
+      transform={`translate(${id === "join" ? probeX : 0} ${exchange ? -routingHeight : 0})`}
     >
       <clipPath id={clip}>
         <rect y={-gap} width={width} height={gap} />
@@ -278,27 +310,27 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
           </text>
           {frame.parts.map((part, p) => {
             const color = PARTITION_COLORS[p];
-            const label = build
-              ? part.ready
-                ? "Ready"
-                : part.building
-                  ? "Indexing"
-                  : "Waiting"
-              : part.returned
-                ? "Done"
-                : part.ready
-                  ? ""
-                  : "Waiting";
+            const buildStatus = part.ready
+              ? "Ready"
+              : part.building
+                ? "Indexing"
+                : "Waiting";
+            const probeStatus = frame.join.ended[p]
+              ? "Done"
+              : frame.join.probe[p].length
+                ? "Probing"
+                : "Waiting";
             const meter = cell - 24;
             return (
               <g key={p} transform={`translate(${12 + p * cell} ${joinCardY})`}>
                 <rect
                   data-surface="activity"
                   width={cell - 8}
-                  height={60}
+                  height={joinCardHeight}
                   rx={5}
                   fill={COLORS.activitySurface}
                   stroke={COLORS.border}
+                  strokeDasharray={!build && part.buffered ? "4 3" : undefined}
                 />
                 <text x={8} y={18} fill={dataInk(color)} fontWeight="650">
                   P{p}
@@ -310,20 +342,35 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
                   fontSize="11.5"
                   fill={part.ready && build ? COLORS.success : COLORS.muted}
                 >
-                  {label}
+                  {build ? buildStatus : probeStatus}
                 </text>
-                <text x={8} y={build ? 43 : 36} fontSize="12" fontWeight="600">
+                <text
+                  x={8}
+                  y={build ? 48 : 36}
+                  fontSize="12"
+                  fontWeight="600"
+                  data-returned={build ? undefined : part.returned}
+                >
                   {build
                     ? `${part.buildRows} stations`
-                    : part.returned
-                      ? `${part.returned} returned`
-                      : `${part.buffered} / ${fmt(target)}`}
+                    : `${part.returned} returned`}
                 </text>
                 {!build && (
-                  <g data-buffer={part.buffered}>
+                  <g data-output-buffer={part.buffered}>
+                    <text
+                      data-buffer-caption=""
+                      x={(cell - 8) / 2}
+                      y={53}
+                      textAnchor="middle"
+                      fontSize="10"
+                      textLength={cell - 18}
+                      lengthAdjust="spacingAndGlyphs"
+                    >
+                      {bufferCaption(part.buffered, target)}
+                    </text>
                     <rect
                       x={8}
-                      y={45}
+                      y={61}
                       width={meter}
                       height={6}
                       rx={3}
@@ -331,7 +378,7 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
                     />
                     <rect
                       x={8}
-                      y={45}
+                      y={61}
                       width={(meter * part.buffered) / target}
                       height={6}
                       rx={2}
@@ -499,8 +546,6 @@ const JoinPane = ({
     frame,
     selected,
     select,
-    treeOpen,
-    setTree,
     view,
     setView,
     focused,
@@ -521,7 +566,8 @@ const JoinPane = ({
     restore(true);
     setFocused(false);
   };
-  const outline = run.outline.map((entry) => ({
+  const layout = useMemo(() => joinLayout(run), [run]);
+  const outline = layout.entries.map((entry) => ({
     ...entry,
     detail: details[entry.node.id],
     state: state(run, entry.node.id, time),
@@ -567,7 +613,6 @@ const JoinPane = ({
               reduced,
               selected,
               select,
-              treeOpen,
               focus,
               restoreFocus,
               view,
@@ -577,21 +622,16 @@ const JoinPane = ({
             }}
             comparing={!!actions.expand}
             restoreTree={fromTree}
-            toggleTree={() => setTree(!treeOpen)}
             follow={{
               id: target,
               initial: "join",
               height: target === "join" ? joinHeight : height,
-              margin: gap,
+              margin:
+                gap + (target.startsWith("hash-") ? routingHeight + height : 0),
               horizontal: true,
               bottom: target === "scan",
             }}
-            h={
-              top +
-              joinHeight -
-              height +
-              (Math.max(...outline.map((o) => o.depth)) + 1) * pitch
-            }
+            h={layout.height}
           >
             {(nodeProps) => (
               <>
@@ -603,7 +643,7 @@ const JoinPane = ({
                 >
                   Query result · {frame.results.length} stations
                 </text>
-                {outline.map(({ node, depth, detail, state, branch }) => {
+                {outline.map(({ node, y, detail, state, branch }) => {
                   const id = node.id;
                   const isJoin = id === "join";
                   const w = isJoin ? width : column;
@@ -613,10 +653,19 @@ const JoinPane = ({
                       : 0;
                   const one = singleScan(run, id);
                   return (
-                    <g
-                      key={id}
-                      transform={`translate(${x} ${top + depth * pitch + (branch ? joinHeight - height : 0)})`}
-                    >
+                    <g key={id} transform={`translate(${x} ${y})`}>
+                      {node.op === "RepartitionExec" && (
+                        <HashRoutes
+                          {...{ id, time, reduced }}
+                          events={routingRounds(run, id)}
+                          inputX={
+                            id === "hash-stations"
+                              ? () => column / 2
+                              : partitionX
+                          }
+                          outputX={partitionX}
+                        />
+                      )}
                       <Streams
                         {...{ run, frame, id, reduced }}
                         inspect={focus}
@@ -662,14 +711,6 @@ const JoinPane = ({
                         >
                           {detail}
                         </text>
-                        {id === "hash-stations" &&
-                          frame.parts.map((_, p) => (
-                            <path
-                              key={p}
-                              d={`M${column / 2} ${height} L${partitionX(p)} 68`}
-                              stroke={COLORS.edge}
-                            />
-                          ))}
                         {isJoin ? (
                           <JoinSides frame={frame} target={run.batchSize} />
                         ) : (
@@ -734,7 +775,7 @@ const JoinPreviewPage = (props: FullPlanLessonProps) => {
   if (!props.active) return null;
   const { comparing, single, pause } = navigation;
   return (
-    <div className="fp-shell fp-join-preview">
+    <PlanShell className="fp-join-preview">
       <div className={`fp-page${comparing ? " fp-compare" : ""}`}>
         <div className="fp-intro">
           <div>
@@ -766,7 +807,7 @@ const JoinPreviewPage = (props: FullPlanLessonProps) => {
           ))}
         </div>
       </div>
-    </div>
+    </PlanShell>
   );
 };
 

@@ -38,6 +38,25 @@ function takeaway(mixed: Plan, sorted: Plan) {
   );
 }
 
+export const peakMilestones = (station: number) => [
+  {
+    label: "First hourly counts",
+    step: (run: Plan["run"]) => run.milestones.firstHour,
+  },
+  {
+    label: "First station results",
+    step: (run: Plan["run"]) => run.milestones.firstStation,
+  },
+  {
+    label: `Station ${station} ready`,
+    step: (run: Plan["run"]) => run.milestones.stationReady.get(station),
+  },
+  {
+    label: "All results",
+    step: (run: Plan["run"]) => run.milestones.complete,
+  },
+];
+
 export const PeakComparison = ({
   mixed,
   sorted,
@@ -49,29 +68,10 @@ export const PeakComparison = ({
   station: number;
   toggleTracker: ReactNode;
 }) => {
-  const both = [mixed, sorted];
-  const milestones = [
-    {
-      label: "First hourly counts",
-      step: (run: Plan["run"]) => run.milestones.firstHour,
-    },
-    {
-      label: "First station results",
-      step: (run: Plan["run"]) => run.milestones.firstStation,
-    },
-    {
-      label: `Station ${station} ready`,
-      step: (run: Plan["run"]) => run.milestones.stationReady.get(station),
-    },
-    {
-      label: "All results",
-      step: (run: Plan["run"]) => run.milestones.complete,
-    },
-  ].filter(({ step }) => both.every(({ run }) => step(run) !== undefined));
   return (
     <ComparisonControls
-      both={both}
-      milestones={milestones}
+      both={[mixed, sorted]}
+      milestones={peakMilestones(station)}
       extra={toggleTracker}
       takeaway={takeaway(mixed, sorted)}
       note="Scans return whole batches and can pass the target. Open COUNT groups show retained state across partitions, not memory in bytes."
@@ -80,6 +80,57 @@ export const PeakComparison = ({
 };
 
 type Comparable = Pick<Plan["run"], "inputProgress" | "stops">;
+type Playback<Run> = Pick<Plan, "player" | "setView"> & {
+  run: Run;
+  snapshot: { step: number };
+};
+type Milestone<Run> = { label: string; step: (run: Run) => number | undefined };
+
+function jumpTo<Run extends Comparable>(
+  plans: Playback<Run>[],
+  stepFor: Milestone<Run>["step"],
+) {
+  for (const { run, player, setView } of plans) {
+    const step = stepFor(run);
+    if (step === undefined) continue;
+    player.seek(run.stops[step]);
+    // Reveal the work once, without changing the user's follow setting.
+    setView((view) => ({ ...view, jump: view.jump + 1 }));
+  }
+}
+
+export const MilestoneMenu = <Run extends Comparable>({
+  plans,
+  milestones,
+}: {
+  plans: Playback<Run>[];
+  milestones: Milestone<Run>[];
+}) => {
+  const choices = milestones.filter(({ step }) =>
+    plans.every(({ run }) => step(run) !== undefined),
+  );
+  return (
+    <select
+      aria-label={
+        plans.length === 1 ? "Jump to milestone" : "Jump both to milestone"
+      }
+      value={choices.findIndex(({ step }) =>
+        plans.every(({ run, snapshot }) => snapshot.step === step(run)),
+      )}
+      onChange={(e) => jumpTo(plans, choices[Number(e.target.value)].step)}
+    >
+      <option disabled value={-1}>
+        Jump to milestone…
+      </option>
+      {choices.map(({ label }, i) => (
+        <option key={label} value={i}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+};
+
 export const ComparisonControls = <Run extends Comparable>({
   both,
   milestones,
@@ -87,11 +138,8 @@ export const ComparisonControls = <Run extends Comparable>({
   takeaway,
   note,
 }: {
-  both: (Pick<Plan, "player" | "setView"> & {
-    run: Run;
-    snapshot: { step: number };
-  })[];
-  milestones: { label: string; step: (run: Run) => number | undefined }[];
+  both: Playback<Run>[];
+  milestones: Milestone<Run>[];
   extra?: ReactNode;
   takeaway: string;
   note: string;
@@ -105,22 +153,16 @@ export const ComparisonControls = <Run extends Comparable>({
       else if (finished || !player.finished) player.togglePlay();
     }
   };
-  const jump = (stepFor: (run: Run) => number | undefined) => {
-    for (const { run, player, setView } of both) {
-      const step = stepFor(run);
-      if (step === undefined) continue;
-      player.seek(run.stops[step]);
-      // Reveal the work once, without changing the user's follow setting.
-      setView((view) => ({ ...view, jump: view.jump + 1 }));
-    }
-  };
   return (
     <>
       <div className="fp-shared">
         <button className="button primary" onClick={toggle}>
           {playing ? "Pause both" : finished ? "Replay both" : "Play both"}
         </button>
-        <button className="button secondary" onClick={() => jump(() => 0)}>
+        <button
+          className="button secondary"
+          onClick={() => jumpTo(both, () => 0)}
+        >
           Reset both
         </button>
         <div
@@ -138,28 +180,15 @@ export const ComparisonControls = <Run extends Comparable>({
                 ({ run, snapshot }) =>
                   snapshot.step === run.inputProgress.stepAt(percent),
               )}
-              onClick={() => jump((run) => run.inputProgress.stepAt(percent))}
+              onClick={() =>
+                jumpTo(both, (run) => run.inputProgress.stepAt(percent))
+              }
             >
               {percent}%
             </button>
           ))}
         </div>
-        <select
-          aria-label="Jump both to milestone"
-          value={milestones.findIndex(({ step }) =>
-            both.every(({ run, snapshot }) => snapshot.step === step(run)),
-          )}
-          onChange={(e) => jump(milestones[Number(e.target.value)].step)}
-        >
-          <option disabled value={-1}>
-            Jump to milestone…
-          </option>
-          {milestones.map(({ label }, i) => (
-            <option key={label} value={i}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <MilestoneMenu plans={both} milestones={milestones} />
         {extra}
       </div>
       <section className="fp-takeaway" aria-label="Streaming comparison">

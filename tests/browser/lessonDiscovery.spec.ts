@@ -81,7 +81,7 @@ test("one embed restores each lesson's paused playhead, layout, zoom and focus",
   await expect(zoom).toHaveText(joinZoom);
   await expect(button(page, "Plan tree")).toHaveAttribute(
     "aria-expanded",
-    "true",
+    "false",
   );
   await play.click();
   await button(page, "Hide").click();

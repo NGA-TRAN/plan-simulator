@@ -8,9 +8,14 @@ match it to a name from `stations`, and see when the join actually returns it.
 
 Run `npm run dev` and open `/?lesson=bike-share-hourly-peak-join`.
 The lesson starts in **4 sorted station ranges**.
-Open **Plan tree**, then use **First match** and **First batch to MAX**.
-Compare matched rows with buffered and returned rows. The first partition
-can return its batch while others are still probing. At the end, all four
+At **First match**, P0–P3 hold 0, 7, 7 and 8 matches respectively.
+All 22 are buffered; none have been returned. At **First
+batch to MAX**, P1 has returned 132 rows and the other three partitions
+still hold 22, 146 and 146 rows. Only the 132-row batch is traveling to MAX.
+Open `HashJoinExec` at either step to compare its per-partition counts with
+the overview. The target is 1,024 rows, but each partition flushes its
+remainder when its probe input ends. On mixed input the first match and
+the flush coincide in this teaching schedule. At completion all four
 buffers and all connections are empty. The left half of `HashJoinExec`
 holds four station indexes. Each probe buffer on the right sits directly
 above its input partition and below its output stream.
@@ -24,24 +29,29 @@ and inspect rows. Closing data returns to the scene; Back or Escape returns
 to the plan. Opening or leaving the scene does not pause playback.
 
 The [fixture](../src/core/fullPlans/joinPreview.ts) shares the rides scan,
-COUNT and projection with Peak hour counts. The local build completes before
-pulling that partition's direct probe branch. Each match contributes one row
+COUNT and projection with Peak hour counts. The four sorted station scans
+start together. Each probe waits for its own build index, not a global barrier.
+The first ride batches start together in this schedule, but different batch
+counts and key boundaries change when results appear. Each match contributes one row
 because this sample has one station for every probe key. The shared
 [HashJoin model](../src/core/hashJoinPlan.ts) uses Int32 keys, projection
 `[0, 1, 3]` and the 1,024-row output target. The native check compares all
 24 build rows and all 486 projected matches as multisets. The
-staggered starts, durations, intermediate counts at each step and order of
+start times, durations, intermediate counts at each step and order of
 completion illustrate one schedule; only the totals below were observed.
 
 Choose **Compare plans by layout → 75%**. At 61,440 rides each in the
-illustrative schedule, sorted has 299 completed hourly counts and 181
+illustrative schedule, sorted has 289 completed hourly counts and 167
 buffered matches; mixed has neither. Neither join has returned rows to MAX.
 Unlike the [two-aggregate lesson](FULL_PLANS.md), streaming COUNT alone
 does not give early station results. Jump both to **First station results**,
 then **All results**. Open **View results** in each pane to compare answers.
 The table contains only rows returned by the root projection so far.
 
-On mixed input, the [station exchanges](../src/core/fullPlans/joinExchange.ts)
+On mixed input, follow the animated paths above each `RepartitionExec`.
+One station batch fans out to four build partitions. Both rides-side
+exchanges route from four inputs to four outputs. The sorted plan needs
+none of these exchanges. The [station exchanges](../src/core/fullPlans/joinExchange.ts)
 use the same illustrative assignment (`station ID % 4`) on both sides.
 It shows colocation, not measured hash buckets. The earlier COUNT exchange
 has a different key. The [downstream model](../src/core/fullPlans/joinTail.ts)
