@@ -1,11 +1,4 @@
-import {
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type joinPreviewFrame,
   joinRideFocus,
@@ -32,13 +25,14 @@ import {
   inspectPeakBatch,
 } from "./PeakFocus.tsx";
 import { PlanShell, PlanViewport } from "./PlanViewport.tsx";
-import { HashRoutes, routingHeight } from "./PeakDiagram.tsx";
+import { HashRoutes, routingHeight, rowCount } from "./PeakDiagram.tsx";
 import {
   LayoutChoice,
   usePlanNavigation,
   useReducedMotion,
 } from "./PlanTransport.tsx";
-import { JoinExchange } from "./JoinExchange.tsx";
+import { JoinExchange, inspectExchangeBatch } from "./JoinExchange.tsx";
+import { usePlanInspector, type OpenInspector } from "./usePlanInspector.tsx";
 import {
   JoinControls,
   JoinComparison,
@@ -102,7 +96,7 @@ const explainFor = (
       : "A new station or hour closes the previous count. The last count closes when this partition runs out of rides.",
   trips:
     "Keep station_id and the count, called trips. Dropping the hour does not move rows to a different partition.",
-  join: "Each probe shows one lookup from its latest batch. Select it to inspect the matches. Each partition returns its buffered rows when its input ends.",
+  join: "Each probe shows one lookup from its latest batch. Each partition returns its buffered rows when its input ends.",
   max:
     layout === "ranges"
       ? "Group by id and name. Only id is ordered, so a change of id closes the previous station’s MAX."
@@ -160,6 +154,43 @@ function state(run: JoinPreview, id: BranchId, time: number) {
   return time >= end ? "Done" : time >= start ? "Active" : "Waiting";
 }
 
+function inspectStations(
+  run: JoinPreview,
+  open: OpenInspector,
+  p: number,
+  pending: boolean,
+) {
+  const batch = run.stationBatches[p];
+  open(
+    `RecordBatch ${batch.id}`,
+    <StationRows
+      title={`P${p} · ${pending ? "Not yet read" : run.buildExchange ? "Returned to RepartitionExec" : "Returned to HashJoinExec"}`}
+      columns={run.operator.plan.build.columns}
+      rows={batch.rows}
+    />,
+  );
+}
+
+/** Resolve the clicked transfer, not the latest output of its producer. */
+function inspectTransfer(
+  run: JoinPreview,
+  open: OpenInspector,
+  { from, source, id }: JoinPreview["transfers"][number],
+  pending: boolean,
+) {
+  if (from === "stations") return inspectStations(run, open, source, pending);
+  if (from === "hash-stations" || from === "hash-trips") {
+    // The two station exchanges each return one batch per partition.
+    const exchange =
+      from === "hash-stations" ? run.buildExchange! : run.probeExchange!;
+    return inspectExchangeBatch(open, exchange.key, exchange.outputs[source]);
+  }
+  const event = run.rides.events.find(
+    (e) => e.node === from && e.partition === source && e.output?.id === id,
+  )!;
+  inspectPeakBatch(run.rides.nodes, open, event, pending);
+}
+
 /** Each role enters its own side of the same join. The four colored
  * partitions keep their identities across both sources and all outputs. */
 const Streams = ({
@@ -167,13 +198,13 @@ const Streams = ({
   frame,
   id,
   reduced,
-  inspect,
+  open,
 }: {
   run: JoinPreview;
   frame: Frame;
   id: BranchId;
   reduced: boolean;
-  inspect: (id: BranchId) => void;
+  open: OpenInspector;
 }) => {
   const clip = useId().replace(/:/g, "");
   const source = id === "scan" || id === "stations";
@@ -213,11 +244,11 @@ const Streams = ({
             height={token}
             color={PARTITION_COLORS[p]}
             className="fp-batch"
-            label={`${pending ? "Input" : detailsFor(run)[id]} P${p} · ${fmt(b.rows)} rows`}
-            title={`${detailsFor(run)[id]} · ${b.id} · ${b.rows} rows`}
+            label={`Inspect ${pending ? "input" : detailsFor(run)[id]} P${p} ${b.id} · ${rowCount(b.rows)}`}
+            title={`${detailsFor(run)[id]} · ${b.id} · ${rowCount(b.rows)}`}
             data-stage={pending ? "input" : "transfer"}
             data-batch-id={b.id}
-            onInspect={() => inspect(id)}
+            onInspect={() => inspectTransfer(run, open, b, pending)}
           >
             <text
               x={45}
@@ -226,7 +257,7 @@ const Streams = ({
               fontSize={12}
               fontWeight="600"
             >
-              {fmt(b.rows)} {b.rows === 1 ? "row" : "rows"}
+              {rowCount(b.rows)}
             </text>
           </DataBatch>
         );
@@ -415,7 +446,7 @@ const StationScan = ({
 }: {
   run: JoinPreview;
   time: number;
-  open: (title: string, content: ReactNode) => void;
+  open: OpenInspector;
 }) => {
   const { plan, schedule } = run.stations;
   const scan = useMemo(() => prepareMemoryScan(plan), [plan]);
@@ -429,15 +460,8 @@ const StationScan = ({
         frame={scanFrame(scan, schedule, time)}
         transferDuration={run.transfer}
         inspect={(content) => open("RecordBatch", content)}
-        inspectBatch={(p, batch, pending) =>
-          open(
-            `RecordBatch ${batch.id}`,
-            <StationRows
-              title={`P${p} · ${pending ? "Not yet read" : run.buildExchange ? "Returned to RepartitionExec" : "Returned to HashJoinExec"}`}
-              columns={run.operator.plan.build.columns}
-              rows={run.stationBatches[p].rows}
-            />,
-          )
+        inspectBatch={(p, _batch, pending) =>
+          inspectStations(run, open, p, pending)
         }
       />
     </>
@@ -449,7 +473,7 @@ const OperatorDetail = ({
   frame,
   id,
   back,
-  pause,
+  open,
   switchOperator,
   reduced,
 }: {
@@ -457,11 +481,10 @@ const OperatorDetail = ({
   frame: Frame;
   id: BranchId;
   back: () => void;
-  pause: () => void;
+  open: OpenInspector;
   switchOperator: (id: BranchId) => void;
   reduced: boolean;
 }) => {
-  const dialog = useRef<HTMLDialogElement>(null);
   const detail = useRef<HTMLDivElement>(null);
   const probing = frame.time >= run.firstMatch;
   useLayoutEffect(() => {
@@ -473,15 +496,6 @@ const OperatorDetail = ({
     const box = scroll.getBoundingClientRect();
     if (probe.right > box.right) scroll.scrollLeft = probe.left - box.left - 12;
   }, [probing, id]);
-  const [selection, setSelection] = useState<{
-    title: string;
-    content: ReactNode;
-  }>();
-  const open = (title: string, content: ReactNode) => {
-    pause();
-    setSelection({ title, content });
-    dialog.current?.showModal();
-  };
   const node = run.outline.find((entry) => entry.node.id === id)!.node;
   const details = detailsFor(run);
   return (
@@ -527,23 +541,6 @@ const OperatorDetail = ({
           }
         />
       )}
-      <dialog
-        ref={dialog}
-        aria-label={selection?.title}
-        onKeyDown={(e) => e.stopPropagation()}
-        onClose={() => setSelection(undefined)}
-      >
-        <div className="fp-heading">
-          <h2>{selection?.title}</h2>
-          <button
-            className="button secondary"
-            onClick={() => dialog.current?.close()}
-          >
-            Close
-          </button>
-        </div>
-        <div className="fp-dialog-body">{selection?.content}</div>
-      </dialog>
     </PlanFocus>
   );
 };
@@ -568,6 +565,7 @@ const JoinPane = ({
     workspace,
   } = plan;
   const { time } = player;
+  const { open, dialog } = usePlanInspector(actions.pause);
   const details = detailsFor(run);
   const [restoreFocus, restore] = useState(false);
   const focus = (id: BranchId, tree = false) => {
@@ -609,7 +607,7 @@ const JoinPane = ({
         if (focused && e.key === "Escape") back();
       }}
     >
-      <JoinControls plan={plan} {...actions} />
+      <JoinControls plan={plan} open={open} {...actions} />
       <div className="fp-workspace" ref={workspace}>
         {focused ? (
           <OperatorDetail
@@ -619,7 +617,7 @@ const JoinPane = ({
               setView((prev) => ({ ...prev, follow: false }));
             }}
             id={selected}
-            pause={actions.pause}
+            open={open}
           />
         ) : (
           <PlanViewport
@@ -685,10 +683,7 @@ const JoinPane = ({
                           outputX={partitionX}
                         />
                       )}
-                      <Streams
-                        {...{ run, frame, id, reduced }}
-                        inspect={focus}
-                      />
+                      <Streams {...{ run, frame, id, reduced, open }} />
                       <g
                         {...nodeProps(id)}
                         aria-label={`${node.op} · ${detail}`}
@@ -808,6 +803,7 @@ const JoinPane = ({
           </PlanViewport>
         )}
       </div>
+      {dialog}
     </div>
   );
 };

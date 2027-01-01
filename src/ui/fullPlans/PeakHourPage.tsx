@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   inspectStation,
   peakSnapshot,
@@ -44,6 +37,7 @@ import {
   peakMilestones,
 } from "./PeakComparison.tsx";
 import { PlanShell } from "./PlanViewport.tsx";
+import { usePlanInspector } from "./usePlanInspector.tsx";
 import { ScanPlanning } from "./ScanPlanning.tsx";
 import {
   CountGroups,
@@ -517,14 +511,7 @@ const PlanPane = ({
   const seek = (next: number) => player.seek(run.stops[next]);
   const [restoreFocus, setRestoreFocus] = useState(false);
   const [fromTree, setFromTree] = useState(false);
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [panel, setPanel] = useState<{ title: string; content: ReactNode }>();
-  const open = (title: string, content: ReactNode) => {
-    pause();
-    setPanel({ title, content });
-    dialog.current?.showModal();
-  };
+  const { open, dialog } = usePlanInspector(pause);
   const node = run.nodes.find((n) => n.id === selected)!;
   const inspect: Inspect = (event, pending) =>
     inspectPeakBatch(run.nodes, open, event, pending);
@@ -577,7 +564,7 @@ const PlanPane = ({
       aria-label={run.data.label}
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (focused && e.key === "Escape" && !dialog.current?.open) back();
+        if (focused && e.key === "Escape") back();
       }}
     >
       {expand ? (
@@ -697,22 +684,7 @@ const PlanPane = ({
         )}
         {tracker && <StationTracker {...{ run, step, seek }} {...tracker} />}
       </div>
-      <dialog
-        ref={dialog}
-        aria-labelledby={titleId}
-        onClose={() => setPanel(undefined)}
-      >
-        <div className="fp-heading">
-          <h2 id={titleId}>{panel?.title}</h2>
-          <button
-            className="button secondary"
-            onClick={() => dialog.current?.close()}
-          >
-            Close
-          </button>
-        </div>
-        <div className="fp-dialog-body">{panel?.content}</div>
-      </dialog>
+      {dialog}
     </section>
   );
 };

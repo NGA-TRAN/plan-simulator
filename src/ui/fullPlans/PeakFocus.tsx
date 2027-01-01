@@ -32,6 +32,7 @@ import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
 import { MemoryAssignments } from "../lessons/source/MemoryAssignments.tsx";
 import { shortMode, number, rowCount, type Inspect } from "./PeakDiagram.tsx";
 import type { JoinPreview } from "../../core/fullPlans/joinPreview.ts";
+import type { OpenInspector } from "./usePlanInspector.tsx";
 
 type StreamNode = JoinPreview["rides"]["nodes"][number];
 
@@ -111,7 +112,7 @@ type SceneProps = {
   reduced: boolean;
   snapshot: ReturnType<typeof pipelineSnapshot>;
   inspect: Inspect;
-  open: (title: string, content: ReactNode) => void;
+  open: OpenInspector;
 };
 
 const Scan = ({

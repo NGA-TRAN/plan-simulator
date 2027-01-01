@@ -2,6 +2,71 @@ import { expect, test } from "@playwright/test";
 
 const preview = "/?lesson=join-preview";
 
+test("overview batches inspect their own rows without leaving the join plan", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  const slider = page.getByRole("slider");
+  const dialog = page.getByRole("dialog");
+  const inspect = async (node: string, column: string, key?: string) => {
+    const batch = page
+      .locator(`[data-streams="${node}"] [data-batch-id]`)
+      .first();
+    const id = await batch.getAttribute("data-batch-id");
+    const step = await slider.inputValue();
+    const mark = batch.locator("[data-inspect-mark]");
+    await expect(mark).toHaveCount(1);
+    await expect(batch).toHaveAccessibleName(/^Inspect /);
+    if (key) await batch.press(key);
+    else await mark.click();
+    await expect(dialog).toHaveAccessibleName(`RecordBatch ${id}`);
+    await expect(
+      dialog.getByRole("columnheader", { name: column, exact: true }),
+    ).toBeVisible();
+    if (node === "join")
+      await expect(dialog.locator("tbody tr")).toHaveCount(132);
+    if (node === "stations" || node === "scan")
+      await expect(dialog).toContainText("Not yet read");
+    await page.keyboard.press("Escape");
+    await expect(batch).toBeFocused();
+    await expect(slider).toHaveValue(step);
+  };
+  await inspect("stations", "name", "Enter");
+  await inspect("scan", "Rides in batch", "Space");
+  await page.getByRole("button", { name: "First batch to MAX" }).click();
+  await inspect("join", "trips");
+  await page.getByRole("radio", { name: /mixed/ }).check();
+  for (const [node, step, column] of [
+    ["hash-stations", "3", "name"],
+    ["hash-count", "48", "start_hour"],
+    ["hash-trips", "52", "station_id"],
+  ]) {
+    await slider.fill(step);
+    await inspect(node, column, "Space");
+  }
+});
+
+test("inspecting a batch pauses both plans and keeps the selected layout", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  await page.getByRole("button", { name: "Play both" }).click();
+  const mixed = page.locator(".fp-pane").first();
+  await mixed
+    .locator('[data-streams="scan"] [data-stage="input"]')
+    .first()
+    .press("Enter");
+  await expect(mixed.getByRole("dialog")).toContainText("Rides in batch");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    page.getByRole("region", { name: "Physical plan", exact: true }),
+  ).toHaveCount(2);
+});
+
 for (const layout of ["sorted", "mixed"]) {
   test(`${layout} ride scan explains the wait only until the first index is ready`, async ({
     page,
