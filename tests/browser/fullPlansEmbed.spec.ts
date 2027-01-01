@@ -39,6 +39,9 @@ for (const [lesson, operator] of [
     const after = await widths();
     expect(after[0]).toBeGreaterThan(before[0]);
     expect(after[1]).toBe(before[1]);
+    await page.getByRole("button", { name: "Hide", exact: true }).click();
+    await page.getByRole("button", { name: "Return", exact: true }).click();
+    await expect.poll(widths).toEqual(after);
     await first.getByRole("button", { name: "Fit operator" }).click();
     await expect.poll(widths).toEqual(before);
   });

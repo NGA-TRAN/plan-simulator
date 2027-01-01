@@ -42,6 +42,9 @@ export const PlanShell = ({
 
 export type View = {
   zoom: number;
+  // Details unmount when the host hides the lesson. Keep each operator's
+  // manual scale with its layout; an unset scale follows the available space.
+  operatorZoom?: Partial<Record<string, number>>;
   // Fractions of the scrollable extent survive a change in pane width.
   left: number;
   top?: number;

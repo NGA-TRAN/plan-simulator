@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import type { PlanControls } from "./PlanViewport.tsx";
+
+export type ZoomView = Pick<PlanControls<string>, "view" | "setView">;
 
 export const DiagramZoom = ({
   zoom,
@@ -33,10 +36,9 @@ export const DiagramZoom = ({
 
 /** Measure the live diagram, not the lesson width: Compare, the tracker
  * and the join's compact view can all change the available space. */
-export function useOperatorZoom(id: string) {
+export function useOperatorZoom(id: string, { view, setView }: ZoomView) {
   const panel = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ width: 0, fit: 1 });
-  const [manual, setManual] = useState<Partial<Record<string, number>>>({});
   useLayoutEffect(() => {
     const svg = panel.current!.querySelector<SVGSVGElement>(
       ".operator-flow-scroll > svg, .hashjoin-flow-scroll > svg",
@@ -63,9 +65,12 @@ export function useOperatorZoom(id: string) {
     };
   }, [id]);
 
-  const zoom = manual[id] ?? size.fit;
+  const zoom = view.operatorZoom?.[id] ?? size.fit;
   const scale = (value?: number) =>
-    setManual((prev) => ({ ...prev, [id]: value }));
+    setView((prev) => ({
+      ...prev,
+      operatorZoom: { ...prev.operatorZoom, [id]: value },
+    }));
   return {
     panel,
     style: {

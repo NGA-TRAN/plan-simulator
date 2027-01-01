@@ -26,7 +26,7 @@ import { DataBatch } from "../common/DataBatch.tsx";
 import { ProjectionColumnFlow } from "../common/ProjectionColumnFlow.tsx";
 import { AggregateOperator } from "../lessons/aggregate/AggregateDiagram.tsx";
 import { RepartitionOperator } from "../lessons/repartition/RepartitionDiagram.tsx";
-import { useOperatorZoom } from "./DiagramZoom.tsx";
+import { useOperatorZoom, type ZoomView } from "./DiagramZoom.tsx";
 import { PeakAggregate } from "./PeakAggregate.tsx";
 import { exchangeBottom, PeakAssembly, PeakRoutes } from "./PeakExchange.tsx";
 import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
@@ -567,6 +567,7 @@ const Streams = ({
 
 export const PlanFocus = <Id extends string>({
   node,
+  zoomView,
   detail,
   options,
   back,
@@ -575,6 +576,7 @@ export const PlanFocus = <Id extends string>({
   children,
 }: {
   node: { id: Id; op: string };
+  zoomView: ZoomView;
   detail: string;
   options: { id: Id; label: string }[];
   back: () => void;
@@ -582,7 +584,7 @@ export const PlanFocus = <Id extends string>({
   explanation: string;
   children: ReactNode;
 }) => {
-  const { panel, style, controls } = useOperatorZoom(node.id);
+  const { panel, style, controls } = useOperatorZoom(node.id, zoomView);
   return (
     <section
       ref={panel}
@@ -652,6 +654,7 @@ export const PeakOperatorScene = (props: SceneProps) => {
 export const PeakFocus = (
   props: SceneProps & {
     run: PeakPlayback;
+    zoomView: ZoomView;
     back: () => void;
     switchOperator: (id: PeakNode["id"]) => void;
     explanation: string;
@@ -661,6 +664,7 @@ export const PeakFocus = (
   return (
     <PlanFocus
       {...{ node, back, explanation, switchOperator }}
+      zoomView={props.zoomView}
       detail={shortMode(node)}
       options={run.outline.map(({ node }) => ({
         id: node.id,
