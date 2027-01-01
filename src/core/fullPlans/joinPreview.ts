@@ -62,9 +62,10 @@ type Transfer = {
 export function joinPreview(
   buildStarts?: number[],
   layout: FullPlanLayout = "ranges",
+  options: { pressure?: boolean } = {},
 ) {
   const mixed = layout === "original";
-  const branch = hourlyCountBranch(layout);
+  const branch = hourlyCountBranch(layout, options);
   const cuts = [1, ...(branch.data.cuts ?? []), 25];
   const starts = buildStarts ?? cuts.slice(1).map(() => 0);
   if (starts.length !== cuts.length - 1)

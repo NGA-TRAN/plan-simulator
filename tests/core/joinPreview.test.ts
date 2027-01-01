@@ -175,6 +175,64 @@ for (const layout of ["original", "ranges"] as const) {
   });
 }
 
+test("mixed pressure sends early partial states but only complete counts reach the join", () => {
+  const normal = joinPreview(undefined, "original");
+  const run = joinPreview(undefined, "original", { pressure: true });
+  assert.equal(normal.rides.pressure, false);
+  assert.throws(
+    () => joinPreview(undefined, "ranges", { pressure: true }),
+    /mixed layout/,
+  );
+  assert.deepEqual(run.rides.scanPlayback, normal.rides.scanPlayback);
+  assert.deepEqual(run.ready, normal.ready);
+  const flushes = run.rides.events.filter((e) => e.pressureFlush);
+  assert.equal(flushes.length, 80);
+  assert.ok(
+    flushes.every(
+      (e) =>
+        e.node === "partial-count" && e.output?.rows === 486 && !e.open?.length,
+    ),
+  );
+  const first = run.transfers.find((b) => b.from === "hash-count")!;
+  assert.equal(first.rows, 1024);
+  const at = (first.at + first.until) / 2;
+  const { snapshot } = joinRideFocus(run, at);
+  assert.deepEqual(
+    snapshot.nodes["hash-count"].map((p) => p.bufferedRows),
+    [416, 440, 440, 440],
+  );
+  const early = joinPreviewFrame(run, at);
+  assert.ok(early.read < run.inputProgress.totalRows);
+  assert.equal(early.hours, 0);
+  assert.equal(early.probeBatches, 0);
+  assert.equal(early.returned, 0);
+  assert.ok(
+    run.firstHour >=
+      Math.max(
+        ...run.transfers
+          .filter((b) => b.from === "hash-count")
+          .map((b) => b.until),
+      ),
+  );
+  assert.ok(run.firstMatch > run.firstHour);
+  const probeRows = (plan: typeof run) =>
+    plan.operator.run.probe.batches.map((batches) =>
+      batches
+        .flatMap((b) => b.rows.map((row) => JSON.stringify(row.cells)))
+        .sort(),
+    );
+  assert.deepEqual(probeRows(run), probeRows(normal));
+  const end = joinPreviewFrame(run, run.duration);
+  assert.equal(end.returned, 486);
+  assert.deepEqual(
+    end.results
+      .map(({ station, name, trips }) => [String(station), name, String(trips)])
+      .sort(),
+    [...native.rows].sort(),
+  );
+  assert.deepEqual(end.flights, []);
+});
+
 test("local build readiness gates pulls, not the slowest build or the first batch", () => {
   const run = joinPreview([8, 0, 1, 2]);
   const first = (p: number) =>

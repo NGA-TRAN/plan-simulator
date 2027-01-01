@@ -66,19 +66,32 @@ const detailsFor = ({ layout }: JoinPreview): Record<BranchId, string> => ({
   max: "MAX · SinglePartitioned",
   result: "id, name, busiest_hour_trips",
 });
-const explainFor = ({ layout }: JoinPreview): Record<BranchId, string> => ({
+function rideScanExplanation(layout: JoinPreview["layout"], frame: Frame) {
+  if (!frame.parts.some((part) => part.ready)) {
+    return layout === "ranges"
+      ? "Waiting for HashJoinExec to index the stations. Each ride scan starts when its own partition’s index is ready."
+      : "Waiting for HashJoinExec to finish its first station index. Its first request to RepartitionExec can start all four ride scans.";
+  }
+  return layout === "ranges"
+    ? "Each ride scan starts when its own station lookup is ready. The four ranges contain the same station IDs on both sides."
+    : "The scan redistributes existing batches at planning time. It does not group rides by station.";
+}
+
+const explainFor = (
+  { layout, rides }: JoinPreview,
+  frame: Frame,
+): Record<BranchId, string> => ({
   stations:
     layout === "original"
       ? "One scan returns all 24 stations. RepartitionExec sends each station to its build partition."
-      : "Each scan partition returns one batch of stations. HashJoinExec builds a local index from that batch.",
-  scan:
-    layout === "original"
-      ? "The scan redistributes existing batches at planning time. It does not group rides by station."
-      : "Each ride scan starts when its own station lookup is ready. The four ranges contain the same station IDs on both sides.",
-  "partial-count":
-    "Count each station and hour within one scan partition. Other partitions may have rides for the same hour.",
-  "hash-count":
-    "Send partial counts for the same station and hour to one partition so they can be added together.",
+      : "The four station scans start together in this example. Each returns one batch for its own HashJoinExec index.",
+  scan: rideScanExplanation(layout, frame),
+  "partial-count": rides.pressure
+    ? "Simulated pressure clears the table after each batch. The same station and hour can appear again in a later batch."
+    : "Count each station and hour within one scan partition. Other partitions may have rides for the same hour.",
+  "hash-count": rides.pressure
+    ? `Combine partial counts for the same station and hour in one partition. Each output returns ${fmt(rides.batchSize)} rows at a time, then its remainder at end of input.`
+    : "Send partial counts for the same station and hour to one partition so they can be added together.",
   "hash-stations":
     "Route the station IDs to four build partitions. The probe side uses the same assignment.",
   "hash-trips":
@@ -475,7 +488,7 @@ const OperatorDetail = ({
     <PlanFocus
       {...{ node, back, switchOperator }}
       detail={details[id]}
-      explanation={explainFor(run)[id]}
+      explanation={explainFor(run, frame)[id]}
       options={run.outline.map(({ node }) => ({
         id: node.id,
         label: `${node.op} · ${details[node.id]}`,
@@ -567,6 +580,7 @@ const JoinPane = ({
     setFocused(false);
   };
   const layout = useMemo(() => joinLayout(run), [run]);
+  const { counts } = plan.snapshot;
   const outline = layout.entries.map((entry) => ({
     ...entry,
     detail: details[entry.node.id],
@@ -652,6 +666,11 @@ const JoinPane = ({
                       ? probeX
                       : 0;
                   const one = singleScan(run, id);
+                  const showState =
+                    counts &&
+                    (id === "partial-count" ||
+                      id === "hash-count" ||
+                      id === "count");
                   return (
                     <g key={id} transform={`translate(${x} ${y})`}>
                       {node.op === "RepartitionExec" && (
@@ -735,7 +754,7 @@ const JoinPane = ({
                                 />
                                 <text
                                   x={8}
-                                  y={23}
+                                  y={showState ? 15 : 23}
                                   fill={dataInk(PARTITION_COLORS[p])}
                                   fontWeight="650"
                                 >
@@ -743,12 +762,39 @@ const JoinPane = ({
                                 </text>
                                 <text
                                   x={cell - 17}
-                                  y={23}
+                                  y={showState ? 15 : 23}
                                   textAnchor="end"
                                   fontWeight="600"
                                 >
                                   {fmt(part.rows[id])}
                                 </text>
+                                {showState && (
+                                  <text
+                                    data-buffer-caption={
+                                      id === "hash-count" ? "" : undefined
+                                    }
+                                    x={(cell - 8) / 2}
+                                    y={30}
+                                    textAnchor="middle"
+                                    fontSize={10}
+                                    fill={COLORS.muted}
+                                    textLength={
+                                      id === "hash-count"
+                                        ? cell - 18
+                                        : undefined
+                                    }
+                                    lengthAdjust="spacingAndGlyphs"
+                                  >
+                                    {id === "hash-count"
+                                      ? bufferCaption(
+                                          counts[id][p].bufferedRows,
+                                          run.batchSize,
+                                        )
+                                      : counts[id][p].pressureFlush
+                                        ? "Flushed · cleared"
+                                        : `${fmt(counts[id][p].open.length)} open groups`}
+                                  </text>
+                                )}
                               </g>
                             ),
                           )

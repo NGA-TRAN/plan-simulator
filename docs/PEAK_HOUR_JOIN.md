@@ -40,6 +40,14 @@ because this sample has one station for every probe key. The shared
 start times, durations, intermediate counts at each step and order of
 completion illustrate one schedule; only the totals below were observed.
 
+Open the rides `DataSourceExec` before playback to see why it waits.
+Neither plan has probe prefetch. `HashJoinExec` [creates the probe stream](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/joins/hash_join/exec.rs#L1768-L1800)
+before it [requests a batch](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/joins/hash_join/stream.rs#L682-L691).
+On sorted input each request pulls from the matching range. On mixed input
+the first request to `RepartitionExec` [starts consumption](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L1775-L1803)
+for [all input partitions](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/repartition/mod.rs#L578-L624).
+The wait explanation clears at index readiness, before the first rides return.
+
 Choose **Compare plans by layout → 75%**. At 61,440 rides each in the
 illustrative schedule, sorted has 289 completed hourly counts and 167
 buffered matches; mixed has neither. Neither join has returned rows to MAX.
@@ -47,6 +55,17 @@ Unlike the [two-aggregate lesson](FULL_PLANS.md), streaming COUNT alone
 does not give early station results. Jump both to **First station results**,
 then **All results**. Open **View results** in each pane to compare answers.
 The table contains only rows returned by the root projection so far.
+
+On **2 mixed-station partitions**, open **What if? → Simulate memory pressure**.
+As in the [two-aggregate exercise](FULL_PLANS.md), this is off by default.
+It assumes Partial COUNT cannot grow its reservation after each input batch,
+not a measured limit or a change to Query Engine. Toggling it restarts only
+the mixed plan. **First flush** shows four cleared tables and their partial
+states. **First full batch** shows the exchange returning 1,024 rows per
+output, with 416, 440, 440 and 440 still buffered. At **75%** Final COUNT
+has 486 open groups but no completed hours: later batches can contribute
+to every key. The join still gets the same 486 completed counts after the
+exchange drains, and the result still contains 22 stations.
 
 On mixed input, follow the animated paths above each `RepartitionExec`.
 One station batch fans out to four build partitions. Both rides-side
