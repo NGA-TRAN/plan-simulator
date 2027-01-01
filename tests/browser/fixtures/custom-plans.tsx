@@ -10,6 +10,9 @@ import type {
 // Synthetic host responses. No fallback parser or experimental dependency in CI.
 const text =
   "ProjectionExec: expr=[id@0 as order_id, amount@1 as amount]\n  FilterExec: amount@1 >= 30\n    DataSourceExec: partitions=2, partition_sizes=[2, 1]";
+const computedExpr =
+  "[id@0 as order_id, amount@1 as amount, amount@1 + id@0 as total, CAST(amount@1 AS Int64) * 2 as doubled]";
+const computedText = text.replace(/\[.*?\]/, computedExpr);
 const span = { line: 1, start: 0, end: 14 };
 function node(
   operator: string,
@@ -95,9 +98,13 @@ const parse: StrictParser = (originalText) => {
     ok: true,
     originalText,
     root: node(
-      originalText === text ? "ProjectionExec" : "FutureExec",
+      originalText === text || originalText === computedText
+        ? "ProjectionExec"
+        : "FutureExec",
       "expr",
-      "[id@0 as order_id, amount@1 as amount]",
+      originalText === computedText
+        ? computedExpr
+        : "[id@0 as order_id, amount@1 as amount]",
       filter,
     ),
   };
@@ -112,7 +119,9 @@ async function digest(value: string) {
   ).join("");
 }
 const unknown = text.replace("ProjectionExec", "FutureExec");
-const hashes = await Promise.all([text, unknown, treeText].map(digest));
+const hashes = await Promise.all(
+  [text, unknown, treeText, computedText].map(digest),
+);
 function submission(id: string, unsupported: boolean) {
   const fields = ["id", "amount"].map((name) => ({
     name,
@@ -193,6 +202,58 @@ function submission(id: string, unsupported: boolean) {
       ...manifest,
       physicalPlan: unsupported ? unknown : text,
       tables: [{ name: "orders", fields, partitions: [{ batches }] }],
+    },
+  };
+}
+function computedSubmission(id: string) {
+  const original = submission(id, false);
+  const { resolved } = original;
+  const { fields } = resolved.tables[0];
+  const request = {
+    ...resolved.request,
+    action: "explain",
+    simulationInputs: { version: 2 },
+    sql: "SELECT id AS order_id, amount, amount + id AS total, amount * 2 AS doubled FROM orders WHERE amount >= 30",
+  };
+  const nodes: NodeMetadata[] = [
+    "ProjectionExec",
+    "FilterExec",
+    "DataSourceExec",
+  ].map((operator, index) => ({
+    operator,
+    path: Array(index).fill(0),
+    partitioning: { kind: "unknown", count: 2 },
+    ordering: null,
+    outputSchema: index
+      ? fields
+      : [
+          { ...fields[0], name: "order_id" },
+          fields[1],
+          { ...fields[1], name: "total" },
+          { name: "doubled", type: "Int64", nullable: false },
+        ],
+  }));
+  const manifest = {
+    ...original.completed.simulationInputs,
+    version: 2,
+    planFingerprint: hashes[3],
+    nodes,
+  };
+  return {
+    ...original,
+    completed: {
+      ...original.completed,
+      measuredPlan: undefined,
+      request,
+      physicalPlan: computedText,
+      simulationInputs: manifest,
+    },
+    resolved: {
+      ...resolved,
+      ...manifest,
+      measuredPlan: undefined,
+      request,
+      physicalPlan: computedText,
     },
   };
 }
@@ -316,7 +377,7 @@ const Host = () => {
   const [navigation, navigate] = useState(0);
   const [id, submit] = useState(0);
   const [unsupported, change] = useState(false);
-  const [branch, setBranch] = useState<"analyze" | "run">();
+  const [branch, setBranch] = useState<"analyze" | "run" | "computed">();
   return (
     <>
       <button onClick={() => setActive(!active)}>
@@ -357,12 +418,22 @@ const Host = () => {
       >
         Run submission
       </button>
+      <button
+        onClick={() => {
+          setBranch("computed");
+          submit(id + 1);
+        }}
+      >
+        Computed columns
+      </button>
       <div hidden={!active}>
         <CustomPlanSimulation
           request={
-            branch
-              ? treeSubmission(String(id), branch)
-              : submission(String(id), unsupported)
+            branch === "computed"
+              ? computedSubmission(String(id))
+              : branch
+                ? treeSubmission(String(id), branch)
+                : submission(String(id), unsupported)
           }
           parsePhysicalPlanStrict={parse}
           onNewPlan={() => setActive(false)}

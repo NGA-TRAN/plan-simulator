@@ -1,6 +1,6 @@
 import { planOutline } from "../../core/fullPlans/planOutline.ts";
 import { physicalMilestones } from "../../core/physical/milestones.ts";
-import type { Stage } from "../../core/physical/types.ts";
+import type { IntegerOperand, Stage } from "../../core/physical/types.ts";
 import {
   supportsPressure,
   type PhysicalRun,
@@ -72,13 +72,25 @@ function describe({
           "Matches may wait in the output buffer until a batch is returned or the input ends.",
       };
     }
-    case "ProjectionExec":
+    case "ProjectionExec": {
+      const operand = (arg: IntegerOperand) =>
+        "slot" in arg ? names([arg.slot]) : String(arg.literal);
+      const formulas = op.slots.flatMap((expr, i) => {
+        if (typeof expr === "number") return [];
+        const { left, binary, type } = expr;
+        const formula = binary
+          ? `${operand(left)} ${binary.op === "*" ? "×" : binary.op} ${operand(binary.right)}`
+          : `CAST(${operand(left)} AS ${type})`;
+        return [`${schema[i].name} = ${formula}`];
+      });
       return {
         name: "Project",
         detail: schema.map((f) => f.name).join(", "),
-        explanation:
-          "Reuse the selected columns in output order. Each input batch produces one output batch.",
+        explanation: formulas.length
+          ? `Compute ${formulas.join("; ")} for each row. Each input batch produces one output batch.`
+          : "Reuse the selected columns in output order. Each input batch produces one output batch.",
       };
+    }
     case "AggregateExec":
       if (!op.keys.length)
         return {

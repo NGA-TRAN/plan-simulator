@@ -163,6 +163,36 @@ test("V2 join, exchange and grouped results share one playhead in overview and l
   await expect(results).toContainText("Int64");
 });
 
+test("computed projection shows both dependencies and the fourth output through rewind", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Computed columns" }).click();
+  const jump = page.getByLabel("Jump to milestone");
+  await expect(page.locator('[data-plan-node="0"]')).toContainText("order_id");
+  await jump.selectOption({ label: "All results" });
+  await page.locator('[data-plan-node="0"]').dblclick();
+  const lane = page.getByTestId("projection-inline").first();
+  await expect(lane.locator('[data-target="total@2"]')).toHaveCount(2);
+  await expect(lane.locator('[data-target="doubled@3"]')).toHaveAttribute(
+    "data-source",
+    "amount@1",
+  );
+  await expect(
+    lane.locator('[data-inline-expression="doubled@3"]'),
+  ).toContainText("Computed");
+  const doubled = lane.locator(
+    '[data-inline-output="doubled@3"] [data-vector-value]',
+  );
+  await expect(doubled).toHaveText(["80", "120", "60"]);
+  await expect(page.getByText(/doubled = amount × 2/)).toBeVisible();
+  await page.getByRole("button", { name: "Theme", exact: true }).click();
+  await expect(doubled).toHaveText(["80", "120", "60"]);
+  await page.getByRole("slider").press("Home");
+  await expect(doubled).toHaveCount(0);
+  await jump.selectOption({ label: "All results" });
+  await expect(doubled).toHaveText(["80", "120", "60"]);
+});
+
 test("every physical node opens its live Basic Operator view at the same step", async ({
   page,
 }) => {

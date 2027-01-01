@@ -174,11 +174,24 @@ const UnaryDetail = (props: PhysicalScene) => {
               <PhysicalTransfer {...props} x={x} y={24} p={p} />
               {op.operator === "ProjectionExec" && (
                 <ProjectionColumnFlow
-                  expressions={op.slots.map((slot, i) => ({
-                    kind: "column",
-                    input: inputColumns[slot],
-                    output: outputs[i],
-                  }))}
+                  expressions={op.slots.map((expr, i) => {
+                    const output = outputs[i];
+                    if (typeof expr === "number")
+                      return {
+                        kind: "column",
+                        input: inputColumns[expr],
+                        output,
+                      };
+                    const inputs = [expr.left, expr.binary?.right].flatMap(
+                      (arg) =>
+                        arg && "slot" in arg ? [inputColumns[arg.slot]] : [],
+                    );
+                    return {
+                      kind: "computed",
+                      inputs: [...new Set(inputs)],
+                      output,
+                    };
+                  })}
                   inputColumns={inputColumns}
                   inputs={
                     current?.rows
@@ -188,14 +201,12 @@ const UnaryDetail = (props: PhysicalScene) => {
                   batch={
                     current && {
                       id: current.id,
-                      rows: current.rows.slice(0, 3).map((r) => ({
-                        cells: Object.fromEntries(
-                          op.slots.map((slot, i) => [
-                            outputs[i],
-                            r.cells[slot],
-                          ]),
-                        ),
-                      })),
+                      // Projection has one output batch per input, in order.
+                      rows: part[updates.length - 1].rows
+                        .slice(0, 3)
+                        .map((r) => ({
+                          cells: values(r, outputs),
+                        })),
                     }
                   }
                   x={x}
@@ -207,6 +218,7 @@ const UnaryDetail = (props: PhysicalScene) => {
                   partition={p}
                   color={PARTITION_COLORS[p]}
                   returned={sent.length}
+                  expressionFraction={Math.min(0.2, 0.5 / outputs.length)}
                   phase={
                     !latest
                       ? 0

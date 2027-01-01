@@ -342,6 +342,17 @@ The [tree player](../src/core/physical/playback.ts) composes:
   [DataFusion's Kleene AND](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/binary.rs#L1538-L1562),
   FALSE dominates UNKNOWN and only TRUE survives. This models the decision,
   not the engine's predicate evaluation order. Reject unbound or partial terms.
+- Computed `ProjectionExec` columns: an aliased [Int32 → Int64 cast](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/cast.rs#L571-L599)
+  or one signed `+`, `-`, `*` or `/` per output. Bind both operands against
+  the immediate child, including explicit widening casts. Require at least
+  one typed column; a decimal integer literal must fit that operand width.
+  Validate output type and nullability. Only direct slots carry key identity.
+  For the Query Engine's default non-ANSI profile, [DataFusion 56 arithmetic](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/binary.rs#L641-L652)
+  propagates NULL, wraps signed sums, differences and products at 32 or 64
+  bits, and divides toward zero. Zero divisors and division overflow stop
+  playback. Use exact `bigint` intermediates. Reject nested arithmetic in
+  one expression, narrowing casts, `TRY_CAST` and non-integer arithmetic.
+  Separate physical projections can compute and reuse intermediate columns.
 - [Grouped and global aggregates](PHYSICAL_AGGREGATE.md) with verified state slots,
   including Partial → FinalPartitioned and clustered SinglePartitioned.
   `gby=[]` accepts unclustered Partial → gather → Final or Single. An
@@ -422,7 +433,8 @@ Partitioned without a gather in this example. The simulator never changes modes.
 units, not measured durations. Scans, routing and aggregation scale with
 rows relative to the batch target. Filters charge for all tested rows and
 additional retained rows. Probe work considers input and matched pairs.
-Projecting whole columns stays a short fixed operation. Equal work may
+Projecting whole columns stays a short fixed operation. Computed projections
+scale with the input row count. Equal work may
 finish simultaneously. Both work dots and transfers follow the same
 playhead; reduced motion hides dots. Milestones use actual scheduled
 events, combine coincident stops, and omit events that do not occur. A
@@ -502,10 +514,12 @@ release candidates do not depend on this work.
 - **Local `simulation.7`:** all 20 catalog presets, both Bike share layouts,
   Run/Explain/Analyze, targets 1, sample default and 8, plus the sorted peak
   join at 6 (`hash_join_single_partition_threshold = 0`). Batch targets
-  3/16/1024 for Tiny shop/Medium shop/Bike share. Of 228 cases, 201 matched
-  DataFusion schemas and row multisets. The 27 explicit rejections are Tiny
-  shop's computed join projection, generated series and inline values at all
-  three targets/actions. The six-partition join returned 22 rows. Mixed
+  3/16/1024 for Tiny shop/Medium shop/Bike share. Of 228 cases, 210 matched
+  DataFusion schemas and row multisets. Tiny shop's original Join → Project
+  returned eight orders with `CAST(amount@2 AS Int64) * 2 as doubled` in
+  all nine target/action combinations. The 18 explicit rejections are
+  generated series and inline values without source bindings. The
+  six-partition join returned 22 rows. Mixed
   long morning rides returned 1,382 trips totaling 118,163 minutes.
 - **Future local text import:** reuse the same path with seeded inputs,
   editable assumptions, paste/upload and clear unsupported-plan feedback.

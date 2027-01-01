@@ -31,6 +31,7 @@ export const ProjectionColumnFlow = ({
   batch,
   inputs,
   phase,
+  expressionFraction = MOTION.projection.expressionFraction,
   rowCount,
 }: {
   expressions: readonly ColumnFlowExpression[];
@@ -46,6 +47,7 @@ export const ProjectionColumnFlow = ({
   batch?: { id: string; rows: readonly { cells: Record<string, unknown> }[] };
   inputs: readonly Record<string, unknown>[];
   phase: number;
+  expressionFraction?: number;
   rowCount: number;
 }) => {
   const active = !!batch;
@@ -78,6 +80,7 @@ export const ProjectionColumnFlow = ({
           key={expression.output}
           expression={expression}
           index={index}
+          expressionFraction={expressionFraction}
           left={left}
           columns={columns}
           outputSlot={outputs[index]}
@@ -97,6 +100,7 @@ export const ProjectionColumnFlow = ({
           key={expression.output}
           expression={expression}
           index={index}
+          expressionFraction={expressionFraction}
           left={left}
           column={outputs[index]}
           expressionY={expressionY}

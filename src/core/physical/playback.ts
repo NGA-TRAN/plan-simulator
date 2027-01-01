@@ -6,6 +6,7 @@ import { executeExchange } from "./exchange.ts";
 import { executeJoin, joinReady } from "./join.ts";
 import { gatherConsumer, limitConsumer, type Consumer } from "./limit.ts";
 import { executeMerge } from "./merge.ts";
+import { projectValue } from "./projection.ts";
 import { executeSort } from "./sort.ts";
 import {
   batchId,
@@ -127,6 +128,9 @@ function unary(
 ): Stream {
   if (op.operator === "FilterExec" && !op.predicates.length)
     throw new Error("Expected a nonempty filter predicate");
+  const computes =
+    op.operator === "ProjectionExec" &&
+    op.slots.some((s) => typeof s !== "number");
   const updates: Update[] = [];
   const endAt: number[] = [];
   let history = 0;
@@ -148,12 +152,13 @@ function unary(
     for (const input of part) {
       const start = input.at + transfer;
       if (op.operator === "ProjectionExec") {
-        // Selecting whole columns does not iterate over the rows in DataFusion.
-        const at = start + work / 2;
+        // Only computed expressions do per-row work in DataFusion.
+        const at =
+          start + (computes ? workFor(input.rows.length, target) : work / 2);
         emit(
           input.rows.map(({ id, cells }) => ({
             id,
-            cells: op.slots.map((i) => cells[i]),
+            cells: op.slots.map((expr) => projectValue(expr, cells)),
           })),
           at,
         );

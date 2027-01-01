@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { preparePhysicalPlan } from "../../src/core/physical/playback.ts";
+import { projectValue } from "../../src/core/physical/projection.ts";
 import type { Field, PhysicalNode } from "../../src/core/physical/types.ts";
 import {
   Incompatible,
@@ -114,6 +116,134 @@ function rejects(p: ReturnType<typeof plan>, code?: string) {
   });
 }
 
+test("physical projections preserve slots and compute typed, nullable integer outputs per batch", () => {
+  const source = scan([
+    field("k"),
+    field("n", "Int32", true),
+    field("wide", "Int64"),
+  ]);
+  const rows = [
+    { id: "a", cells: [3, 40, 9007199254740993n] },
+    { id: "b", cells: [1, null, -7n] },
+    { id: "c", cells: [1, 2147483647, 9223372036854775807n] },
+  ];
+  assert.equal(source.physical.op.operator, "DataSourceExec");
+  source.physical.op.partitions = [
+    [{ sourcePartition: 0, sourceBatch: 0, rows }],
+    [],
+  ];
+  const project = plan(
+    "ProjectionExec",
+    {
+      expr: "[k@0 as key, n@1 as n, CAST(n@1 AS Int64) as wide_n, CAST(n@1 AS Int64) * 2 as doubled, n@1 + k@0 as sum, 10 - wide@2 as diff, wide@2 / 2 as half, wide@2 + 1 as next]",
+    },
+    [source],
+    [
+      field("key"),
+      field("n", "Int32", true),
+      field("wide_n", "Int64", true),
+      field("doubled", "Int64", true),
+      field("sum", "Int32", true),
+      field("diff", "Int64"),
+      field("half", "Int64"),
+      field("next", "Int64"),
+    ],
+  ).bind();
+  const { root } = preparePhysicalPlan({
+    root: project.physical,
+    batchSize: 2,
+  });
+  assert.deepEqual(
+    root.batches.map((lane) => lane.map((b) => b.rows.length)),
+    [[2, 1], []],
+  );
+  assert.deepEqual(
+    root.batches[0].flatMap((b) => b.rows),
+    [
+      {
+        id: "a",
+        cells: [
+          3,
+          40,
+          40n,
+          80n,
+          43,
+          -9007199254740983n,
+          4503599627370496n,
+          9007199254740994n,
+        ],
+      },
+      { id: "b", cells: [1, null, null, null, null, 17n, -3n, -6n] },
+      {
+        id: "c",
+        cells: [
+          1,
+          2147483647,
+          2147483647n,
+          4294967294n,
+          -2147483648,
+          -9223372036854775797n,
+          4611686018427387903n,
+          -9223372036854775808n,
+        ],
+      },
+    ],
+  );
+});
+
+test("signed division truncates toward zero, propagates NULL and stops on invalid results", () => {
+  const divide = {
+    type: "Int64",
+    left: { slot: 0 },
+    binary: { op: "/", right: { slot: 1 } },
+  } as const;
+  assert.equal(projectValue(divide, [-7n, 2n]), -3n);
+  assert.equal(projectValue(divide, [null, 0n]), null);
+  assert.equal(projectValue(divide, [7n, null]), null);
+  assert.throws(() => projectValue(divide, [7n, 0n]), /division by zero/);
+  assert.throws(() => projectValue(divide, [-(1n << 63n), -1n]), /overflow/);
+});
+
+test("computed projections check operand types, aliases, ranges and distribution", () => {
+  const source = scan([
+    field("id"),
+    field("v", "Int64"),
+    field("label", "Utf8"),
+  ]);
+  const projection = (expr: string, type = "Int64") =>
+    plan(
+      "ProjectionExec",
+      { expr: `[${expr} as result]` },
+      [source],
+      [field("result", type)],
+    );
+  for (const expr of [
+    "TRY_CAST(id@0 AS Int64)",
+    "CAST(label@2 AS Int64)",
+    "CAST(v@1 AS Int32)",
+    "v@1 * 9223372036854775808",
+    "v@1 + id@0",
+    "label@2 * 2",
+    "v@1 + 2 * 3",
+    "v@1 * 2.5",
+    "v@1 || 1",
+    "v@1 * 2 as hidden",
+    "CAST(id@3 AS Int64) * 2",
+  ])
+    rejects(projection(expr));
+  rejects(projection("id@0 * 2147483648", "Int32"));
+  rejects(projection("CAST(id@0 AS Int64) * 2", "Int32"), "INVALID_SCHEMA");
+  rejects(
+    plan(
+      "ProjectionExec",
+      { expr: "[id@0 * 2 as id]" },
+      [scan([field("id")], { partitioning: hash("id@0") })],
+      [field("id")],
+      { partitioning: hash("id@0") },
+    ),
+  );
+});
+
 test("slot-based unary expressions reject unsupported syntax, schema drift, wrappers and extra options", () => {
   const source = scan([field("id"), field("id", "Int32", true)]);
   const projection = (expr: string) =>
@@ -128,7 +258,7 @@ test("slot-based unary expressions reject unsupported syntax, schema drift, wrap
     "[x@1 as b]",
     "[id@1 as c]",
     "[CAST(id@1 AS Int32) as b]",
-    "[id@1 + 1 as b]",
+    "[id@1 + 1.5 as b]",
   ])
     rejects(projection(expr));
   const wrapped = projection("[id@1 as b]");

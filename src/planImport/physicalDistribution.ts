@@ -2,6 +2,7 @@ import type {
   Aggregate,
   Join,
   Operation,
+  Project,
   Scan,
 } from "../core/physical/types.ts";
 import {
@@ -186,7 +187,7 @@ function remap(
   node: LocatedNode,
   output: NodeMetadata,
   input: NodeMetadata,
-  slots: number[],
+  slots: Project["slots"],
   ordered: number,
   offset = 0,
   equivalent?: [number, number],

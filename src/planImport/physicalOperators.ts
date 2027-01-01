@@ -2,6 +2,8 @@ import type {
   Aggregate,
   Exchange,
   Field,
+  IntegerExpression,
+  IntegerOperand,
   Predicate,
   Join,
   Measure,
@@ -116,21 +118,84 @@ function slot(node: LocatedNode, p: Property, input: Field[], ref: string) {
   return index;
 }
 
-function namedSlots(node: LocatedNode, p: Property, input: Field[]) {
-  const fields: Field[] = [];
-  const slots = list(node, p).map((entry) => {
+function namedList(node: LocatedNode, p: Property) {
+  return list(node, p).map((entry) => {
     const [ref, alias, ...rest] = entry.split(" as ");
-    const index = slot(node, p, input, ref);
     if (rest.length || (alias !== undefined && !columnName(alias)))
       unsupported(node, p);
+    return { ref, alias };
+  });
+}
+
+function namedSlots(node: LocatedNode, p: Property, input: Field[]) {
+  const fields: Field[] = [];
+  const slots = namedList(node, p).map(({ ref, alias }) => {
+    const index = slot(node, p, input, ref);
     fields.push({ ...input[index], name: alias ?? input[index].name });
     return index;
   });
   return { slots, fields };
 }
 
-// Embedded projections select existing slots only, unlike ProjectionExec
-// expressions which may also rename fields.
+// DF56 prints integer literals without a type. Require a typed column on
+// at least one side; only an explicit widening cast can change its width.
+function project(
+  node: LocatedNode,
+  p: Property,
+  input: Field[],
+  meta: NodeMetadata,
+) {
+  function operand(text: string): {
+    value: IntegerOperand;
+    type?: string;
+    nullable: boolean;
+  } {
+    if (/^-?(0|[1-9]\d{0,18})$/.test(text))
+      return { value: { literal: BigInt(text) }, nullable: false };
+    const cast = /^CAST\((.+) AS Int64\)$/.exec(text);
+    const index = slot(node, p, input, cast?.[1] ?? text);
+    const { type, nullable } = input[index];
+    if (cast && type !== "Int32") unsupported(node, p);
+    return { value: { slot: index }, type: cast ? "Int64" : type, nullable };
+  }
+  const fields: Field[] = [];
+  const slots = namedList(node, p).map(
+    ({ ref, alias }): number | IntegerExpression => {
+      const [lhs, op, rhs, ...extra] = ref.split(/ ([+*/-]) /);
+      if (!op && !lhs.startsWith("CAST(")) {
+        const index = slot(node, p, input, lhs);
+        fields.push({ ...input[index], name: alias ?? input[index].name });
+        return index;
+      }
+      if (!alias || extra.length) unsupported(node, p);
+      const left = operand(lhs);
+      const right = op ? operand(rhs) : undefined;
+      const type = left.type ?? right?.type;
+      if (type !== "Int32" && type !== "Int64") unsupported(node, p);
+      for (const arg of [left, right]) {
+        if (!arg) continue;
+        if ("literal" in arg.value) {
+          const { literal } = arg.value;
+          if (BigInt.asIntN(type === "Int32" ? 32 : 64, literal) !== literal)
+            unsupported(node, p);
+        } else if (arg.type !== type) unsupported(node, p);
+      }
+      fields.push({
+        name: alias,
+        type,
+        nullable: left.nullable || !!right?.nullable,
+      });
+      if (!right) return { type, left: left.value };
+      if (op !== "+" && op !== "-" && op !== "*" && op !== "/")
+        unsupported(node, p);
+      return { type, left: left.value, binary: { op, right: right.value } };
+    },
+  );
+  checkSchema(node, meta.outputSchema, fields);
+  return { operator: "ProjectionExec" as const, slots };
+}
+
+// Embedded filter/join projections select existing slots only.
 function projectionSlots(
   node: LocatedNode,
   meta: NodeMetadata,
@@ -514,13 +579,7 @@ function bind(
   switch (operator) {
     case "ProjectionExec": {
       properties(node, ["expr"]);
-      const { slots, fields } = namedSlots(
-        node,
-        required(node, "expr"),
-        input.schema,
-      );
-      checkSchema(node, meta.outputSchema, fields);
-      return { operator, slots };
+      return project(node, required(node, "expr"), input.schema, meta);
     }
     case "FilterExec": {
       properties(node, [null, "projection"]);
