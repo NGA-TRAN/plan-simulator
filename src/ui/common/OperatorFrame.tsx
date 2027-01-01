@@ -4,10 +4,11 @@ import { LessonHost } from "./lessonHost.ts";
 import { InspectHint } from "./Inspection.tsx";
 import type { ReactNode } from "react";
 import type { LessonState, LessonEvent } from "../../core/lessonTrace.ts";
+import type { OperatorMilestone } from "../../core/operatorMilestones.ts";
 import { usePlayback } from "./usePlayback.ts";
 export type FrameRun = {
   time: number;
-  events: LessonEvent<LessonState>[];
+  events: (LessonEvent<LessonState> & { stage?: string })[];
   initial: LessonState;
 };
 type FrameChrome =
@@ -21,6 +22,124 @@ type FrameChrome =
       modelNote?: string;
     };
 
+const eventNames: Record<string, string> = {
+  input: "Input batch",
+  evaluate: "Evaluate filter",
+  output: "Return batch",
+  build: "Build row",
+  "hash-build": "Index row",
+  "build-input-end": "Build input ended",
+  "build-ready": "Build ready",
+  "build-remainder": "Build remainder",
+  probe: "Probe row",
+  "probe-end": "Probe ended",
+  "filter-publish": "Filter published",
+  "filter-drop": "Filter drop",
+  buffer: "Buffer update",
+  "input-end": "Input ended",
+  "output-end": "Output ended",
+  groups: "Update groups",
+  end: "Partition ended",
+  pressure: "Memory pressure",
+};
+
+function eventCaption(events: FrameRun["events"], at: number) {
+  const kinds = new Set(events.filter((e) => e.at === at).map((e) => e.kind));
+  const actions = Array.from(
+    kinds,
+    (kind) =>
+      eventNames[kind] ??
+      kind[0].toUpperCase() + kind.slice(1).replaceAll("-", " "),
+  );
+  const when = `${Number(at.toFixed(1))}u`;
+  return {
+    value: `event:${at}`,
+    label: `${when} · ${actions[0]}${actions.length > 1 ? ` +${actions.length - 1}` : ""}`,
+    title: `${when} · ${actions.join(", ")}`,
+  };
+}
+
+const EventNavigation = ({
+  milestones,
+  choice,
+  lastAt,
+  time,
+  end,
+  events,
+  seek,
+  inDialog = false,
+}: {
+  milestones?: readonly OperatorMilestone[];
+  choice: string;
+  lastAt: number | undefined;
+  time: number;
+  end: number;
+  events: FrameRun["events"];
+  seek: (at: number, choice?: string) => void;
+  inDialog?: boolean;
+}) => {
+  // At one timestamp the diagram shows all simultaneous partition changes.
+  const step = (forward: boolean) => {
+    let target = forward ? end : 0;
+    for (const { at } of events) {
+      if (forward ? at > time && at < target : at < time && at > target)
+        target = at;
+    }
+    seek(target);
+  };
+  const next = (
+    <button
+      className={inDialog ? "button secondary" : "text-button"}
+      disabled={time >= end}
+      onClick={() => step(true)}
+    >
+      Next event
+    </button>
+  );
+  if (!milestones) return next;
+  const current =
+    milestones.find((m) => m.id === choice && m.at === time) ??
+    milestones.find((m) => m.at === time);
+  const caption =
+    current || time === 0 || lastAt === undefined
+      ? { value: "", label: "Jump to milestone…", title: undefined }
+      : time >= end
+        ? { value: "end", label: "Complete", title: undefined }
+        : eventCaption(events, lastAt);
+  return (
+    <div className="event-navigation">
+      <button
+        className={inDialog ? "button secondary" : "text-button"}
+        disabled={time === 0}
+        onClick={() => step(false)}
+      >
+        Previous event
+      </button>
+      {next}
+      {milestones.length > 0 && (
+        <select
+          aria-label="Jump to milestone"
+          title={caption.title}
+          value={current?.id ?? caption.value}
+          onChange={(event) => {
+            const stop = milestones.find((m) => m.id === event.target.value);
+            if (stop) seek(stop.at, stop.id);
+          }}
+        >
+          <option disabled value={caption.value}>
+            {caption.label}
+          </option>
+          {milestones.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+};
+
 /** Shared playback and inspection controls, not an execution engine. */
 export const OperatorFrame = ({
   title,
@@ -31,6 +150,8 @@ export const OperatorFrame = ({
   inspector,
   children,
   playbackEnd,
+  milestones,
+  visibleStage,
   ...chrome
 }: FrameChrome & {
   title: string;
@@ -41,6 +162,8 @@ export const OperatorFrame = ({
   inspector: (time: number) => ReactNode;
   children: (time: number, inspect: (content: ReactNode) => void) => ReactNode;
   playbackEnd?: number;
+  milestones?: readonly OperatorMilestone[];
+  visibleStage?: string;
 }) => {
   const [panel, setPanel] = useState<"guide" | "data" | null>(null);
   const [selection, setSelection] = useState<ReactNode>(null);
@@ -53,11 +176,23 @@ export const OperatorFrame = ({
     setSpeed,
     finished: done,
     pause,
-    seek,
+    seek: seekTime,
     togglePlay,
   } = usePlayback(end, run);
-  const state =
-    run.events.filter((e) => e.at <= time).at(-1)?.state ?? run.initial;
+  // Switching comparison views narrows the events without resetting the clock.
+  const events = visibleStage
+    ? run.events.filter((e) => e.stage === visibleStage)
+    : run.events;
+  const elapsed = events.filter((e) => e.at <= time);
+  const latest = elapsed.at(-1);
+  const state = latest?.state ?? run.initial;
+  // Both menus must resolve ties the same way. A new step, scrub or reset
+  // returns to the canonical milestone for that timestamp.
+  const [choice, setChoice] = useState("");
+  const seek = (at: number, milestone = "") => {
+    setChoice(milestone);
+    seekTime(at);
+  };
   const [prevRun, setPrevRun] = useState(run);
   const host = useContext(LessonHost);
   const inactive =
@@ -77,10 +212,15 @@ export const OperatorFrame = ({
     setSelection(null);
     setPanel(next);
   };
-  const step = () =>
-    seek(
-      Math.min(end, ...run.events.filter((e) => e.at > time).map((e) => e.at)),
-    );
+  const eventNavigation = {
+    milestones,
+    choice,
+    lastAt: latest?.at,
+    events,
+    time,
+    end,
+    seek,
+  };
   const Content = chrome.embedded || host ? "div" : "main";
   const Heading = chrome.embedded || host ? "h2" : "h1";
   const help = (
@@ -162,9 +302,7 @@ export const OperatorFrame = ({
               {time.toFixed(1)} <span>/ {end.toFixed(1)} u</span>
             </output>
           </div>
-          <button className="text-button" disabled={done} onClick={step}>
-            Next event
-          </button>
+          <EventNavigation {...eventNavigation} />
           <button className="text-button" onClick={() => open("data")}>
             Inspect data ↗
           </button>
@@ -237,23 +375,16 @@ export const OperatorFrame = ({
             <>
               <h3>Recent events</h3>
               <ol className="event-list">
-                {run.events
-                  .filter((e) => e.at <= time)
-                  .slice(-7)
-                  .map((e) => (
-                    <li key={e.sequence}>
-                      {e.at.toFixed(1)}u · P{e.partition} · {e.kind}
-                      {e.ids.length ? ` · ${e.ids.join(", ")}` : ""}
-                    </li>
-                  ))}
+                {elapsed.slice(-7).map((e) => (
+                  <li key={e.sequence}>
+                    {e.at.toFixed(1)}u · P{e.partition} ·{" "}
+                    {e.stage && `${e.stage} · `}
+                    {e.kind}
+                    {e.ids.length ? ` · ${e.ids.join(", ")}` : ""}
+                  </li>
+                ))}
               </ol>
-              <button
-                className="button secondary"
-                disabled={done}
-                onClick={step}
-              >
-                Next event
-              </button>
+              <EventNavigation {...eventNavigation} inDialog />
             </>
           )}
         </div>
