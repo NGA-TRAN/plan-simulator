@@ -1,4 +1,4 @@
-"""Run a native CSV scan with the recorder's exact dependencies and toolchain."""
+"""Run local CSV and Arrow IPC scans with the recorder's locked dependencies."""
 
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ recorder = reference.parents[1] / "datafusion-wasm"
 cache = reference / ".cache"
 cache.mkdir(exist_ok=True)
 
-# Isolate generated CSVs and the example from the browser crate. Reuse only
+# Isolate generated files and the example from the browser crate. Reuse only
 # build artifacts across runs; --locked disallows dependency resolution drift.
 with tempfile.TemporaryDirectory(dir=cache) as directory:
     root = Path(directory)

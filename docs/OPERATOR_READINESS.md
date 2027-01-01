@@ -58,9 +58,11 @@ versus partition `end`; [hash/range examples](../src/core/partitionedScan.ts)
 generate keys. Neither supplies general typed rows for downstream expressions.
 Need source kind, actual assignments and a separate payload or synthetic input
 policy. DataFusion 56 checks cover [memory](../tests/core/memoryScan.test.ts)
-and [two fixed CSV orders](../tests/core/fileScanNative.test.ts): 12 files,
-two groups, 50-row batches, no work stealing. Neither Parquet nor optimizer
-assignment, pushdown or arbitrary read boundaries are validated by this case.
+and [file scan returns](../tests/core/fileScanNative.test.ts) for two CSV
+orders and uneven Arrow IPC groups, with work stealing off.
+[Short and empty files](operators/DATASOURCE_EXEC.md#native-check-uneven-groups-and-file-boundaries)
+show format-specific tails in native runs only. Parquet, optimizer assignment,
+pushdown and arbitrary read boundaries remain unvalidated.
 
 ### [FilterExec](operators/FILTER_EXEC.md)
 [Filter](../src/core/filterPlan.ts) tests one nullable Int32 column against
