@@ -79,19 +79,19 @@ At 50% the filter returns 8,192 rides:
 with 512 rows each), and 16 for the split example. The inspector lists each
 return and the scan batches that contributed to it.
 
-The schedule is illustrative: poll every open scan stream once per unit, then
-observe EOF on its next poll after the final return. With filtering, **Next
-event** separates each scan return from its consumption by FilterExec 0.7
-teaching units later. This is not measured latency or a physical queue. The
-batch leaves the connection on consumption; the filter displays the latest
-match count and held rows. Only the final result retains visible output
-history. The inspector keeps the full return history for both operators.
-Empty streams end on
-their first poll. Event order, spacing and simultaneous progress are not
-recorded execution or evidence of worker placement. One native filter poll
-may drive several scan polls. Other predicates, fetch,
-ordered-source redistribution, arbitrary split sizes, backpressure, errors
-and cancellation are not simulated in this profile.
+Select a dashed [FilterExec buffer](../../src/ui/common/OutputBuffer.tsx) to
+inspect which scan batches still contribute matches in that partition.
+**Buffered** shows rows against the target with input data, or modeled fill
+with only a plan. A full batch returns in the step that fills it.
+
+**Next event** separates scan returns from filter consumption by 0.7 teaching
+units. The schedule polls each open stream once per unit until EOF, including
+one poll for an empty stream. This illustrates the handoff, not a queue,
+measured latency or worker placement. One native filter poll may drive several
+scan polls. **Inspect data** keeps both return histories.
+
+This profile excludes other predicates, fetch, ordered-source redistribution,
+arbitrary split sizes, backpressure, errors and cancellation.
 
 ### Reuse with a shared playhead
 
