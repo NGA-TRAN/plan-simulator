@@ -355,8 +355,11 @@ function exchange(
 
 /** The join preset shares the entire rides → COUNT → trips subplan.
  * Resolve streams by physical input, never the previous array position. */
-export function hourlyCountBranch(layout: FullPlanLayout) {
-  return pipeline(layout, countBranches[layout], "trips", false);
+export function hourlyCountBranch(
+  layout: FullPlanLayout,
+  { pressure = false }: { pressure?: boolean } = {},
+) {
+  return pipeline(layout, countBranches[layout], "trips", pressure);
 }
 
 function pipeline(
@@ -365,6 +368,8 @@ function pipeline(
   root: NodeId,
   pressure: boolean,
 ) {
+  if (pressure && layout !== "original")
+    throw new Error("Memory pressure requires the mixed layout");
   const input = hourlyPeakInput(layout);
   const outline = planOutline(plan, root);
   const nodes = outline.map(({ node }) => node).reverse();
@@ -403,8 +408,6 @@ export function simulateHourlyPeak(
   layout: FullPlanLayout,
   { pressure = false }: { pressure?: boolean } = {},
 ) {
-  if (pressure && layout !== "original")
-    throw new Error("Memory pressure requires the mixed layout");
   const model = pipeline(layout, plans[layout], "result", pressure);
   const { events } = model;
   const hourly: HourCount[] = [];

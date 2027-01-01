@@ -3,6 +3,30 @@ import { expect, test } from "@playwright/test";
 const preview = "/?lesson=join-preview";
 
 for (const layout of ["sorted", "mixed"]) {
+  test(`${layout} ride scan explains the wait only until the first index is ready`, async ({
+    page,
+  }) => {
+    await page.goto(preview);
+    await page.getByRole("radio", { name: new RegExp(layout) }).check();
+    await page.locator('[data-plan-node="scan"]').press("Enter");
+    const explanation = page.locator(".fp-explanation");
+    const waiting =
+      layout === "sorted"
+        ? /Waiting for HashJoinExec.*each ride scan/i
+        : /Waiting for HashJoinExec.*RepartitionExec.*all four/i;
+    await expect(explanation).toHaveText(waiting);
+    const slider = page.getByRole("slider");
+    // Index ready, but no ride batch has returned yet.
+    await slider.fill(layout === "sorted" ? "2" : "4");
+    await expect(explanation).toContainText(
+      layout === "sorted" ? "same station IDs" : "planning time",
+    );
+    await slider.press("Home");
+    await expect(explanation).toHaveText(waiting);
+    await page.getByLabel("Focus operator").selectOption("stations");
+    await expect(explanation).not.toContainText("Waiting for HashJoinExec");
+  });
+
   test(`${layout} join overview and details agree per partition through return and rewind`, async ({
     page,
   }) => {
@@ -74,6 +98,74 @@ for (const layout of ["sorted", "mixed"]) {
     await check(empty, empty, 0);
   });
 }
+
+test("mixed join pressure is optional and keeps sorted playback independent", async ({
+  page,
+}) => {
+  await page.goto(preview);
+  const pressure = page.getByRole("checkbox", {
+    name: "Simulate memory pressure",
+  });
+  await expect(pressure).toHaveCount(0);
+  await page.getByRole("slider").fill("6");
+  await page.getByRole("button", { name: "Compare plans by layout" }).click();
+  const mixed = page.locator(".fp-pane").first();
+  const sorted = page.locator(".fp-pane").last();
+  const slider = mixed.getByRole("slider");
+  await mixed.getByText("What if?", { exact: true }).click();
+  await expect(pressure).not.toBeChecked();
+  await slider.fill("9");
+  await pressure.check();
+  await expect(slider).toHaveValue("0");
+  await expect(sorted.getByRole("slider")).toHaveValue("6");
+  await mixed.getByRole("button", { name: "First flush" }).click();
+  await mixed.locator('[data-plan-node="partial-count"]').press("Enter");
+  await expect(mixed.locator("[data-aggregate-completed]")).toHaveCount(4);
+  await expect(mixed.locator('[data-partition="0"]')).toContainText(
+    "Table cleared",
+  );
+  await mixed.getByLabel("Focus operator").selectOption("hash-count");
+  await mixed.getByRole("button", { name: "First full batch" }).click();
+  const captions = [416, 440, 440, 440].map((n) => `Buffered · ${n} / 1,024`);
+  await expect(mixed.locator("[data-buffer-caption]")).toHaveText(captions);
+  await mixed.getByRole("button", { name: "Back to plan" }).click();
+  await expect(
+    mixed.locator('[data-plan-node="hash-count"] [data-buffer-caption]'),
+  ).toHaveText(captions);
+  await expect(mixed.getByLabel("Join progress")).toContainText(
+    "0 hourly counts",
+  );
+  await expect(mixed.getByLabel("Join progress")).toContainText("0 matched");
+  await page.getByRole("button", { name: "75% of input rows" }).click();
+  await expect(mixed.getByLabel("Join progress")).toContainText("486 Final");
+  await expect(mixed.getByLabel("Join progress")).toContainText("0 matched");
+  await expect(sorted.getByLabel("Join progress")).toContainText(
+    "289 hourly counts",
+  );
+  const sortedStep = await sorted.getByRole("slider").inputValue();
+  await slider.press("End");
+  await expect(mixed.getByLabel("Join progress")).toContainText(
+    "486 hourly counts · 22 stations ready",
+  );
+  await expect(mixed.getByLabel("Join progress")).toContainText(
+    "486 returned to MAX",
+  );
+  await expect(mixed.locator("[data-stage]")).toHaveCount(0);
+  await mixed.getByRole("button", { name: "Expand" }).click();
+  await expect(pressure).toBeChecked();
+  await page.getByRole("button", { name: "View SQL & plan" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "not a Query Engine setting",
+  );
+  await page.keyboard.press("Escape");
+  await pressure.uncheck();
+  await expect(page.getByRole("slider")).toHaveValue("0");
+  await expect(page.getByRole("button", { name: "First flush" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("radio", { name: /sorted/ }).check();
+  await expect(page.getByRole("slider")).toHaveValue(sortedStep);
+});
 
 test("one join aligns each build, probe and return with its own partition", async ({
   page,

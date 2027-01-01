@@ -45,6 +45,12 @@ import {
 } from "./PeakComparison.tsx";
 import { PlanShell } from "./PlanViewport.tsx";
 import { ScanPlanning } from "./ScanPlanning.tsx";
+import {
+  CountGroups,
+  PressureJumps,
+  PressureSetting,
+  pressureNote,
+} from "./CountPressure.tsx";
 
 const sample = catalog.lessons.find(
   (s) => s.id === "bike-share-hourly-peak",
@@ -215,12 +221,7 @@ const QueryDetails = ({ run }: { run: PeakRun }) => (
       </table>
     </details>
     <h3>Native physical plan</h3>
-    {run.pressure && (
-      <p>
-        Simulated memory pressure affects only Partial COUNT in this lesson. It
-        is not a Query Engine setting or a measured memory limit.
-      </p>
-    )}
+    {run.pressure && <p>{pressureNote}</p>}
     <pre>{run.layout === "ranges" ? ranges : original}</pre>
     <p>
       Plan from Query Engine {sample.provenance.packageVersion}. Batch timing,
@@ -382,9 +383,6 @@ const StationTracker = ({
 
 type LessonProps = Omit<FullPlanLessonProps, "theme" | "id">;
 export type Plan = ReturnType<typeof usePlan>;
-
-const openGroups = (partitions: Plan["snapshot"]["nodes"][string]) =>
-  number(partitions.reduce((total, p) => total + p.open.length, 0));
 
 export const PeakHourLesson = ({
   active,
@@ -625,14 +623,7 @@ const PlanPane = ({
           )}
           <strong>{snapshot.hours}</strong> completed hourly counts ·{" "}
           <strong>{snapshot.stations}</strong> stations ready
-          <span className="fp-open-groups">
-            Open COUNT groups:{" "}
-            <strong>
-              {layout === "original"
-                ? `${openGroups(snapshot.nodes["partial-count"])} Partial · ${openGroups(snapshot.nodes.count)} Final`
-                : openGroups(snapshot.nodes.count)}
-            </strong>
-          </span>
+          <CountGroups nodes={snapshot.nodes} />
         </section>
         {layout === "original" && (
           <>
@@ -649,66 +640,31 @@ const PlanPane = ({
                 How did two input partitions become four?
               </button>
             )}
-            <details className="fp-what-if" open={pressure || undefined}>
-              <summary>What if?{pressure && " · Pressure on"}</summary>
-              <label className="fp-follow fp-pressure">
-                <input
-                  type="checkbox"
-                  checked={pressure}
-                  onChange={(e) => {
-                    player.seek(0);
-                    setPressure(e.target.checked);
-                    if (!focused) {
-                      setRestoreFocus(false);
-                      setView((prev) => ({
-                        ...prev,
-                        top: undefined,
-                        follow: true,
-                      }));
-                    }
-                  }}
-                />
-                Simulate memory pressure
-              </label>
-              <p>
-                When a Partial hash aggregate can’t grow its memory reservation,
-                DataFusion can automatically emit partial states early. Here we
-                assume this happens after every input batch for Partial COUNT.
-                This is a teaching exercise, not an observed event or a Query
-                Engine setting. Changing it resets only this plan.
-              </p>
-            </details>
+            <PressureSetting
+              pressure={pressure}
+              onChange={(enabled) => {
+                player.seek(0);
+                setPressure(enabled);
+                if (!focused) {
+                  setRestoreFocus(false);
+                  setView((prev) => ({
+                    ...prev,
+                    top: undefined,
+                    follow: true,
+                  }));
+                }
+              }}
+            />
           </>
         )}
         {toggleTracker}
         {expand && queryActions}
       </div>
-      {run.pressure && (
-        <div className="fp-exercise fp-jumps">
-          <span>
-            Teaching exercise: Partial COUNT flushes after each batch.
-            Repartition buffers the rows until a batch fills or input ends.
-          </span>
-          <button
-            onClick={() => seek(run.events.find((e) => e.pressureFlush)!.step)}
-          >
-            First flush
-          </button>
-          <button
-            onClick={() => {
-              // The next routing round starts just after this return.
-              // Stop with the first full batch clear of the operator edge.
-              const first = run.events.find(
-                (e) =>
-                  e.node === "hash-count" && e.output?.rows === run.batchSize,
-              )!;
-              player.seek((first.at + first.until) / 2);
-            }}
-          >
-            First full batch
-          </button>
-        </div>
-      )}
+      <PressureJumps
+        run={run}
+        seek={player.seek}
+        explanation="Teaching exercise: Partial COUNT flushes after each batch. Repartition buffers the rows until a batch fills or input ends."
+      />
       <div className="fp-workspace">
         {focused ? (
           <PeakFocus

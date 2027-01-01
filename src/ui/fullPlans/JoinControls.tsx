@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import type {
   FullPlanLayout,
   FullPlanLessonProps,
@@ -13,11 +13,18 @@ import {
   type BranchId,
   type JoinPreview,
 } from "../../core/fullPlans/joinPreview.ts";
+import { pipelineSnapshot } from "../../core/fullPlans/hourlyPeak.ts";
 import { usePlayback } from "../common/usePlayback.ts";
 import { initialView, type View } from "./PlanViewport.tsx";
 import { ComparisonControls, MilestoneMenu } from "./PeakComparison.tsx";
 import { number } from "./PeakDiagram.tsx";
 import { PlanTransport } from "./PlanTransport.tsx";
+import {
+  CountGroups,
+  PressureJumps,
+  PressureSetting,
+  pressureNote,
+} from "./CountPressure.tsx";
 
 export const joinSample = catalog.lessons.find(
   (s) => s.id === "bike-share-hourly-peak-join",
@@ -47,7 +54,11 @@ function summary(run: JoinPreview) {
 }
 
 export function useJoinPlan(layout: FullPlanLayout) {
-  const [run] = useState(() => joinPreview(undefined, layout));
+  const [pressure, setPressure] = useState(false);
+  const run = useMemo(
+    () => joinPreview(undefined, layout, { pressure }),
+    [layout, pressure],
+  );
   const player = usePlayback(run.duration, run);
   const frame = joinPreviewFrame(run, player.time);
   const [selected, select] = useState<BranchId>("join");
@@ -61,6 +72,11 @@ export function useJoinPlan(layout: FullPlanLayout) {
   let step = 0;
   while (step + 1 < run.stops.length && run.stops[step + 1] <= player.time)
     step++;
+  const counts = useMemo(
+    () =>
+      run.rides.pressure ? pipelineSnapshot(run.rides, step).nodes : undefined,
+    [run, step],
+  );
   const seek = (time: number) => {
     player.seek(time);
     setView((prev) => ({ ...prev, jump: prev.jump + 1 }));
@@ -70,6 +86,7 @@ export function useJoinPlan(layout: FullPlanLayout) {
   };
   return {
     run,
+    setPressure,
     player,
     frame,
     selected,
@@ -80,7 +97,7 @@ export function useJoinPlan(layout: FullPlanLayout) {
     setFocused,
     fromTree,
     setFromTree,
-    snapshot: { step },
+    snapshot: { step, counts },
     seek,
     workspace,
   };
@@ -163,6 +180,7 @@ const QueryDetails = ({ run }: { run: JoinPreview }) => {
         shared build. Other settings use Query Engine defaults.
       </p>
       <h3>Native physical plan</h3>
+      {run.rides.pressure && <p>{pressureNote}</p>}
       <pre>{mixed ? original : ranges}</pre>
       <p>
         Query Engine {provenance.packageVersion}. Operator timing and hash
@@ -286,6 +304,7 @@ export const JoinControls = ({
           <strong>{frame.matched}</strong> matched ·{" "}
           <strong>{frame.buffered}</strong> buffered ·{" "}
           <strong>{frame.returned}</strong> returned to MAX
+          {plan.snapshot.counts && <CountGroups nodes={plan.snapshot.counts} />}
         </section>
         <div className="fp-jumps">
           {!expand && (
@@ -299,7 +318,27 @@ export const JoinControls = ({
           )}
           <button onClick={() => open(true)}>View results</button>
         </div>
+        {layout === "original" && (
+          <PressureSetting
+            pressure={run.rides.pressure}
+            onChange={(enabled) => {
+              player.seek(0);
+              plan.setPressure(enabled);
+              if (!plan.focused)
+                plan.setView((prev) => ({
+                  ...prev,
+                  top: undefined,
+                  follow: true,
+                }));
+            }}
+          />
+        )}
       </div>
+      <PressureJumps
+        run={run.rides}
+        seek={seek}
+        explanation="Partial COUNT flushes after each batch. Final COUNT still waits for all contributions before sending hourly counts to the join."
+      />
       <dialog
         ref={dialog}
         aria-labelledby={title}
