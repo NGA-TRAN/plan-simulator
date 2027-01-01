@@ -25,6 +25,7 @@ import {
   inspectPeakBatch,
 } from "./PeakFocus.tsx";
 import { PlanShell, PlanViewport } from "./PlanViewport.tsx";
+import type { ZoomView } from "./DiagramZoom.tsx";
 import { HashRoutes, routingHeight, rowCount } from "./PeakDiagram.tsx";
 import {
   LayoutChoice,
@@ -471,6 +472,7 @@ const StationScan = ({
 const OperatorDetail = ({
   run,
   frame,
+  zoomView,
   id,
   back,
   open,
@@ -479,6 +481,7 @@ const OperatorDetail = ({
 }: {
   run: JoinPreview;
   frame: Frame;
+  zoomView: ZoomView;
   id: BranchId;
   back: () => void;
   open: OpenInspector;
@@ -500,7 +503,7 @@ const OperatorDetail = ({
   const details = detailsFor(run);
   return (
     <PlanFocus
-      {...{ node, back, switchOperator }}
+      {...{ node, back, switchOperator, zoomView }}
       detail={details[id]}
       explanation={explainFor(run, frame)[id]}
       options={run.outline.map(({ node }) => ({
@@ -611,6 +614,7 @@ const JoinPane = ({
       <div className="fp-workspace" ref={workspace}>
         {focused ? (
           <OperatorDetail
+            zoomView={plan}
             {...{ run, frame, back, reduced }}
             switchOperator={(id) => {
               select(id);
