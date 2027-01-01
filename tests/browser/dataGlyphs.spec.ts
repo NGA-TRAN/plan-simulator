@@ -38,6 +38,7 @@ test("all streaming lessons use the same batch shell in both themes", async ({
       "projection-exec",
       "buffer-exec",
       "hash-join-exec",
+      "sort-merge-join-exec",
       "sort-exec",
       "sort-preserving-merge-exec",
       "coalesce-partitions-exec",

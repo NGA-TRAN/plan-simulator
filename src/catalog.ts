@@ -36,6 +36,11 @@ export const LESSONS = [
     label: "Hash join (HashJoinExec)",
   },
   {
+    id: "sort-merge-join-exec",
+    category: "basic-operators",
+    label: "SortMergeJoinExec",
+  },
+  {
     id: "sort-exec",
     category: "basic-operators",
     label: "Sort (SortExec)",
