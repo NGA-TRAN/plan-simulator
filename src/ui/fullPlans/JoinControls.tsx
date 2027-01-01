@@ -144,7 +144,7 @@ export const JoinComparison = ({
       both={[mixed, sorted]}
       takeaway={takeaway}
       milestones={milestones}
-      note="Only rides count toward input progress. Both plans also read 24 stations. Steps illustrate execution, not elapsed time."
+      note="Only rides count toward input progress. Both plans also read 24 stations. Compare input progress, not checkpoint numbers."
     />
   );
 };

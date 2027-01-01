@@ -285,6 +285,43 @@ input[type="range"] {
 .timeline output span {
   color: var(--muted);
 }
+.event-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.event-navigation select {
+  font-size: 12px;
+  /* Changing the current event must not move the step buttons. */
+  width: 172px;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.operator-lesson .playback {
+  container: playback / inline-size;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+@container playback (max-width: 960px) {
+  .event-navigation {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .playback > .text-button {
+    margin-left: auto;
+  }
+}
+@container playback (max-width: 620px) {
+  .playback .timeline {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .event-navigation {
+    justify-content: space-between;
+    column-gap: 8px;
+  }
+}
 .inspect-button {
   color: var(--accent);
 }

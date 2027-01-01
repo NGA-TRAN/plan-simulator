@@ -32,6 +32,11 @@ step to 9u with the default target of 4: each probe has two buffered rows.
 At 11u P0 returns four rows while P1 still holds three. Try a target of 2.
 Rebuild the WebAssembly module after changes to the recorder.
 
+In all 12 Basic Operators, **Jump to milestone** pauses at an event in the
+current run. Try **Producer waits** in Buffer, or compare **First match**
+with **First output** in HashJoin. **Previous event** and **Next event**
+move one timestamp at a time, including all partitions that change together.
+
 ### Review the station examples
 
 These are independent, synthetic DataFusion 56 models. Use **Next event**
@@ -78,7 +83,10 @@ focused pull request for each new lesson. `npm run ci:local` runs the checks
 with Docker.
 
 The standalone app starts in `src/ui/app/`. The [embedded entry point](src/embed/localLessons.tsx)
-exports `LESSONS` and `OperatorLesson` for React hosts.
+exports `LESSONS` and `OperatorLesson` for React hosts. Set
+`showEventNavigation={false}` on `OperatorLesson` to hide Previous, Next and
+Jump in the toolbar and inspector. Playback, seeking and inspection still work.
+
 Full Plans has a [separate React entry](src/embed/fullPlans.tsx) exporting
 `FullPlanLesson`. See the [local review build](docs/FULL_PLANS.md#local-review-build)
 for the standalone manifest, native evidence and checksummed assets.

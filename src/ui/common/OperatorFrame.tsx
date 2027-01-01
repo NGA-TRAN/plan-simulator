@@ -1,13 +1,17 @@
 import { MOTION, presentationEnd } from "../../presentation/motion.ts";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LessonHost } from "./lessonHost.ts";
 import { InspectHint } from "./Inspection.tsx";
 import type { ReactNode } from "react";
 import type { LessonState, LessonEvent } from "../../core/lessonTrace.ts";
+import {
+  eventWindowAt,
+  type OperatorMilestone,
+} from "../../core/operatorMilestones.ts";
 import { usePlayback } from "./usePlayback.ts";
 export type FrameRun = {
   time: number;
-  events: LessonEvent<LessonState>[];
+  events: (LessonEvent<LessonState> & { stage?: string })[];
   initial: LessonState;
 };
 type FrameChrome =
@@ -21,6 +25,137 @@ type FrameChrome =
       modelNote?: string;
     };
 
+const eventNames: Record<string, string> = {
+  input: "Input batch",
+  evaluate: "Evaluate filter",
+  output: "Return batch",
+  build: "Build row",
+  "hash-build": "Index row",
+  "build-input-end": "Build input ended",
+  "build-ready": "Build ready",
+  "build-remainder": "Build remainder",
+  probe: "Probe row",
+  "probe-end": "Probe ended",
+  "filter-publish": "Filter published",
+  "filter-drop": "Filter drop",
+  buffer: "Buffer update",
+  "input-end": "Input ended",
+  "output-end": "Output ended",
+  groups: "Update groups",
+  end: "Partition ended",
+  pressure: "Memory pressure",
+  "file-open": "Open file",
+  "file-end": "File ended",
+  "io-ready": "Read ready",
+  "Scan partition ready": "Scan ready",
+  "FilterExec → no matches": "No matches",
+  "FilterExec → hold matches": "Hold matches",
+  "FilterExec → batch": "Filter output",
+  "waiting-for-room": "Producer waits",
+  "pick (inferred)": "Pick a row",
+  "read after fetch": "Extra read",
+};
+
+// Compact the recorder's descriptive text for the closed menu only. Keep
+// the complete event descriptions in the inspector and on hover.
+function compactAction(label: string) {
+  if (label.startsWith("Skip ")) return "Decide rows";
+  if (label.startsWith("TopK evict")) return "TopK eviction";
+  if (label.startsWith("TopK ")) return label.replace(" (inferred)", "");
+  if (label.startsWith("DataSourceExec "))
+    return label.endsWith(" end") ? "Input ended" : "Input batch";
+  if (label.startsWith("SortExec"))
+    return label.endsWith(" end") ? "Output ended" : "Return batch";
+  return label;
+}
+
+function eventCaption(events: FrameRun["events"]) {
+  const at = events[0].at;
+  const kinds = new Set(events.map((e) => e.kind));
+  const actions = Array.from(
+    kinds,
+    (kind) =>
+      eventNames[kind] ??
+      kind[0].toUpperCase() + kind.slice(1).replaceAll("-", " "),
+  );
+  const when = `${Number(at.toFixed(1))}u`;
+  return {
+    value: `event:${at}`,
+    label: `${when} · ${compactAction(actions[0])}${actions.length > 1 ? ` +${actions.length - 1}` : ""}`,
+    title: `${when} · ${actions.join(", ")}`,
+  };
+}
+
+const EventNavigation = ({
+  milestones,
+  choice,
+  previous,
+  next,
+  time,
+  end,
+  events,
+  seek,
+  inDialog = false,
+}: {
+  milestones: readonly OperatorMilestone[];
+  choice: string;
+  previous?: number;
+  next?: number;
+  time: number;
+  end: number;
+  events: FrameRun["events"];
+  seek: (at: number, choice?: string) => void;
+  inDialog?: boolean;
+}) => {
+  const current =
+    milestones.find((m) => m.id === choice && m.at === time) ??
+    milestones.find((m) => m.at === time);
+  const caption =
+    current || time === 0 || !events.length
+      ? { value: "", label: "Jump to milestone…", title: undefined }
+      : time >= end
+        ? { value: "end", label: "Complete", title: undefined }
+        : eventCaption(events);
+  return (
+    <div className="event-navigation">
+      <button
+        className={inDialog ? "button secondary" : "text-button"}
+        disabled={time === 0}
+        onClick={() => seek(previous ?? 0)}
+      >
+        Previous event
+      </button>
+      <button
+        className={inDialog ? "button secondary" : "text-button"}
+        disabled={time >= end}
+        onClick={() => seek(next ?? end)}
+      >
+        Next event
+      </button>
+      {milestones.length > 0 && (
+        <select
+          aria-label="Jump to milestone"
+          title={caption.title}
+          value={current?.id ?? caption.value}
+          onChange={(event) => {
+            const stop = milestones.find((m) => m.id === event.target.value);
+            if (stop) seek(stop.at, stop.id);
+          }}
+        >
+          <option disabled value={caption.value}>
+            {caption.label}
+          </option>
+          {milestones.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+};
+
 /** Shared playback and inspection controls, not an execution engine. */
 export const OperatorFrame = ({
   title,
@@ -31,6 +166,8 @@ export const OperatorFrame = ({
   inspector,
   children,
   playbackEnd,
+  milestones,
+  visibleStage,
   ...chrome
 }: FrameChrome & {
   title: string;
@@ -41,6 +178,9 @@ export const OperatorFrame = ({
   inspector: (time: number) => ReactNode;
   children: (time: number, inspect: (content: ReactNode) => void) => ReactNode;
   playbackEnd?: number;
+  /** Omit for playback only; an empty list still allows event stepping. */
+  milestones?: readonly OperatorMilestone[];
+  visibleStage?: string;
 }) => {
   const [panel, setPanel] = useState<"guide" | "data" | null>(null);
   const [selection, setSelection] = useState<ReactNode>(null);
@@ -53,11 +193,26 @@ export const OperatorFrame = ({
     setSpeed,
     finished: done,
     pause,
-    seek,
+    seek: seekTime,
     togglePlay,
   } = usePlayback(end, run);
-  const state =
-    run.events.filter((e) => e.at <= time).at(-1)?.state ?? run.initial;
+  // Switching comparison views narrows the events without resetting the clock.
+  const events = useMemo(
+    () =>
+      visibleStage
+        ? run.events.filter((e) => e.stage === visibleStage)
+        : run.events,
+    [run.events, visibleStage],
+  );
+  const { first, count, previous, next } = eventWindowAt(events, time);
+  const state = events[count - 1]?.state ?? run.initial;
+  // Both menus must resolve ties the same way. A new step, scrub or reset
+  // returns to the canonical milestone for that timestamp.
+  const [choice, setChoice] = useState("");
+  const seek = (at: number, milestone = "") => {
+    setChoice(milestone);
+    seekTime(at);
+  };
   const [prevRun, setPrevRun] = useState(run);
   const host = useContext(LessonHost);
   const inactive =
@@ -77,10 +232,17 @@ export const OperatorFrame = ({
     setSelection(null);
     setPanel(next);
   };
-  const step = () =>
-    seek(
-      Math.min(end, ...run.events.filter((e) => e.at > time).map((e) => e.at)),
-    );
+  const eventNavigation = host?.showEventNavigation !== false &&
+    milestones && {
+      milestones,
+      choice,
+      previous,
+      next,
+      events: events.slice(first, count),
+      time,
+      end,
+      seek,
+    };
   const Content = chrome.embedded || host ? "div" : "main";
   const Heading = chrome.embedded || host ? "h2" : "h1";
   const help = (
@@ -162,9 +324,7 @@ export const OperatorFrame = ({
               {time.toFixed(1)} <span>/ {end.toFixed(1)} u</span>
             </output>
           </div>
-          <button className="text-button" disabled={done} onClick={step}>
-            Next event
-          </button>
+          {eventNavigation && <EventNavigation {...eventNavigation} />}
           <button className="text-button" onClick={() => open("data")}>
             Inspect data ↗
           </button>
@@ -237,23 +397,18 @@ export const OperatorFrame = ({
             <>
               <h3>Recent events</h3>
               <ol className="event-list">
-                {run.events
-                  .filter((e) => e.at <= time)
-                  .slice(-7)
-                  .map((e) => (
-                    <li key={e.sequence}>
-                      {e.at.toFixed(1)}u · P{e.partition} · {e.kind}
-                      {e.ids.length ? ` · ${e.ids.join(", ")}` : ""}
-                    </li>
-                  ))}
+                {events.slice(Math.max(0, count - 7), count).map((e) => (
+                  <li key={e.sequence}>
+                    {e.at.toFixed(1)}u · P{e.partition} ·{" "}
+                    {e.stage && `${e.stage} · `}
+                    {e.kind}
+                    {e.ids.length ? ` · ${e.ids.join(", ")}` : ""}
+                  </li>
+                ))}
               </ol>
-              <button
-                className="button secondary"
-                disabled={done}
-                onClick={step}
-              >
-                Next event
-              </button>
+              {eventNavigation && (
+                <EventNavigation {...eventNavigation} inDialog />
+              )}
             </>
           )}
         </div>

@@ -1,9 +1,11 @@
 # DataSourceExec: file scans and in-memory batches
 
 The Scan lesson has two illustrative file examples and **In-memory scans**.
-The file examples use the DataFusion 55.2 source audit below; native file
-conformance is still pending. Memory assignments and output boundaries were
-checked separately with DataFusion 56. Neither profile predicts performance.
+The file examples use the DataFusion 55.2 source audit below. Native
+DataFusion 56 checks cover [two CSV orders](#native-check-fixed-csv-groups)
+and [uneven Arrow IPC groups and file boundaries](#native-check-uneven-groups-and-file-boundaries).
+Memory assignments and output boundaries were checked separately with
+DataFusion 56. Neither profile predicts performance.
 
 ## In-memory scan: before the first poll
 
@@ -262,9 +264,63 @@ focused tests first failed without the model, then verified disjoint ownership,
 per-stream monotonicity across batches/files, identical input/result sets and
 duration, invalid group rejection and the unchanged default scan. Browser checks
 cover shade correspondence, emitted batch colors, 2/4 partitions, movement,
-inspection, example switching and mobile layout. Native scan conformance remains
-pending; these generated examples do not certify a storage connector or native
-hash/range metadata propagation. See [testing](../TESTING.md).
+inspection, example switching and mobile layout. See [testing](../TESTING.md).
+
+### Native check: fixed CSV groups
+
+The [native reference](../../tools/reference/fileScan.rs) builds `DataSourceExec`
+directly over twelve synthetic, uncompressed local CSV files. It uses
+DataFusion **56.0.0** (`7e7ae72a820e2bf87da1205b96639fba334ed2f7`) and Arrow
+**60.2.0** from the [recorder lockfile](../../datafusion-wasm/Cargo.lock).
+The header names two non-null Int32 columns: `file_id` and `key`. File F*n*
+contains four consecutive keys starting at `4 × (n − 1)`, 25 copies each.
+The two plans supply the default range example's file orders above, with
+F1–F6 in P0 and F7–F12 in P1. No SQL, optimizer, filter, fetch, declared
+ordering, range metadata or metrics are involved.
+
+`target_partitions = 4` does not change the two supplied
+[file groups](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/file_scan_config/mod.rs#L908-L911).
+`enable_file_stream_work_stealing = false` disables the
+[shared file queue](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/file_scan_config/mod.rs#L1239-L1259).
+The [reader](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource/src/file_scan_config/mod.rs#L751-L780)
+uses the session `batch_size = 50`.
+[Partitioned collection](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/execution_plan.rs#L1829-L1873)
+drains each stream to EOF and retains partition identity, not completion order.
+
+Both [native scans](../../fixtures/fileScan/datafusion-56.0.json) returned
+1,200 rows: two streams of twelve 50-row batches each. Each file contributed
+two batches, in the supplied order, even when the keys decreased between files.
+The [test](../../tests/core/fileScanNative.test.ts) compares all keys as a
+multiset, then checks planned groups, stream count, file IDs, exact key order
+and batch boundaries within each stream against model events. It also checks
+model completion and final row counts, not the number or timing of native polls.
+
+### Native check: uneven groups and file boundaries
+
+The same [runner](../../tools/reference/fileScan.rs) and DataFusion 56 pin
+use `batch_size = 4` for three more local scans. The target stays 4, work
+stealing is off and the plans supply three groups. The schema is unchanged;
+`key` now counts from zero within each file. No optimizer or filter runs.
+
+- **Parallel scan comparison (`unevenIpc`):** Each of five Arrow IPC files
+  contains one eight-row batch. Groups `[[1,2],[3,4],[5]]` returned 4, 4
+  and 2 batches respectively, each with four rows. The [test](../../tests/core/fileScanNative.test.ts)
+  compares the parallel model's groups and per-stream return order, file IDs
+  and lengths using two four-row chunks per file. The model does not decode
+  IPC, predict the number of reads or produce the ordinal keys.
+- **Native only (`mixedCsv`, `mixedIpc`):** Both scans use `[[1,2,3],[4],[5]]`
+  with 9, 0, 2, 1 and 0 rows in F1–F5. F1 returned `[4,4,1]` rows per batch
+  from CSV but `[2,4,3]` from IPC. The [IPC file reader](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource-arrow/src/source.rs#L105-L134)
+  reads stored batches of 2 and 7 rows; [batch splitting](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/stream.rs#L646-L695)
+  preserves the first and splits the second. In both formats, P0 continued
+  past empty F2 to F3, P1 returned one row and P2 returned no batches. Empty
+  files have a CSV header or IPC schema and no data, not zero bytes. The
+  model assumes equal full input chunks and cannot represent these files.
+
+[Reproduce all five scans](../../tools/reference/README.md#datasourceexec-local-csv-and-arrow-ipc).
+These cases do not validate optimizer assignment, hash/range metadata,
+work stealing, byte ranges, arbitrary packing, filter pushdown, Parquet,
+I/O scheduling, worker placement or speedups.
 
 ## First lesson and actual prototype
 
@@ -574,10 +630,6 @@ See the [pinned predicate handling evidence](https://github.com/apache/datafusio
 - [Visual regression tests](../../tests/browser/source.visual.spec.ts): reviewed
   PNG comparisons for controls, filters, dense/collapsed streams, mobile, optional
   panels and controlled animation frames. See [the regression guide](../TESTING.md).
-
-
-The native conformance gate remains open: construct explicit file groups with
-work stealing disabled, execute the pinned scan, and compare rows/lineage and
-stream behavior. Native batch boundaries require a controlled reader fixture;
-timing must not be compared to the synthetic one-unit service model. Source
-inspection and passing JavaScript tests are not native execution validation.
+- [Native file validation](#native-check-fixed-csv-groups): two CSV orders,
+  uneven IPC groups and native-only CSV/IPC boundaries. The one-unit service
+  model remains illustrative.

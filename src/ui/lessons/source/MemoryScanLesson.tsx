@@ -8,6 +8,7 @@ import {
   type MemoryScanRun,
   type ScanSettings,
 } from "../../../core/memoryScan.ts";
+import { memoryScanMilestones } from "../../../core/scanMilestones.ts";
 import {
   DataTable,
   OperatorFrame,
@@ -121,6 +122,7 @@ export const MemoryScanLesson = ({
       subtitle="How does DataFusion organize in-memory batches into scan partitions?"
       modelNote="DataFusion 56 memory plans · modeled polls and timing · one output stream per scan partition, not necessarily one worker"
       run={run}
+      milestones={memoryScanMilestones(run.events)}
       onDefault={onDefault}
       settings={
         <>

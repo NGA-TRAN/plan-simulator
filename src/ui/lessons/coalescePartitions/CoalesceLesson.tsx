@@ -3,6 +3,7 @@ import {
   buildCoalesceRun,
   DEFAULT_COALESCE,
 } from "../../../core/coalescePartitionsRecording.ts";
+import { coalesceMilestones } from "../../../core/streamMilestones.ts";
 import { OperatorFrame, SelectSetting } from "../../common/OperatorFrame.tsx";
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
@@ -21,6 +22,7 @@ export const CoalesceLesson = ({ picker }: { picker: ReactNode }) => {
       title="How do several partitions become one stream?"
       subtitle="Any ready partition can send a whole batch. The gather doesn’t combine small batches or sort rows."
       run={run}
+      milestones={coalesceMilestones(run)}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded browser batches and stream ends · Illustrative timing`}
       onDefault={() => setConfig({ ...DEFAULT_COALESCE })}
       settings={

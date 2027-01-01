@@ -3,6 +3,7 @@ import { LessonHost } from "../../common/lessonHost.ts";
 import type { ReactNode } from "react";
 import { DEFAULT_JOIN } from "../../../core/hashJoin.ts";
 import type { JoinConfig } from "../../../core/hashJoin.ts";
+import { hashJoinMilestones } from "../../../core/hashJoinMilestones.ts";
 import { hashJoinRunFromDataFusion } from "../../../core/hashJoinRecording.ts";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
 import {
@@ -124,6 +125,7 @@ export const HashJoinLesson = ({
       title="Build a table. Stream the other side."
       subtitle="DataFusion computes the joined rows. The animation models indexing, probe timing and filtering."
       run={run}
+      milestones={hashJoinMilestones(run)}
       navigation={navigation}
       onDefault={() => setConfig(scenario(example, DEFAULT_JOIN))}
       settings={

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
+import { mergeMilestones } from "../../../core/orderingMilestones.ts";
 import {
   buildMergeRun,
   DEFAULT_MERGE,
@@ -31,6 +32,7 @@ export const MergeLesson = ({ picker }: { picker: ReactNode }) => {
             : `To skip ${run.limit.skip} and return ${run.limit.fetch}, the merge needs up to ${run.mergeFetch} rows. Each local sort has the same cap.`
       }
       run={run}
+      milestones={mergeMilestones(run)}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches and stream ends · Inferred row choices${run.limit ? " and skips" : ""} · Illustrative timing`}
       onDefault={() => setConfig({ ...DEFAULT_MERGE })}
       settings={

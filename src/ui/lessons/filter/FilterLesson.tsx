@@ -5,6 +5,7 @@ import {
   DEFAULT_FILTER,
   type FilterConfig,
 } from "../../../core/filter.ts";
+import { filterMilestones } from "../../../core/filterMilestones.ts";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
 import {
   DataTable,
@@ -64,6 +65,7 @@ export const FilterLesson = ({ picker }: { picker: ReactNode }) => {
       title="Which rows pass the filter?"
       subtitle="Only TRUE passes. Follow 12 rows through the predicate and see when matches leave as batches."
       run={run}
+      milestones={filterMilestones(run.events)}
       modelNote={`DataFusion ${run.version ?? "(version unknown)"} · Synthetic input · Recorded batches, modeled buffers and timing`}
       onDefault={() => setConfig({ ...DEFAULT_FILTER })}
       settings={

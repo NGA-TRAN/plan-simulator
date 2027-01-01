@@ -15,11 +15,11 @@ export const MergeGuide = () => (
       in a tournament called a loser tree. Only the winner’s path needs
       updating.
     </p>
-    <h3>Try Next event</h3>
+    <h3>When does a batch count?</h3>
     <p>
       With the defaults, P1 supplies 1 and 2, then P0 supplies both 3s. The
-      dashed batch becomes solid at Ready. Step once more: only now does the
-      merge return the batch and count its four rows.
+      dashed batch becomes solid at Ready. The merge counts its four rows only
+      when it returns the batch.
     </p>
     <p>
       Both heads reach 5. In this run P0 wins the tie and runs out of rows in

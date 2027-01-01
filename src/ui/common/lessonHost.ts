@@ -5,4 +5,5 @@ import { createContext } from "react";
 export const LessonHost = createContext<{
   active: boolean;
   root: ShadowRoot;
+  showEventNavigation: boolean;
 } | null>(null);

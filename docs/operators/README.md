@@ -8,7 +8,8 @@ For examples, see [what a plan can tell us with and without metrics](../SIMULATI
 
 All twelve operators support shared playback for the cases in their contracts.
 A host can prepare each model once, then request a frame at any point on its
-own timeline. This is separate from which models the Full Plans page uses.
+own timeline. See [physical EXPLAIN readiness](../OPERATOR_READINESS.md)
+for the supported inputs, returns, completion signals and gaps in each model.
 
 For Filter, Buffer, CoalescePartitions, both Limits, Sort, SortPreservingMerge
 and HashJoin, start with the [shared stream types](../../src/core/planStream.ts).
@@ -26,7 +27,7 @@ Incomplete numeric edits leave the last valid example in place.
 
 | Operator | Lesson and input | Key invariant or research question |
 | --- | --- | --- |
-| `DataSourceExec` | Parallel files, partitioning and file order, and [in-memory scan plans](DATASOURCE_EXEC.md) | Supplied vs planned partitions, assigned vs returned batches; DF56 memory fixtures checked, native file conformance pending |
+| `DataSourceExec` | Parallel files, partitioning and file order, and [in-memory scan plans](DATASOURCE_EXEC.md) | Supplied vs planned partitions, assigned vs returned batches; DF56 memory fixtures and [two fixed CSV file orders](DATASOURCE_EXEC.md#native-check-fixed-csv-groups) checked |
 | `RepartitionExec` | Round-robin/hash comparison with optional skew; [contract and shared playback](REPARTITION_EXEC.md) | Per-input cursors, row conservation and shared assembly. Hosts supply hash destinations; DataFusion 56 exchange checked without assuming portable bucket IDs. |
 | `AggregateExec` | Single/SinglePartitioned and Partial → Hash Repartition → FinalPartitioned, SUM/AVG/COUNT/MAX; [contract and shared playback](AGGREGATE_EXEC.md) | Native values and selected state merges checked; contiguity is declared, timing and pressure are illustrative; spill/skip deferred |
 | `FilterExec` | 12 rows, nullable integer comparisons or IS NULL, 1–2 partitions; [contract and shared playback](FILTER_EXEC.md) | TRUE passes; FALSE and UNKNOWN do not. Compare matches with recorded DataFusion 56 output batches. |

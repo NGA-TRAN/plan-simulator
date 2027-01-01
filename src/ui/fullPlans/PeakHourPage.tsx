@@ -220,8 +220,8 @@ const QueryDetails = ({ run }: { run: PeakRun }) => (
     <p>
       Plan from Query Engine {sample.provenance.packageVersion}. Batch timing,
       hash destinations and operator activity are illustrative. A batch travels
-      to the next operator before work begins. Steps let you inspect the work
-      and its results while other batches continue through the plan.
+      to the next operator before work begins. Checkpoints let you inspect the
+      work and its results while other batches continue through the plan.
     </p>
   </>
 );
@@ -472,7 +472,7 @@ export const PeakHourLesson = ({
         </div>
         <p className="fp-note">
           DataFusion {plans[layout].run.engineVersion} physical plan · Modeled
-          batches and teaching steps, not recorded timing or worker activity.
+          batches and checkpoints, not recorded timing or worker activity.
         </p>
       </div>
     </PlanShell>
@@ -656,6 +656,7 @@ const PlanPane = ({
         {focused ? (
           <PeakFocus
             key={layout}
+            zoomView={plan}
             {...{ run, node, frame, snapshot, inspect, open, back, reduced }}
             switchOperator={(id) => {
               selectNode(id);

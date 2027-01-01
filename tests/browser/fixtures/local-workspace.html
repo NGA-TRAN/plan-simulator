@@ -11,6 +11,7 @@
     <button id="merge">Open Merge lesson</button>
     <button id="coalesce">Open Coalesce lesson</button>
     <button id="toggle">Toggle active</button>
+    <button id="events">Toggle event navigation</button>
     <main id="root"></main>
     <script type="module">
       import { StrictMode, createElement } from "react";
@@ -20,13 +21,19 @@
       const root = createRoot(document.getElementById("root"));
       let theme = "light";
       let active = true;
+      let showEventNavigation;
       let lessonId;
       const render = () =>
         root.render(
           createElement(
             StrictMode,
             null,
-            createElement(OperatorLesson, { id: lessonId, active, theme }),
+            createElement(OperatorLesson, {
+              id: lessonId,
+              active,
+              theme,
+              showEventNavigation,
+            }),
           ),
         );
       document.getElementById("theme").onclick = () => {
@@ -47,6 +54,10 @@
         openLesson("coalesce-partitions-exec");
       document.getElementById("toggle").onclick = () => {
         active = !active;
+        render();
+      };
+      document.getElementById("events").onclick = () => {
+        showEventNavigation = showEventNavigation === false;
         render();
       };
     </script>

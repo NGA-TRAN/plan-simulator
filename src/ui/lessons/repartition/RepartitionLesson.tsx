@@ -8,6 +8,7 @@ import type {
   RepartitionComparison,
   RepartitionInput,
 } from "../../../core/repartition.ts";
+import { repartitionMilestones } from "../../../core/streamMilestones.ts";
 import { OperatorFrame } from "../../common/OperatorFrame.tsx";
 import type { FrameRun } from "../../common/OperatorFrame.tsx";
 import { PollingInspector } from "./PollingInspector.tsx";
@@ -36,7 +37,8 @@ const frameRun = (comparison: RepartitionComparison): FrameRun => {
     events: events.map(({ mode, e }, i) => ({
       at: e.at,
       sequence: i + 1,
-      kind: `${mode} · ${e.kind}`,
+      stage: mode,
+      kind: e.kind,
       partition: e.output ?? e.input ?? 0,
       ids: e.batchId ? [e.batchId] : [],
       state: { status: i === events.length - 1 ? "complete" : "running" },
@@ -58,6 +60,7 @@ export const RepartitionLesson = ({ picker }: { picker: ReactNode }) => {
     [comparison],
   );
   const run = useMemo(() => frameRun(comparison), [comparison]);
+  const mode = view === "compare" ? undefined : view;
   const end = Math.ceil(presentation.duration * 10) / 10;
 
   const changeSettings = (next: RepartitionDraft) => {
@@ -84,6 +87,10 @@ export const RepartitionLesson = ({ picker }: { picker: ReactNode }) => {
       subtitle="Follow whole batches with round-robin, or bring matching keys together with hash."
       operator="RepartitionExec"
       run={run}
+      visibleStage={mode}
+      milestones={repartitionMilestones(
+        comparison.runs.filter((r) => !mode || r.mode === mode),
+      )}
       playbackEnd={end}
       onDefault={() => {
         setDraft(toDraft(DEFAULT_REPARTITION));
@@ -100,9 +107,9 @@ export const RepartitionLesson = ({ picker }: { picker: ReactNode }) => {
       guide={<RepartitionGuide comparison={comparison} />}
       inspector={(time) => (
         <PollingInspector
-          key="all"
+          key={view}
           comparison={comparison}
-          initialSelection={{ mode: "round-robin", output: 0 }}
+          initialSelection={{ mode: mode ?? "round-robin", output: 0 }}
           time={time}
         />
       )}
