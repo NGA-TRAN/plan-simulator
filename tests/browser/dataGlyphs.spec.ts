@@ -43,6 +43,7 @@ test("all streaming lessons use the same batch shell in both themes", async ({
       "coalesce-partitions-exec",
       "local-limit-exec",
       "global-limit-exec",
+      "bounded-window-agg-exec",
     ]) {
       await page.goto(`/?lesson=${lesson}`);
       const frames = page.locator(
