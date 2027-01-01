@@ -83,7 +83,6 @@ export const CoalesceDiagram = ({
         width={TABLE}
         height={batchTableHeight(batch.rows.length)}
         color={color}
-        marker={false}
         className="flow-token"
         label={`Inspect ${label}`}
         title={label}

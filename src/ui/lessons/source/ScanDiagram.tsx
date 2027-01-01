@@ -1,4 +1,6 @@
 import { FileGlyph, RecordBatchFrame } from "../../common/DataGlyphs.tsx";
+import { InspectMark } from "../../common/Inspection.tsx";
+import { inspectAction } from "../../common/inspectAction.ts";
 import { fileDataColor } from "../../../presentation/dataGlyphs.ts";
 import { COLORS } from "../../../presentation/colors.ts";
 import type {
@@ -230,17 +232,9 @@ export const ScanDiagram = ({
         return (
           <g
             key={partition}
+            {...inspectAction(() => onSelect(partition))}
             className="partition-lane"
-            role="button"
-            tabIndex={0}
             aria-label={`Inspect ${run.target}-partition run, partition ${partition}`}
-            onClick={() => onSelect(partition)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onSelect(partition);
-              }
-            }}
           >
             <title>
               Partition {partition}: {lane.completedFiles} of{" "}
@@ -266,6 +260,7 @@ export const ScanDiagram = ({
             <text x={x} y="46" textAnchor="middle" className="partition-label">
               P{partition}
             </text>
+            <InspectMark x={x + 20} y={42} size={13} />
             <g
               clipPath={`url(#queue-clip-${run.id})`}
               data-testid={`queue-${partition}`}

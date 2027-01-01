@@ -210,7 +210,6 @@ export const MergeDiagram = ({
       height={height}
       width={TABLE}
       color={PARTITION_COLORS[input ?? 0]}
-      marker={false}
       className="flow-token"
       data-flow-input={input !== undefined ? label : undefined}
       data-flow-output={input === undefined ? label : undefined}
@@ -499,7 +498,6 @@ export const MergeDiagram = ({
               height={builderHeight}
               kind={ready ? "record-batch" : "batch-fragment"}
               emphasis={ready ? COLORS.success : undefined}
-              marker={false}
               label={`Inspect ${builderTitle}`}
               title={builderTitle}
               className="flow-token"

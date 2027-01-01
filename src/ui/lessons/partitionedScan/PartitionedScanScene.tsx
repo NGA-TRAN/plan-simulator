@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { InspectIcon } from "../../common/Inspection.tsx";
 import type { PartitionedScanConfig } from "../../../core/partitionedScan.ts";
 import { eventCountAt, snapshotAfter } from "../../../core/source.ts";
 import type { prepareSourcePresentation } from "../source/sourcePresentation.ts";
@@ -44,9 +45,14 @@ export const PartitionedScanScene = ({
         <span>Color = partition · light → dark = increasing key</span>
         <div>
           {comparison.runs[0].groups.map((_, p) => (
-            <button key={p} onClick={() => inspectPartition(p)}>
+            <button
+              key={p}
+              title={`Inspect partition P${p}`}
+              onClick={() => inspectPartition(p)}
+            >
               <i style={{ background: PARTITION_COLORS[p] }} />P{p} ·{" "}
               {partitionKeysLabel(lesson, config, p)}
+              <InspectIcon />
             </button>
           ))}
         </div>

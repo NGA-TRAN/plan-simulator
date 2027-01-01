@@ -1,4 +1,5 @@
 import { FileGlyph } from "../../common/DataGlyphs.tsx";
+import { InspectIcon } from "../../common/Inspection.tsx";
 import type { PartitionedFile } from "../../../core/partitionedScan.ts";
 import type { RunSnapshot, SourceRun } from "../../../core/source.ts";
 import { partitionedFileAppearance } from "./partitionedScanPresentation.ts";
@@ -38,6 +39,7 @@ export const PartitionedScanFiles = ({
             <button
               key={id}
               aria-label={`Inspect ${order.toLowerCase()} file F${id}`}
+              title={`Inspect file F${id} and its batches`}
               data-file-rank={file.rank}
               data-read={state.lanes[partition].completedFiles > index}
               style={{
@@ -60,6 +62,7 @@ export const PartitionedScanFiles = ({
                 />
               </svg>
               F{id}
+              <InspectIcon />
             </button>
           );
         })}

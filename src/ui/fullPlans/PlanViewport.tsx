@@ -10,6 +10,7 @@ import {
   type SVGProps,
   type SetStateAction,
 } from "react";
+import { InspectIcon } from "../common/Inspection.tsx";
 
 const TreeDefault = createContext(false);
 
@@ -265,9 +266,14 @@ export const PlanViewport = <Id extends string>({
     "aria-pressed": selected === id,
     "data-plan-node": id,
     className: "fp-node",
-    onClick: () => {
+    onClick: (event) => {
       explore();
-      if (touch.current) focus(id);
+      if (
+        touch.current ||
+        (event.target instanceof Element &&
+          event.target.closest("[data-inspect-mark]"))
+      )
+        focus(id);
       else select(id);
     },
     onDoubleClick: () => focus(id),
@@ -331,12 +337,12 @@ export const PlanViewport = <Id extends string>({
         <span className="fp-flow-direction">
           <span aria-hidden="true">↑</span> Data flows from bottom to top
         </span>
-        <span>
+        <span className="inspect-hint">
           <strong>
             <span className="fp-mouse-action">Double-click</span>
             <span className="fp-touch-action">Tap</span> an operator
           </strong>{" "}
-          to see its live details.
+          or select its magnifier <InspectIcon /> to see its live details.
         </span>
       </div>
       {treeOpen && (

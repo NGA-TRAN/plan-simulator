@@ -20,6 +20,7 @@ import {
   PARTITION_COLORS,
 } from "../../presentation/colors.ts";
 import { DataBatch } from "../common/DataBatch.tsx";
+import { InspectMark } from "../common/Inspection.tsx";
 import { bufferCaption } from "../common/OutputBuffer.tsx";
 import { StationRows } from "../common/StationFlow.tsx";
 import type { FullPlanLessonProps } from "../../fullPlans/contract.ts";
@@ -197,11 +198,10 @@ const Streams = ({
             y={y}
             width={90}
             height={token}
-            marker={false}
             color={PARTITION_COLORS[p]}
             className="fp-batch"
             label={`${pending ? "Input" : detailsFor(run)[id]} P${p} · ${fmt(b.rows)} rows`}
-            title={`${b.id} · ${b.rows} rows`}
+            title={`${detailsFor(run)[id]} · ${b.id} · ${b.rows} rows`}
             data-stage={pending ? "input" : "transfer"}
             data-batch-id={b.id}
             onInspect={() => inspect(id)}
@@ -674,6 +674,10 @@ const JoinPane = ({
                         {...nodeProps(id)}
                         aria-label={`${node.op} · ${detail}`}
                       >
+                        <title>
+                          Select {node.op} · Double-click or use the magnifier
+                          for details
+                        </title>
                         <rect
                           data-surface="operator"
                           x={2}
@@ -704,13 +708,14 @@ const JoinPane = ({
                           {node.op}
                         </text>
                         <text
-                          x={w - 16}
+                          x={w - 34}
                           y={23}
                           textAnchor="end"
                           fill={COLORS.muted}
                         >
                           {detail}
                         </text>
+                        <InspectMark x={w - 17} y={18} size={20} />
                         {isJoin ? (
                           <JoinSides frame={frame} target={run.batchSize} />
                         ) : (

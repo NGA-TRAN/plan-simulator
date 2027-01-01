@@ -1,4 +1,5 @@
 import { useId, useMemo, type ReactNode } from "react";
+import { InspectHint } from "../common/Inspection.tsx";
 import {
   peakGroupKey,
   type PeakEvent,
@@ -613,6 +614,7 @@ export const PlanFocus = <Id extends string>({
         </select>
       </div>
       <p className="fp-explanation">{explanation}</p>
+      <InspectHint />
       {children}
     </section>
   );
@@ -631,8 +633,8 @@ export const PeakOperatorScene = (props: SceneProps) => {
           ? "First three rows inside the projection"
           : node.op === "RepartitionExec"
             ? "One example key per route · illustrative destinations"
-            : `Group by ${node.keys.join(", ")}`}{" "}
-        · Select a batch to inspect all values.
+            : `Group by ${node.keys.join(", ")}`}
+        .
       </p>
     </>
   );

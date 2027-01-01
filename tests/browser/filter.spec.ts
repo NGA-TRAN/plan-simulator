@@ -135,7 +135,8 @@ test("Filter separates matching from delivery, with inspectable batches and rewi
   await expect(buffer).toContainText("Buffered · 0 / 3");
   await expect(lane).toContainText("1 matched · 0 returned");
   await clock.fill((await clock.getAttribute("max"))!);
-  await expect(buffer).toContainText("Drained");
+  await expect(buffer).toHaveCount(0);
+  await expect(lane.locator("[data-output-buffer]")).toContainText("Drained");
   await expect(lane).toContainText("1 matched · 1 returned");
   await lane
     .getByRole("button", { name: "Inspect P0 output batch 1" })
@@ -147,7 +148,8 @@ test("Filter separates matching from delivery, with inspectable batches and rewi
     0,
   );
   await expect(lane).toContainText("0 matched · 0 returned");
-  await expect(buffer).not.toContainText("R2");
+  await expect(buffer).toHaveCount(0);
+  await expect(lane.locator("[data-output-buffer]")).not.toContainText("R2");
 });
 
 test("Filter can hold a new tail while the previous batch is ready", async ({
