@@ -28,6 +28,48 @@ fn output(out: &Value, partition: usize, field: &str) -> Vec<Value> {
 
 const SCAN: &str = "SELECT id, amount FROM t";
 
+#[test]
+fn ordered_sort_preserves_batches_and_limits_each_partition_before_eof() {
+    let mut options = limit_options();
+    options.as_object_mut().unwrap().remove("limitLesson");
+    options["drainSort"] = json!(true);
+    options["orderedSortInput"] = json!(true);
+    let sql = format!("{SCAN} ORDER BY id");
+    let full = record(&sql, &options);
+    assert_eq!(full["nodes"][1]["sort"]["inputOrdered"], true);
+    let polls = |out: &Value| {
+        out["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["event"] == "poll" && e["partition"] == 0)
+            .map(|e| {
+                (
+                    e["node"].as_u64().unwrap(),
+                    e["rows"].as_array().map(Vec::len),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        polls(&full),
+        [
+            (0, Some(2)),
+            (1, Some(2)),
+            (0, Some(2)),
+            (1, Some(2)),
+            (0, None),
+            (1, None)
+        ]
+    );
+    let limited = record(&format!("{sql} LIMIT 1"), &options);
+    assert_eq!(output(&limited, 0, "id"), ["1"]);
+    assert_eq!(output(&limited, 1, "id"), ["5"]);
+    assert_eq!(polls(&limited), [(0, Some(2)), (1, Some(1)), (1, None)]);
+    options["tables"]["t"]["partitions"][0][1][0]["id"] = json!(0);
+    assert!(run_blocking(&sql, &options.to_string()).contains("not ordered"));
+}
+
 fn limit_options() -> Value {
     json!({
         "targetPartitions": 2,

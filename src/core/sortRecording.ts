@@ -9,6 +9,7 @@ import { choice, integer, type LessonEvent } from "./lessonTrace.ts";
 import { planRunFromTimeline, type PlanStep } from "./recordingRun.ts";
 import { recordingTimes } from "./recordingTimeline.ts";
 import {
+  compareSortKeys,
   DEFAULT_SORT,
   MAX_SORT_INPUT_BATCHES,
   MAX_SORT_ROWS_PER_BATCH,
@@ -27,6 +28,7 @@ export type SortRun = Pick<
 export type SortLessonConfig = SortConfig & {
   partitions: number;
   fetch?: number | null;
+  inputOrdered?: boolean;
 };
 export const DEFAULT_SORT_LESSON: SortLessonConfig = {
   ...DEFAULT_SORT,
@@ -38,27 +40,47 @@ export const MAX_SORT_PARTITIONS = 4;
 export const sortQuery = (config: SortConfig) =>
   `SELECT k, v FROM t ORDER BY k ${config.direction.toUpperCase()}`;
 
-/** The lesson's input as DataFusion options: table `t` and its batch size. */
-export const sortRecordingOptions = (
-  config: SortConfig & { partitions?: number },
-): DataFusionOptions => {
+type InputConfig = SortConfig & { partitions?: number; inputOrdered?: boolean };
+
+/** Same rows per partition in both examples. B labels identify the actual
+ * source batches, so assign them after packing the ordered fixture. */
+function sortInputs(config: InputConfig) {
   const { partitions = 1 } = config;
   integer(partitions, "Partitions", 1, MAX_SORT_PARTITIONS);
   choice(config.direction, SORT_DIRECTIONS, "sort direction");
-  const batches = sortFixture(config.inputBatches, config.rowsPerBatch).map(
-    (batch) => batch.map(({ k, v }) => ({ k, v })),
-  );
+  const batches = sortFixture(config.inputBatches, config.rowsPerBatch);
+  return Array.from({ length: partitions }, (_, p) => {
+    const local = batches.filter((_, b) => b % partitions === p);
+    if (!config.inputOrdered) return local;
+    const rows = local
+      .flat()
+      .sort((a, b) => compareSortKeys(a.k, b.k, config.direction));
+    return local.map((batch, b) =>
+      batch.map(({ inputBatch }, i) => ({
+        ...rows[b * config.rowsPerBatch + i],
+        inputBatch,
+      })),
+    );
+  });
+}
+
+/** The lesson's input as DataFusion options: table `t` and its batch size. */
+export const sortRecordingOptions = (
+  config: InputConfig,
+  inputs = sortInputs(config),
+): DataFusionOptions => {
   return {
-    targetPartitions: partitions,
+    targetPartitions: inputs.length,
     batchSize: config.rowsPerBatch,
+    ...(config.inputOrdered && { drainSort: true, orderedSortInput: true }),
     tables: {
       t: {
         columns: [
           { name: "k", type: "int32" },
           { name: "v", type: "utf8", nullable: false },
         ],
-        partitions: Array.from({ length: partitions }, (_, p) =>
-          batches.filter((_, b) => b % partitions === p),
+        partitions: inputs.map((part) =>
+          part.map((batch) => batch.map(({ k, v }) => ({ k, v }))),
         ),
       },
     },
@@ -85,7 +107,7 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
     fetch = null,
     direction,
     rowsPerBatch,
-    inputBatches,
+    inputOrdered = false,
   } = config;
   if (fetch !== null)
     integer(
@@ -94,7 +116,9 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
       1,
       MAX_SORT_INPUT_BATCHES * MAX_SORT_ROWS_PER_BATCH,
     );
-  const options = sortRecordingOptions(config);
+  const fixture = sortInputs(config);
+  const options = sortRecordingOptions(config, fixture);
+  const useTopK = fetch !== null && !inputOrdered;
   // A limited merge can stop before a child's last batch or EOF. Record
   // the actual local streams to completion instead of inventing either.
   if (fetch !== null && partitions > 1) options.drainSort = true;
@@ -114,6 +138,7 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
     source.partitions !== partitions ||
     sort.name !== (fetch === null ? "SortExec" : "SortExec(TopK)") ||
     sort.sort?.fetch !== fetch ||
+    (sort.sort.inputOrdered ?? false) !== inputOrdered ||
     sort.sort.exprs.length !== 1 ||
     expr?.index !== 0 ||
     expr.name !== "k" ||
@@ -142,6 +167,8 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
   const clocks = Array.from({ length: partitions }, () => ({
     at: 0,
     inputEnded: false,
+    forwarding: false,
+    returned: 0,
     ended: false,
   }));
   let ticks = 0;
@@ -152,21 +179,34 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
     if (!clock || (event.node !== source.node && event.node !== sort.node))
       throw new Error(`Unexpected SortExec stream in P${p}`);
     if (event.event === "execute") {
-      timeline.push({ event, at: fetch === null ? clock.at : ticks / 10 });
+      timeline.push({ event, at: useTopK ? ticks / 10 : clock.at });
       continue;
     }
     if (event.event !== "poll" || event.result === "pending") continue;
-    if (
-      clock.ended ||
-      event.node !== (clock.inputEnded ? sort.node : source.node)
-    )
+    const expectSort =
+      clock.inputEnded || clock.forwarding || clock.returned === fetch;
+    if (clock.ended || event.node !== (expectSort ? sort.node : source.node))
       throw new Error(`Unexpected SortExec poll in P${p}`);
+    if (inputOrdered) {
+      if (event.node === source.node)
+        clock.forwarding = event.result === "batch";
+      else {
+        if (clock.forwarding !== (event.result === "batch"))
+          throw new Error(
+            `Expected one ordered return per input batch in P${p}`,
+          );
+        clock.forwarding = false;
+        clock.returned += event.rows?.length ?? 0;
+      }
+    }
     if (event.result === "end") {
       if (event.node === source.node) clock.inputEnded = true;
       else clock.ended = true;
     }
-    if (fetch === null) {
-      clock.at += spacing(event);
+    if (!useTopK) {
+      // A forwarded batch returns in the same poll. No sort/hold step.
+      if (!inputOrdered || event.node === source.node || event.result === "end")
+        clock.at += spacing(event);
     } else {
       ticks += event.node === source.node ? 10 : spacing(event) * 10;
       clock.at = ticks / 10;
@@ -184,8 +224,7 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
       (a, b) => a.at - b.at || a.event.partition - b.event.partition,
     ),
   );
-  const fixture = sortFixture(inputBatches, rowsPerBatch);
-  const topK = fetch === null ? null : inferTopK(run, fetch, direction);
+  const topK = useTopK ? inferTopK(run, fetch, direction) : null;
   const lanes = Array.from({ length: partitions }, (_, p) => {
     const batches = run.flights
       .filter((f) => f.partition === p)
@@ -198,8 +237,12 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
       }));
     const input = batches.filter((f) => f.to === sort.node);
     const output = batches.filter((f) => f.from === sort.node);
-    const supplied = fixture.filter((_, b) => b % partitions === p);
-    if (input.length !== supplied.length)
+    const supplied = fixture[p];
+    const expectedReads =
+      inputOrdered && fetch !== null
+        ? Math.min(supplied.length, Math.ceil(fetch / rowsPerBatch))
+        : supplied.length;
+    if (input.length !== expectedReads)
       throw new Error(`Missing or extra input batch in P${p}`);
     const batchByValue = new Map<string, number>();
     const byValue = new Map<string, RecordedRow>();
@@ -215,8 +258,20 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
       });
     });
     const sortAt = run.events.find(
-      (e) => e.state.nodes[source.node].endedPartitions[p],
+      (e) =>
+        e.state.nodes[inputOrdered ? sort.node : source.node].endedPartitions[
+          p
+        ],
     )!.at;
+    if (inputOrdered) {
+      const expected = input.flatMap((b) => b.ids).slice(0, fetch ?? undefined);
+      const actual = output.flatMap((b) => b.ids);
+      if (
+        actual.length !== expected.length ||
+        actual.some((id, i) => id !== expected[i])
+      )
+        throw new Error(`Unexpected ordered prefix in P${p}`);
+    }
     // The fixture's v is unique even for ties. Use the recorded return order,
     // never a second sort in the presenter, to place and release buffered rows.
     const sorted = new Map<string, { slot: number; emittedAt: number }>();
@@ -246,6 +301,8 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
     return {
       input,
       output,
+      inputOrdered,
+      unrequested: supplied.length - input.length,
       sortAt,
       batchByValue,
       sorted,
@@ -256,6 +313,7 @@ export function buildSortRun(engine: DataFusion, config: SortLessonConfig) {
     ...run,
     events: topK?.events ?? run.events,
     fetch,
+    inputOrdered,
     lanes,
     version: recording.engineVersion,
   };
@@ -269,6 +327,8 @@ export function sortBufferAt(
   lane: SortLessonRun["lanes"][number],
   time: number,
 ) {
+  if (lane.inputOrdered)
+    return { latest: undefined, rows: [], held: 0, peak: 0 };
   const latest = lane.decisions
     .filter((decision) => decision.at <= time)
     .at(-1);
@@ -280,7 +340,8 @@ export function sortBufferAt(
   const returned = lane.output
     .filter((batch) => batch.at <= time)
     .reduce((n, batch) => n + batch.rows.length, 0);
-  return { latest, rows, held: rows.length - returned };
+  // Candidate counts grow until K, then replacements keep the same size.
+  return { latest, rows, held: rows.length - returned, peak: rows.length };
 }
 
 /**

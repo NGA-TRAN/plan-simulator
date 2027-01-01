@@ -18,8 +18,8 @@ use datafusion::{
     },
     physical_expr::{expressions::Column, utils::collect_columns},
     physical_plan::{
-        DisplayAs, DisplayFormatType, ExecutionPlan, PhysicalExpr, PlanProperties,
-        RecordBatchStream, SendableRecordBatchStream,
+        DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, PhysicalExpr,
+        PlanProperties, RecordBatchStream, SendableRecordBatchStream,
         aggregates::{AggregateExec, AggregateMode},
         displayable,
         joins::HashJoinExec,
@@ -29,6 +29,7 @@ use datafusion::{
     },
     prelude::{SessionConfig, SessionContext},
 };
+use datafusion_datasource::{memory::MemorySourceConfig, source::DataSourceExec};
 use futures::{Stream, StreamExt, future::try_join_all};
 use serde_json::{Value, json};
 use std::{
@@ -361,7 +362,15 @@ fn operator_metadata(plan: &dyn ExecutionPlan) -> Option<(&'static str, Value)> 
                 })
             })
             .collect();
-        return Some(("sort", json!({"exprs": exprs, "fetch": sort.fetch()})));
+        let ordered = sort
+            .input()
+            .equivalence_properties()
+            .ordering_satisfy(sort.expr().clone())
+            .ok();
+        return Some((
+            "sort",
+            json!({"exprs": exprs, "fetch": sort.fetch(), "inputOrdered": ordered}),
+        ));
     }
     if let Some(proj) = any.downcast_ref::<ProjectionExec>() {
         let exprs: Vec<Value> = proj
@@ -452,6 +461,50 @@ fn operator_metadata(plan: &dyn ExecutionPlan) -> Option<(&'static str, Value)> 
     None
 }
 
+/// Declare the fixture's verified local order after optimization, keeping
+/// SortExec in the physical plan so its streaming paths can be observed.
+fn ordered_sort(sort: &SortExec) -> Result<Arc<dyn ExecutionPlan>> {
+    let unsupported = || {
+        DataFusionError::Plan("orderedSortInput needs one sort column over a memory scan".into())
+    };
+    let memory = sort
+        .input()
+        .downcast_ref::<DataSourceExec>()
+        .and_then(|scan| scan.data_source().downcast_ref::<MemorySourceConfig>())
+        .ok_or_else(unsupported)?;
+    let key = &sort.expr()[0];
+    let col = key.expr.downcast_ref::<Column>().ok_or_else(unsupported)?;
+    if sort.expr().len() != 1
+        || memory
+            .projection()
+            .as_ref()
+            .is_some_and(|p| p.get(col.index()) != Some(&col.index()))
+    {
+        return Err(unsupported());
+    }
+    for (p, batches) in memory.partitions().iter().enumerate() {
+        let batch = arrow::compute::concat_batches(&memory.original_schema(), batches)?;
+        let values = batch.column(col.index());
+        let cmp = arrow_ord::ord::make_comparator(values, values, key.options)?;
+        if (1..batch.num_rows()).any(|i| cmp(i - 1, i).is_gt()) {
+            return Err(DataFusionError::Plan(format!(
+                "Sort input P{p} is not ordered"
+            )));
+        }
+    }
+    let source = memory
+        .clone()
+        .try_with_sort_information(vec![sort.expr().clone()])?;
+    Ok(Arc::new(
+        SortExec::new(
+            sort.expr().clone(),
+            DataSourceExec::from_data_source(source),
+        )
+        .with_preserve_partitioning(sort.preserve_partitioning())
+        .with_fetch(sort.fetch()),
+    ))
+}
+
 /// Select the lesson root after optimization so the limit cannot be pushed
 /// into the scan. The normal recording loop drains every output partition.
 fn recording_root(plan: Arc<dyn ExecutionPlan>, options: &Value) -> Result<Arc<dyn ExecutionPlan>> {
@@ -459,6 +512,15 @@ fn recording_root(plan: Arc<dyn ExecutionPlan>, options: &Value) -> Result<Arc<d
         None => false,
         Some(Value::Bool(value)) => *value,
         _ => return Err(DataFusionError::Plan("drainSort must be a boolean".into())),
+    };
+    let ordered = match options.get("orderedSortInput") {
+        None | Some(Value::Bool(false)) => false,
+        Some(Value::Bool(true)) if drain_sort => true,
+        _ => {
+            return Err(DataFusionError::Plan(
+                "orderedSortInput requires drainSort: true".into(),
+            ));
+        }
     };
     if drain_sort {
         if options.get("limitLesson").is_some() {
@@ -470,11 +532,14 @@ fn recording_root(plan: Arc<dyn ExecutionPlan>, options: &Value) -> Result<Arc<d
             Some(merge) => Arc::clone(merge.input()),
             None => plan,
         };
-        if !sort.is::<SortExec>() {
+        let Some(local) = sort.downcast_ref::<SortExec>() else {
             return Err(DataFusionError::Plan(
                 "drainSort requires a SortExec root or a SortPreservingMergeExec over SortExec"
                     .into(),
             ));
+        };
+        if ordered {
+            return ordered_sort(local);
         }
         return Ok(sort);
     }

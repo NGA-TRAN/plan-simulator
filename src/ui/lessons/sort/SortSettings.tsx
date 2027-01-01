@@ -15,15 +15,28 @@ const upTo = (max: number) => Array.from({ length: max }, (_, i) => i + 1);
 export const SortSettings = <Config extends SortLessonConfig>({
   config,
   onChange,
+  showInputOrder = false,
   minPartitions = 1,
   children,
 }: {
   config: Config;
   onChange: (config: Config) => void;
+  showInputOrder?: boolean;
   minPartitions?: 1 | 2;
   children?: ReactNode;
 }) => (
   <form onSubmit={(e) => e.preventDefault()}>
+    {showInputOrder && (
+      <SelectSetting
+        label="Input order"
+        value={config.inputOrdered ? "sorted" : "unordered"}
+        options={[
+          { value: "unordered", label: "Unordered" },
+          { value: "sorted", label: "Already sorted" },
+        ]}
+        onChange={(v) => onChange({ ...config, inputOrdered: v === "sorted" })}
+      />
+    )}
     <SelectSetting
       label="Partitions"
       value={config.partitions}

@@ -3,6 +3,44 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/?lesson=coalesce-partitions-exec";
 const slider = (page: Page) =>
   page.getByRole("slider", { name: "Simulation time" });
+const returnedIds = (page: Page) =>
+  page.getByRole("group", { name: "Returned IDs by source batch" });
+
+test("order breaks only when a lower ID returns, and stays visible after the batch scrolls away", async ({
+  page,
+}) => {
+  await page.goto(url);
+  const history = returnedIds(page);
+  const batches = history.locator("strong");
+  await slider(page).fill("2");
+  await expect(batches).toHaveText(["P0 [1, 2, 3]"]);
+  await expect(page.getByTestId("coalesce-lane").last()).toHaveText(
+    "P2 · Waiting",
+  );
+  await slider(page).fill("7");
+  await expect(
+    page.locator("[data-flow-received] [data-row-id='4']"),
+  ).toBeVisible();
+  await expect(batches).toHaveText(["P0 [1, 2, 3]", "P1 [6, 7]", "P2 [11]"]);
+  await expect(history).not.toContainText("Not sorted");
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(history).toContainText("Not sorted: 11 → 4");
+  await slider(page).fill((await slider(page).getAttribute("max"))!);
+  await expect(batches).toHaveText([
+    "P0 [1, 2, 3]",
+    "P1 [6, 7]",
+    "P2 [11]",
+    "P0 [4, 5]",
+    "P1 [8, 9, 10]",
+  ]);
+  await expect(history).toContainText("Not sorted: 11 → 4");
+  await slider(page).fill("0");
+  await expect(batches).toHaveCount(0);
+  await expect(history).not.toContainText("Not sorted");
+  await page.getByLabel("Partitions", { exact: true }).selectOption("2");
+  await slider(page).fill("6");
+  await expect(history).toContainText("Not sorted: 7 → 4");
+});
 
 test("one gather forwards intact batches with source identity, history and rewind", async ({
   page,
@@ -88,6 +126,11 @@ test("a sliced batch and an extra read are different fetch stops", async ({
     ).toBeVisible();
     await slider(page).fill((await slider(page).getAttribute("max"))!);
     await expect(page.getByTestId("coalesce-row-count")).toHaveText(fetch);
+    await expect(returnedIds(page).locator("strong")).toHaveText([
+      "P0 [1, 2, 3]",
+      fetch === "4" ? "P1 [6]" : "P1 [6, 7]",
+    ]);
+    await expect(returnedIds(page)).not.toContainText("Not sorted");
     await expect(page.getByTestId("coalesce-lane").last()).toHaveText(
       "P2 · End unknown",
     );

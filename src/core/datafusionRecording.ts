@@ -23,10 +23,13 @@ export type DataFusionOptions = {
   };
   /** Record each SortExec output partition before any final ordered merge. */
   drainSort?: boolean;
+  /** With drainSort, verify and declare the memory input's local order. */
+  orderedSortInput?: boolean;
 };
 
 export type SortMetadata = {
   exprs: { index: number | null; name: string; descending: boolean }[];
+  inputOrdered?: boolean | null;
   /** null for a full sort; absent on older recordings. */
   fetch?: number | null;
 };

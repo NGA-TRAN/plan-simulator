@@ -70,6 +70,59 @@ test("DataFusion runs every single-partition reference setting", () => {
   assert.equal(recorded.length, native.cases.length);
 });
 
+test("declared local order streams batches immediately, or slices without reading ahead", () => {
+  const config = { ...DEFAULT_SORT, partitions: 2, inputOrdered: true };
+  const run = buildSortRun(runDataFusion, config);
+  const [p0, p1] = run.lanes;
+  assert.equal(run.nodes[run.root].sort?.inputOrdered, true);
+  assert.deepEqual(
+    p0.input.map((b) => b.ids),
+    [
+      ["b", "k", "i", "d"],
+      ["l", "a", "j", "c"],
+    ],
+  );
+  assert.deepEqual(
+    p1.input.map((b) => b.ids),
+    [["e", "h", "f", "g"]],
+  );
+  for (const lane of run.lanes) {
+    assert.deepEqual(
+      lane.output.map((b) => [b.at, b.ids]),
+      lane.input.map((b) => [b.at, b.ids]),
+    );
+    assert.ok(run.events.every((e) => sortBufferAt(lane, e.at).held === 0));
+  }
+  const limited = buildSortRun(runDataFusion, { ...config, fetch: 3 });
+  assert.deepEqual(
+    limited.lanes.map((l) => l.input.length),
+    [1, 1],
+  );
+  assert.deepEqual(
+    limited.lanes.map((l) => l.output[0].ids),
+    [
+      ["b", "k", "i"],
+      ["e", "h", "f"],
+    ],
+  );
+  assert.deepEqual(limited.events.at(-1)!.state.nodes[0].endedPartitions, [
+    false,
+    false,
+  ]);
+  assert.ok(limited.lanes.every((l) => !l.decisions.length));
+  const desc = buildSortRun(runDataFusion, {
+    ...config,
+    direction: "desc",
+    fetch: 5,
+    partitions: 1,
+  });
+  assert.deepEqual(
+    desc.lanes[0].output.map((b) => b.ids),
+    [["c", "g", "j", "a"], ["l"]],
+  );
+  assert.equal(desc.lanes[0].input.length, 2);
+});
+
 test("TopK tightens the cutoff, rejects ties and emits the recorded winners only after input ends", () => {
   const [lane] = buildSortRun(runDataFusion, {
     ...DEFAULT_SORT,

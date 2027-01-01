@@ -15,6 +15,47 @@ async function partitions(page: Page, count: string) {
   await page.getByLabel("Partitions", { exact: true }).selectOption(count);
 }
 
+test("declared order switches from buffering to forwarding and a local limit", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=sort-exec");
+  const order = page.getByLabel("Input order", { exact: true });
+  const card = page.getByTestId("sort-lesson");
+  const p0 = page.getByRole("group", { name: "Partition 0" });
+  await seek(page, "4");
+  await expect(p0.getByTestId("sort-peak")).toHaveText("Peak: 8 rows");
+  await order.selectOption("sorted");
+  await expect(card).toContainText("Pass-through");
+  await expect(page.getByTestId("sort-buffer")).toHaveCount(0);
+  await expect(
+    p0.locator("[data-flow-input]").first().locator("[data-sort-key]"),
+  ).toHaveText(["3", "3", "4", "5"]);
+  await seek(page, "2");
+  await expect(page.getByTestId("sort-row-count")).toHaveText("8");
+  await expect(page.getByTestId("sort-buffered-count")).toHaveText("0");
+  await expect(p0.locator("[data-flow-output] [data-sort-key]")).toHaveText([
+    "3",
+    "3",
+    "4",
+    "5",
+  ]);
+  await page.getByLabel("Fetch", { exact: true }).selectOption("3");
+  await finish(page);
+  await expect(card).toContainText("Limit only");
+  await expect(p0).toContainText("B1 → 3 of 4 rows");
+  await expect(p0).toContainText("1 batch not requested");
+  await expect(p0).not.toContainText("End of input");
+  await expect(page.getByTestId("sort-row-count")).toHaveText("6");
+  await seek(page, "0");
+  await expect(card).not.toContainText("Fetch reached");
+  await expect(page.getByTestId("sort-row-count")).toHaveText("0");
+  await order.selectOption("unordered");
+  await finish(page);
+  await expect(card).toContainText("TopK · K = 3");
+  await expect(p0.getByTestId("sort-peak")).toHaveText("Peak: 3 candidates");
+  await expect(page.getByTestId("sort-row-count")).toHaveText("5");
+});
+
 test("live TopK edits preserve focus, ignore invalid drafts and restart paused", async ({
   page,
 }) => {
