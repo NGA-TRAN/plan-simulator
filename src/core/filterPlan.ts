@@ -78,10 +78,15 @@ export function prepareFilter(supplied: FilterPlan, stream?: FilterStream) {
 }
 
 export type PreparedFilter = ReturnType<typeof prepareFilter>;
-export function filterFrame({ plan, run }: PreparedFilter, time: number) {
+export function filterFrame(
+  { plan, run }: PreparedFilter,
+  time: number,
+  // A pull consumer may receive a final flush before it observes output EOF.
+  outputEndAt?: readonly number[],
+) {
   checkTime(time);
   if (!run) return { plan, time, working: undefined, snapshot: undefined };
-  const ended = run.input.endAt.map((at) => at <= time);
+  const ended = (outputEndAt ?? run.input.endAt).map((at) => at <= time);
   const evaluated = run.parts.map((p) =>
     p.evaluations.filter((e) => e.at <= time),
   );
