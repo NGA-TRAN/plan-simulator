@@ -8,6 +8,7 @@ import {
 } from "../../src/core/sortPreservingMergePlan.ts";
 import { prepareBuffer } from "../../src/core/bufferPlan.ts";
 import { prepareCoalescePartitions } from "../../src/core/coalescePartitionsPlan.ts";
+import { prepareInterleave } from "../../src/core/interleavePlan.ts";
 import { prepareLimit } from "../../src/core/limitPlan.ts";
 
 const filter = {
@@ -31,6 +32,15 @@ test("shared playback rejects unmodeled physical options instead of silently dro
   assert.throws(() => prepareFilter(capped), /fetch/);
   assert.throws(() => prepareBuffer(limitedQueue), /fetch/);
   assert.throws(() => prepareCoalescePartitions(ordered), /preserveOrder/);
+  assert.throws(
+    () =>
+      prepareInterleave({
+        inputs: 2,
+        partitions: 2,
+        fetch: 1,
+      } as Parameters<typeof prepareInterleave>[0]),
+    /fetch/,
+  );
   assert.throws(() => prepareLimit(tied), /withTies/);
 });
 

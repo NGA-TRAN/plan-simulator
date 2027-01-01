@@ -60,5 +60,10 @@ export const LESSONS = [
     category: "basic-operators",
     label: "GlobalLimitExec",
   },
+  {
+    id: "interleave-exec",
+    category: "basic-operators",
+    label: "InterleaveExec",
+  },
 ] as const;
 export type LessonId = (typeof LESSONS)[number]["id"];
