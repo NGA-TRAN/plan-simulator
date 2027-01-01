@@ -26,6 +26,7 @@ import { DataBatch } from "../common/DataBatch.tsx";
 import { ProjectionColumnFlow } from "../common/ProjectionColumnFlow.tsx";
 import { AggregateOperator } from "../lessons/aggregate/AggregateDiagram.tsx";
 import { RepartitionOperator } from "../lessons/repartition/RepartitionDiagram.tsx";
+import { useOperatorZoom } from "./DiagramZoom.tsx";
 import { PeakAggregate } from "./PeakAggregate.tsx";
 import { exchangeBottom, PeakAssembly, PeakRoutes } from "./PeakExchange.tsx";
 import { MemoryScanFlow } from "../lessons/source/MemoryScanFlow.tsx";
@@ -581,8 +582,14 @@ export const PlanFocus = <Id extends string>({
   explanation: string;
   children: ReactNode;
 }) => {
+  const { panel, style, controls } = useOperatorZoom(node.id);
   return (
-    <section className="fp-panel fp-focus" aria-label="Operator details">
+    <section
+      ref={panel}
+      style={style}
+      className="fp-panel fp-focus"
+      aria-label="Operator details"
+    >
       <div className="fp-heading">
         <button
           autoFocus
@@ -613,6 +620,7 @@ export const PlanFocus = <Id extends string>({
             </option>
           ))}
         </select>
+        {controls}
       </div>
       <p className="fp-explanation">{explanation}</p>
       <InspectHint />
