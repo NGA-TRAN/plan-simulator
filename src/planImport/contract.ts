@@ -1,8 +1,12 @@
 // Structural ports: only the fields consumed by Simulator. No runtime
 // dependency on a renderer, browser worker or experimental package.
-import type { FilterPlan } from "../core/filterPlan.ts";
-import type { PlanRow } from "../core/planStream.ts";
-import type { ProjectionPlan } from "../core/projectionPlan.ts";
+import type { Field, SourceBatch } from "../core/unaryPlan.ts";
+export type {
+  BoundPlan,
+  BoundSource,
+  BoundStep,
+  Field,
+} from "../core/unaryPlan.ts";
 
 export type Span = { line: number; start: number; end: number };
 export type Diagnostic = {
@@ -36,19 +40,62 @@ type Settings = {
   optimizer?: Readonly<Record<string, number | boolean | undefined>>;
 };
 type Dataset = { id: string; version: string };
+/** Catalog copy supplied by the host, never evidence about the submitted tree. */
+export type DatasetLearning = Readonly<{
+  order: number;
+  focus: string;
+  description: string;
+  objectives: readonly string[];
+}>;
 type Request = {
   version: number;
   action: string;
   id: string;
+  /** Rejection signal only for legacy V2 without physical arguments. */
+  sql?: string;
   dataset: Dataset;
   settings: Settings;
   simulationInputs?: { version: number };
 };
-export type Field = { name: string; type: string; nullable: boolean };
-type Reference = {
-  sourcePartition: number;
-  sourceBatch: number;
-  rowCount: number;
+export type PhysicalKey = { expression: string; outputIndex: number | null };
+export type SortKey = PhysicalKey & {
+  descending: boolean;
+  nullsFirst: boolean;
+};
+export type Distribution = { count: number } & (
+  | { kind: "unknown" | "roundRobin" }
+  | {
+      kind: "hash";
+      expressions: readonly string[];
+      keys: readonly PhysicalKey[];
+    }
+  | {
+      kind: "range";
+      boundary: "equal-goes-right";
+      keys: readonly SortKey[];
+      splitPoints: readonly (readonly (
+        number | bigint | string | boolean | null
+      )[])[];
+    }
+);
+export type AggregateArgument =
+  | { kind: "column"; inputIndex: number }
+  | { kind: "literal"; type: string; value: unknown }
+  | { kind: "cast"; type: string; input: AggregateArgument }
+  | {
+      kind: "expression";
+      expression: string;
+      children: readonly AggregateArgument[];
+    };
+export type NodeMetadata = {
+  path: readonly number[];
+  operator: string;
+  outputSchema: readonly Field[];
+  partitioning: Distribution;
+  ordering: { scope: "partition" | "global"; keys: readonly SortKey[] } | null;
+  aggregateMode?: string;
+  aggregateArguments?: readonly (readonly AggregateArgument[])[];
+  stateFieldIndices?: readonly (readonly number[])[];
 };
 export type ScanBinding = {
   path: readonly number[];
@@ -58,7 +105,7 @@ export type ScanBinding = {
   partitioning: { kind: string; count: number };
   fetch: number | null;
   ordering: readonly unknown[] | null;
-  partitions: readonly { index: number; batches: readonly Reference[] }[];
+  partitions: readonly { index: number; batches: readonly SourceBatch[] }[];
 };
 export type SourceTable = {
   name: string;
@@ -77,6 +124,7 @@ type Manifest = {
   dataset: Dataset & { fingerprint: string; layout: string };
   effectiveSettings: Settings;
   scans: readonly ScanBinding[];
+  nodes?: readonly NodeMetadata[];
 };
 type Unavailable = {
   status: "unavailable";
@@ -97,24 +145,6 @@ export type ResolvedInputs =
         physicalPlan: string;
         tables: readonly SourceTable[];
       });
-
-// No schedule yet: each assignment is a whole source batch. A scan may
-// return multiple smaller batches with the same source identity.
-export type BoundSource = {
-  path: number[];
-  table: string;
-  schema: Field[];
-  partitions: (Reference & { rows: PlanRow[] })[][];
-};
-export type BoundStep = { path: number[]; schema: Field[] } & (
-  | { operator: "FilterExec"; plan: FilterPlan }
-  | { operator: "ProjectionExec"; plan: ProjectionPlan }
-);
-export type BoundPlan = {
-  batchSize: number;
-  source: BoundSource;
-  steps: BoundStep[];
-};
 
 export class Incompatible extends Error {
   readonly diagnostic: Diagnostic;
