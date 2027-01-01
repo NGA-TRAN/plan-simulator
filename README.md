@@ -32,6 +32,11 @@ step to 9u with the default target of 4: each probe has two buffered rows.
 At 11u P0 returns four rows while P1 still holds three. Try a target of 2.
 Rebuild the WebAssembly module after changes to the recorder.
 
+In HashJoin, Aggregate and Filter, **Jump to milestone** pauses at an event
+in the current run. Try **First match** and **First output** to see when a
+match actually leaves the operator. **Previous event** and **Next event**
+move one timestamp at a time, including all partitions that change together.
+
 ### Review the station examples
 
 These are independent, synthetic DataFusion 56 models. Use **Next event**

@@ -185,6 +185,16 @@ At **1×**, every lesson advances **one unit per second**. The speed menu scales
 the whole playhead. Scan's former 1.25 multiplier has been removed. Pause, seek,
 event stepping and reduced motion retain their existing roles.
 
+In Filter, HashJoin and Aggregate, **Previous event** and **Next event**
+step between distinct timestamps. Simultaneous changes stay together.
+**Jump to milestone** uses [named stops](../src/core/operatorMilestones.ts)
+from the current execution, not animation durations. A match, a ready batch
+and a return may coincide or happen separately. Omit unobserved stops.
+Between named stops, show the latest visible event and its time. `+N` counts
+other kinds of action at that instant. The inspector shares the same selection.
+For Query Plans, map the stop to the host clock before seeking; a local
+timestamp is not a plan step number.
+
 | Profile | Separate stages and current defaults |
 | --- | --- |
 | Generic flow | Input approach 1; output flight 1.8 |
