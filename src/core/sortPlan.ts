@@ -39,6 +39,7 @@ export function prepareSort(supplied: SortPlan, stream?: SortStream) {
   const compare = checkSortStream(plan, input);
   const { fetch } = plan;
   const held = input.batches.map((): Held[] => []);
+  const published = new Map<number, PlanRow>();
   if (plan.inputOrdered) {
     const endAt = [...input.endAt];
     const outputs = input.batches.map((part, p) => {
@@ -60,7 +61,7 @@ export function prepareSort(supplied: SortPlan, stream?: SortStream) {
       return batches;
     });
     const duration = endAt.reduce((a, b) => Math.max(a, b), 0);
-    return { plan, run: { input, held, outputs, endAt, duration } };
+    return { plan, run: { input, held, outputs, endAt, duration, published } };
   }
   const retained = input.batches.map((): Held[] => []);
   const byKey = (a: Held, b: Held) => compare(a.row, b.row);
@@ -95,7 +96,10 @@ export function prepareSort(supplied: SortPlan, stream?: SortStream) {
       candidates.sort(byKey);
       for (const entry of candidates.splice(fetch)) entry.evictedAt = at;
       const cutoff = candidates[fetch - 1]?.row;
-      if (cutoff && (!shared || compare(cutoff, shared) < 0)) shared = cutoff;
+      if (cutoff && (!shared || compare(cutoff, shared) < 0)) {
+        shared = cutoff;
+        published.set(at, cutoff);
+      }
     }
   }
   const size = input.outputBatchSize;
@@ -111,7 +115,10 @@ export function prepareSort(supplied: SortPlan, stream?: SortStream) {
     return batches;
   });
   const duration = input.endAt.reduce((a, b) => Math.max(a, b), 0);
-  return { plan, run: { input, held, outputs, endAt: input.endAt, duration } };
+  return {
+    plan,
+    run: { input, held, outputs, endAt: input.endAt, duration, published },
+  };
 }
 
 export type PreparedSort = ReturnType<typeof prepareSort>;
