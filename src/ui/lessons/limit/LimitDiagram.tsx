@@ -16,6 +16,7 @@ import {
 } from "../../../presentation/colors.ts";
 import { MOTION } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
+import { limitPhase } from "./limitActivity.ts";
 
 const PITCH = 232;
 const TABLE = 194;
@@ -24,14 +25,57 @@ const BOTTOM = TOP + 238;
 const PREVIEW = batchTableHeight(4) + 12;
 const HEIGHT = BOTTOM + PREVIEW + 48;
 
-function phase(lane: LimitLane) {
-  if (lane.inputEnded) return lane.read ? "Input ended" : "Empty input";
-  if (lane.ended || (lane.returned && lane.remaining === 0))
-    return "Limit reached";
-  if (lane.skip) return "Skipping";
-  if (Object.values(lane.rows).includes("Selected")) return "Returning";
-  return lane.read ? "Reading" : "Ready";
-}
+const Counter = ({
+  skip = false,
+  value,
+  target,
+  y,
+}: {
+  skip?: boolean;
+  value: number;
+  target: number | null;
+  y: number;
+}) => {
+  const label = skip ? "Skipped" : "Returned";
+  const color = skip ? COLORS.warning : COLORS.success;
+  return (
+    <g transform={`translate(0 ${y})`}>
+      <text
+        data-testid={skip ? "limit-skipped" : "limit-returned"}
+        fontSize="12"
+        fontWeight="600"
+      >
+        {target === null
+          ? `Returned ${value} · No cap`
+          : target === 0
+            ? skip
+              ? "No offset"
+              : "Fetch 0"
+            : `${label} ${value} / ${target}`}
+      </text>
+      {target !== null && target > 0 && (
+        <>
+          <rect
+            x="-92"
+            y="6"
+            width="184"
+            height="5"
+            rx="2.5"
+            fill={COLORS.border}
+          />
+          <rect
+            x="-92"
+            y="6"
+            width={(184 * value) / target}
+            height="5"
+            rx="2.5"
+            fill={color}
+          />
+        </>
+      )}
+    </g>
+  );
+};
 
 type Props = {
   run: LimitRun;
@@ -52,7 +96,8 @@ export const LimitDiagram = ({ run, lanes, time, inspect }: Props) => {
     return () => media.removeEventListener("change", update);
   }, [media]);
   const width = PITCH * lanes.length + 16;
-  const global = run.config.kind === "global";
+  const { kind, skip, fetch } = run.config;
+  const detailY = kind === "global" ? 103 : 79;
   return (
     <div className="sort-diagram">
       <div className="operator-flow-scroll">
@@ -201,17 +246,25 @@ export const LimitDiagram = ({ run, lanes, time, inspect }: Props) => {
                     fill={dataInk(color)}
                     data-testid="limit-phase"
                   >
-                    P{p} · {phase(lane)}
+                    P{p} · {limitPhase(lane)}
                   </text>
-                  <text y="45" fontSize="12" fill={COLORS.muted}>
-                    {global && `Skip left: ${lane.skip}  ·  `}Fetch left:{" "}
-                    {lane.remaining ?? "All"}
-                  </text>
-                  <path d="M-96 57H96" stroke={COLORS.border} />
+                  {kind === "global" && (
+                    <Counter
+                      skip
+                      value={skip - lane.skip}
+                      target={skip}
+                      y={42}
+                    />
+                  )}
+                  <Counter
+                    value={lane.returned}
+                    target={fetch}
+                    y={detailY - 34}
+                  />
                   {latest ? (
                     <>
                       <text
-                        y="77"
+                        y={detailY}
                         fill={COLORS.muted}
                         fontSize="12"
                         fontWeight="600"
@@ -223,9 +276,20 @@ export const LimitDiagram = ({ run, lanes, time, inspect }: Props) => {
                         return (
                           <g
                             key={id}
-                            transform={`translate(0 ${99 + i * 22})`}
+                            transform={`translate(0 ${detailY + 22 + i * 22})`}
                             data-decision={status}
                           >
+                            {status === "Selected" && (
+                              <rect
+                                x="-92"
+                                y="-15"
+                                width="184"
+                                height="20"
+                                rx="4"
+                                fill={COLORS.accentSurface}
+                                stroke={COLORS.accentBorder}
+                              />
+                            )}
                             <text x="-68" fontWeight="650">
                               {id}
                             </text>
@@ -235,10 +299,11 @@ export const LimitDiagram = ({ run, lanes, time, inspect }: Props) => {
                               fill={
                                 status === "Skipped"
                                   ? COLORS.warning
-                                  : status === "Selected" ||
-                                      status === "Returned"
-                                    ? COLORS.success
-                                    : COLORS.muted
+                                  : status === "Selected"
+                                    ? COLORS.accent
+                                    : status === "Returned"
+                                      ? COLORS.success
+                                      : COLORS.muted
                               }
                             >
                               {status}
@@ -248,7 +313,7 @@ export const LimitDiagram = ({ run, lanes, time, inspect }: Props) => {
                       })}
                     </>
                   ) : (
-                    <text y="124" fill={COLORS.muted}>
+                    <text y={detailY + 36} fill={COLORS.muted}>
                       {lane.inputEnded
                         ? "No input rows"
                         : "Waiting for a batch"}

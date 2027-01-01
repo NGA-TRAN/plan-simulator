@@ -5,6 +5,89 @@ const slider = (page: Page) =>
 const finish = async (page: Page) =>
   slider(page).fill((await slider(page).getAttribute("max"))!);
 
+test("local counters advance only on return and stop independently", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=local-limit-exec");
+  const counts = page.getByTestId("limit-returned");
+  const explanation = page.getByTestId("limit-decision");
+  await slider(page).fill("2.2");
+  await expect(counts).toHaveText(Array(3).fill("Returned 0 / 2"));
+  await expect(explanation).toContainText("5 rows ready");
+  await slider(page).fill("4.9");
+  await expect(counts).toHaveText([
+    "Returned 2 / 2",
+    "Returned 1 / 2",
+    "Returned 2 / 2",
+  ]);
+  await expect(explanation).toContainText("2 + 1 + 2 = 5 rows returned");
+  await expect(page.getByTestId("limit-phase").nth(1)).toHaveText(
+    "P1 · 1 row ready",
+  );
+  await finish(page);
+  await expect(explanation).toContainText("2 + 2 + 2 = 6 rows returned");
+  await slider(page).fill("3.4");
+  await expect(explanation).toContainText("P1 still needs 1 row");
+  await page.getByLabel("Partitions", { exact: true }).selectOption("4");
+  await finish(page);
+  await expect(counts.last()).toHaveText("Returned 0 / 2");
+  await expect(explanation).toContainText("2 + 2 + 2 + 0 = 6 rows returned");
+});
+
+test("global skip crosses batches before a selected slice becomes output", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=global-limit-exec");
+  await page.getByLabel("Skip (OFFSET)").selectOption("4");
+  const skipped = page.getByTestId("limit-skipped");
+  const returned = page.getByTestId("limit-returned");
+  const explanation = page.getByTestId("limit-decision");
+  await slider(page).fill("2");
+  await expect(skipped).toHaveText("Skipped 3 / 4");
+  await expect(explanation).toContainText("1 row left to skip");
+  await slider(page).fill("4");
+  await expect(skipped).toHaveText("Skipped 4 / 4");
+  await expect(returned).toHaveText("Returned 0 / 3");
+  await expect(explanation).toContainText("IDs 1, 8 ready");
+  await page.getByRole("button", { name: "Next event" }).click();
+  await expect(returned).toHaveText("Returned 2 / 3");
+  await finish(page);
+  await expect(explanation).toContainText(
+    "4 skipped · 3 returned · 1 excluded",
+  );
+  await slider(page).fill("2");
+  await expect(skipped).toHaveText("Skipped 3 / 4");
+  await expect(returned).toHaveText("Returned 0 / 3");
+});
+
+test("zero fetch, no cap and an offset beyond input have distinct stops", async ({
+  page,
+}) => {
+  await page.goto("/?lesson=global-limit-exec");
+  const skip = page.getByLabel("Skip (OFFSET)");
+  const fetch = page.getByLabel("Fetch", { exact: true });
+  const explanation = page.getByTestId("limit-decision");
+  await skip.selectOption("3");
+  await fetch.selectOption("0");
+  await slider(page).fill("2");
+  await expect(explanation).toContainText("before checking Fetch 0");
+  await finish(page);
+  await expect(explanation).toContainText(
+    "3 skipped · 0 returned · 3 excluded",
+  );
+  await expect(page.getByTestId("limit-returned")).toHaveText("Fetch 0");
+  await skip.selectOption("10");
+  await fetch.selectOption("all");
+  await finish(page);
+  await expect(explanation).toContainText(
+    "Input ended with 2 rows left to skip",
+  );
+  await expect(page.getByTestId("limit-returned")).toHaveText(
+    "Returned 0 · No cap",
+  );
+  await expect(page.getByTestId("limit-phase")).toHaveText("P0 · Input ended");
+});
+
 test("local limits stop independently and preserve the source of every row", async ({
   page,
 }) => {

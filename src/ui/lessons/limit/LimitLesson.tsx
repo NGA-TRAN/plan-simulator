@@ -16,6 +16,7 @@ import {
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
 import { useDataFusionRun } from "../../common/useDataFusionRun.ts";
 import { LimitDiagram } from "./LimitDiagram.tsx";
+import { limitDecision } from "./limitActivity.ts";
 
 const Rows = ({ ids }: { ids: string[] }) => (
   <DataTable
@@ -77,7 +78,7 @@ const Scene = ({
   time,
   inspect,
 }: View & { inspect: (content: ReactNode) => void }) => {
-  const { lanes, status } = lessonSnapshot(run, time);
+  const { lanes } = lessonSnapshot(run, time);
   const { kind, fetch, skip, partitions } = run.config;
   const local = kind === "local";
   const returned = lanes.reduce((n, l) => n + l.returned, 0);
@@ -85,24 +86,6 @@ const Scene = ({
     (n, l, p) => n + run.supplied[p].slice(0, l.read).flat().length,
     0,
   );
-  const unrequested = lanes.reduce(
-    (n, l, p) => n + run.supplied[p].length - l.read,
-    0,
-  );
-  const explain = () => {
-    if (status === "complete")
-      return `${returned} ${returned === 1 ? "row" : "rows"} returned${local ? ` across ${partitions} ${partitions === 1 ? "partition" : "partitions"}` : ""}. ${unrequested ? `${unrequested} upstream ${unrequested === 1 ? "batch was" : "batches were"} never requested.` : "Every supplied batch was read."}`;
-    if (fetch === 0)
-      return "Fetch is zero. Watch for an input read even though no row can be returned.";
-    if (local)
-      return `Each partition can return up to ${fetch} rows. A short partition cannot give its unused allowance to another.`;
-    const lane = lanes[0];
-    if (lane.skip)
-      return `Skip ${lane.skip} more ${lane.skip === 1 ? "row" : "rows"} before returning any output. The count carries across batches.`;
-    if (lane.remaining === 0)
-      return "Fetch reached. This stream will not request another batch.";
-    return "The offset is satisfied. Return the selected slice without combining it with the next batch.";
-  };
   return (
     <article
       className="run-card operator-card sort-card"
@@ -110,15 +93,11 @@ const Scene = ({
     >
       <div className="run-title">
         <div>
-          <h2>
-            {local
-              ? `${partitions} independent ${partitions === 1 ? "stream" : "streams"}`
-              : "One input → one output"}
-          </h2>
+          <h2>{local ? "Local limit" : "Global limit"}</h2>
           <span className="run-subtitle">
             {local
-              ? `Fetch ${fetch} per partition`
-              : `Skip ${skip} · ${fetch === null ? "All remaining rows" : `Fetch ${fetch}`}`}
+              ? `${partitions} ${partitions === 1 ? "partition" : "partitions"} · Fetch ${fetch} per partition`
+              : `One stream · Skip ${skip} · ${fetch === null ? "All remaining rows" : `Fetch ${fetch}`}`}
           </span>
         </div>
         <button
@@ -128,8 +107,12 @@ const Scene = ({
           Returned rows <span aria-hidden="true">↗</span>
         </button>
       </div>
-      <p className="merge-decision" aria-live="polite">
-        {explain()}
+      <p
+        className="merge-decision"
+        aria-live="polite"
+        data-testid="limit-decision"
+      >
+        {limitDecision(run, lanes, returned)}
       </p>
       <LimitDiagram
         run={run}
@@ -161,9 +144,8 @@ const Scene = ({
         </div>
       </div>
       <p className="sort-context">
-        From identifies the input batch. Excluded rows were read but fell beyond
-        the limit. Batches still below the box at completion were never
-        requested.
+        Selected rows are ready, not returned. Excluded rows were read but did
+        not fit. Unrequested batches stay below the box.
       </p>
     </article>
   );
@@ -249,27 +231,24 @@ const LimitLesson = ({
               ? "In the default example, three partitions each return two rows. P1 needs two batches to do it. Try four partitions: P3 is empty. A local limit preserves partitioning and does not enforce a global cap."
               : "GlobalLimitExec requires a single input. With several partitions, another operator must gather or merge them first. In the default example, skip ID 7, return IDs 3 and 5 from B1, then ID 9 from B2."}
           </p>
-          <h3>Read from bottom to top</h3>
+          <h3>Try Next event</h3>
           <p>
-            Inspect an input or output with a click, Enter or Space. The box
-            shows the most recent batch. Selected rows count as output only when
-            their batch is returned. The operator preserves input order; it does
-            not sort.
+            {local
+              ? "At 4.9u P1 has selected ID 12. Step once to see the total change from five to six. Each partition stops independently."
+              : "Set Skip to 4. The first batch accounts for three skips. The next batch supplies the last skip and two rows for the result."}{" "}
+            The bars count skipped or returned rows, never pending selections.
           </p>
           <h3>Where does reading stop?</h3>
           <p>
-            Once a positive fetch is met, even exactly at a batch boundary, the
-            limit releases its input. That does not prove another task was
-            cancelled. With zero fetch the physical stream can still read before
-            checking the count.
+            A positive fetch stops the stream even at an exact batch boundary.
+            Fetch 0 can still read input: DataFusion checks it after polling and
+            skipping. Inspect data shows every row, including unread ones.
           </p>
           <h3>What was recorded?</h3>
           <p>
-            Each valid change runs {run.operator} over a synthetic memory table.
-            SQL LIMIT alone could be pushed into a different operator or
-            optimized away. Batch reads, returns and ends are recorded. Row
-            decisions and counter changes explain those polls. Lane spacing is
-            illustrative, not worker timing.
+            The lesson runs {run.operator} directly on synthetic data. Batch
+            reads, returns and ends are recorded. Row decisions are inferred and
+            timing is illustrative.
           </p>
         </>
       }

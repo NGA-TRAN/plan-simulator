@@ -18,6 +18,29 @@ test("local limit releases lanes independently", async ({ page }) => {
   await expect(page.getByTestId("limit-lesson")).toHaveScreenshot("local.png");
 });
 
+test("a short partition keeps its own unused fetch in dark mode", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/?lesson=local-limit-exec");
+  await page.getByLabel("Fetch", { exact: true }).selectOption("5");
+  await settle(page);
+  await expect(page.getByTestId("limit-row-count")).toHaveText("13");
+  await expect(page.getByTestId("limit-lesson")).toHaveScreenshot(
+    "local-short.png",
+  );
+});
+
+test("global offset fills before the first slice returns", async ({ page }) => {
+  await page.goto("/?lesson=global-limit-exec");
+  await page.getByLabel("Skip (OFFSET)").selectOption("4");
+  await settle(page, "4");
+  await expect(page.getByTestId("limit-row-count")).toHaveText("0");
+  await expect(page.getByTestId("limit-lesson")).toHaveScreenshot(
+    "global-ready.png",
+  );
+});
+
 test("global limit slices the last batch on dark mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
