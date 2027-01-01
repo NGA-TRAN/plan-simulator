@@ -11,6 +11,8 @@ import {
 import { COLORS, PARTITION_COLORS } from "../../../presentation/colors.ts";
 import { MOTION, progressWithin } from "../../../presentation/motion.ts";
 import { DataBatch } from "../../common/DataBatch.tsx";
+import { inspectAction } from "../../common/inspectAction.ts";
+import { OutputBuffer } from "../../common/OutputBuffer.tsx";
 import type { RideFilter } from "../../../core/memoryScan.ts";
 
 const tokenWidth = 84;
@@ -24,7 +26,7 @@ const top = outputStart + 3 * tokenPitch + gap;
 const bottom = top + 148;
 const queueEnd = bottom + 3 * tokenPitch + gap;
 const filterBottom = top - 144;
-const filterTop = filterBottom - 120;
+const filterTop = filterBottom - 142;
 const filterStart = filterTop - 2 * tokenPitch - gap;
 const pitch = 184;
 const center = (p: number) => 8 + pitch * (p + 0.5);
@@ -76,6 +78,9 @@ function visibleReturns(
 const shortId = (id: string, edge = 5) =>
   id.length > 2 * edge + 2 ? `${id.slice(0, edge)}…${id.slice(-edge)}` : id;
 
+const sourceIds = (ids: string[]) =>
+  ids.length > 2 ? `${ids[0]}–${ids.at(-1)}` : ids.join("+");
+
 const TokenText = ({ id, rows }: { id: string; rows: string }) => (
   <>
     <text
@@ -98,6 +103,57 @@ const TokenText = ({ id, rows }: { id: string; rows: string }) => (
     </text>
   </>
 );
+
+const ScanFilterBuffer = ({
+  filter,
+  partition,
+  ended,
+  inspect,
+}: {
+  filter: RideFilter;
+  partition: number;
+  ended: boolean;
+  inspect: (content: ReactNode) => void;
+}) => {
+  const { held, pending } = filter.partitions[partition];
+  const open = () =>
+    inspect(
+      <>
+        <h2>P{partition} · Filter output buffer</h2>
+        <p>
+          {filter.unit === "percent"
+            ? `Modeled fill: ${held}% of a batch. Row count unknown.`
+            : `${held} ${held === 1 ? "row" : "rows"} held toward a target of ${filter.capacity.toLocaleString("en-US")}.`}
+        </p>
+        <p>
+          From {pending.join(", ")}. These matches have not been returned yet.
+        </p>
+      </>,
+    );
+  return (
+    <g
+      {...(held > 0 && inspectAction(open))}
+      aria-label={held ? `Inspect P${partition} filter buffer` : undefined}
+    >
+      <OutputBuffer
+        x={0}
+        y={filterTop + 62}
+        width={154}
+        held={held}
+        target={filter.capacity}
+        unit={filter.unit}
+      >
+        <text y={filterTop + 93} fontSize="12">
+          {pending.length
+            ? `From ${sourceIds(pending)}`
+            : ended
+              ? "Drained"
+              : "Empty"}
+        </text>
+      </OutputBuffer>
+    </g>
+  );
+};
 
 export const MemoryScanFlow = ({
   frame,
@@ -203,7 +259,7 @@ export const MemoryScanFlow = ({
                   fill={COLORS.operatorSurface}
                   stroke={COLORS.operatorBorder}
                 />
-                {filter.partitions.map(({ batches, held, lastRead }, p) => {
+                {filter.partitions.map(({ batches, lastRead }, p) => {
                   const assumed = filter.unit === "percent";
                   const history = batches.map((batch) => ({
                     ...batch,
@@ -257,11 +313,7 @@ export const MemoryScanFlow = ({
                               }
                             >
                               <TokenText
-                                id={
-                                  batch.from.length > 2
-                                    ? `${batch.from[0]}–${batch.from.at(-1)}`
-                                    : batch.from.join("+")
-                                }
+                                id={sourceIds(batch.from)}
                                 rows={
                                   batch.rows === undefined
                                     ? batch.amount
@@ -275,7 +327,7 @@ export const MemoryScanFlow = ({
                         x="-85"
                         y={filterTop + 35}
                         width="170"
-                        height="76"
+                        height="98"
                         rx="8"
                         data-surface="activity"
                         fill={COLORS.activitySurface}
@@ -284,17 +336,18 @@ export const MemoryScanFlow = ({
                         P{p} · {batches.length}{" "}
                         {assumed ? "modeled" : "returned"}
                       </text>
-                      <text y={filterTop + 77} fill={COLORS.muted}>
+                      <ScanFilterBuffer
+                        filter={filter}
+                        partition={p}
+                        ended={lanes[p].ended}
+                        inspect={inspect}
+                      />
+                      <text y={filterTop + 122} fill={COLORS.muted}>
                         {lanes[p].ended
                           ? "End of stream"
                           : lastRead
                             ? `${lastRead.id} · ${lastRead.kept}${assumed ? "%" : ""} kept`
                             : "Await input"}
-                      </text>
-                      <text y={filterTop + 99} fontWeight={held ? 600 : 400}>
-                        {assumed
-                          ? `${held}% of a batch held`
-                          : `${held} rows held`}
                       </text>
                     </g>
                   );

@@ -155,7 +155,9 @@ band on both inputs and returns. Use the supplied partition color when lineage
 is known and a neutral band when it is unknown, including plan-only slots.
 Filter, unordered Repartition and detailed HashJoin share the
 [output buffer](../src/ui/common/OutputBuffer.tsx). **Buffered · n / target**
-counts rows held for assembly. A dashed outline means rows are held. Filter
+counts rows held for assembly. In a plan-only memory scan, Filter shows
+the assumed percentage of a batch instead of unknown row counts.
+A dashed outline means rows are held. Filter
 and HashJoin have a buffer per stream; Repartition shares each output buffer
 across senders. Ready batches are no longer assembling, but only returned
 batches count as output. This is not a separate BufferExec queue.
