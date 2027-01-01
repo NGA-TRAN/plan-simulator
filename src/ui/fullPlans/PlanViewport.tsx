@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 import { InspectIcon } from "../common/Inspection.tsx";
+import { DiagramZoom } from "./DiagramZoom.tsx";
 
 const TreeDefault = createContext(false);
 
@@ -41,6 +42,9 @@ export const PlanShell = ({
 
 export type View = {
   zoom: number;
+  // Details unmount when the host hides the lesson. Keep each operator's
+  // manual scale with its layout; an unset scale follows the available space.
+  operatorZoom?: Partial<Record<string, number>>;
   // Fractions of the scrollable extent survive a change in pane width.
   left: number;
   top?: number;
@@ -314,24 +318,7 @@ export const PlanViewport = <Id extends string>({
         <button className="button secondary" onClick={() => focus(selected)}>
           Inspect operator
         </button>
-        <div className="fp-zoom">
-          <button
-            aria-label="Zoom out"
-            disabled={zoom <= 0.25}
-            onClick={() => scale(zoom - 0.25)}
-          >
-            −
-          </button>
-          <output>{Math.round(zoom * 100)}%</output>
-          <button
-            aria-label="Zoom in"
-            disabled={zoom >= 2}
-            onClick={() => scale(zoom + 0.25)}
-          >
-            +
-          </button>
-          <button onClick={fit}>Fit plan</button>
-        </div>
+        <DiagramZoom {...{ zoom, scale, fit }} label="Fit plan" />
       </div>
       <div className="fp-plan-guide">
         <span className="fp-flow-direction">

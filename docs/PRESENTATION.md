@@ -75,6 +75,10 @@ repeated operators on different branches.
   relation, mode or expression. Keep playing or paused while entering,
   switching and leaving focus. Pause for data inspection. Escape closes the
   inspector first, then returns to the plan with keyboard focus restored.
+- Fit the operator diagram to its pane by default. Keep zoom independent of
+  the overview, other operators and the other Compare pane. Fit operator
+  restores automatic sizing. Only the live diagram scales, not its controls,
+  inspector or playback. Use the shared operator or hash join scroll surface.
 - Follow rule 7 above at both ends of every connection. Dotted links inside
   a join show which index each probe uses, not additional batch transfers.
 - Test the full outline, not just the most interesting node. Check each
