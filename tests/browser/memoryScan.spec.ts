@@ -132,7 +132,15 @@ test("plan-only filtering uses a labeled assumption and preserves settings acros
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(4);
   await page.getByRole("button", { name: "Next event" }).click();
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
-  await expect(scan.getByText("30% of a batch held")).toHaveCount(4);
+  await expect(scan.getByText("Buffered · 30% of a batch")).toHaveCount(4);
+  await scan
+    .getByRole("button", { name: "Inspect P0 filter buffer" })
+    .press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("30% of a batch");
+  await expect(dialog).toContainText("Row count unknown");
+  await expect(dialog).toContainText("P0·1");
+  await page.keyboard.press("Escape");
   await clock.press("End");
   await expect(totals).toContainText(
     "8 modeled batches · Actual batch and row counts unknown",
@@ -191,11 +199,11 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
   );
   await slider.fill("2");
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(3);
-  await expect(scan.getByText("0 rows held")).toHaveCount(3);
+  await expect(scan.getByText("Buffered · 0 / 1,024")).toHaveCount(3);
   await page.getByRole("button", { name: "Next event" }).click();
   await expect(scan.locator('[data-stage="output"]')).toHaveCount(0);
   await expect(scan.getByText("B7 · 512 kept")).toBeVisible();
-  await expect(scan.getByText("512 rows held")).toHaveCount(3);
+  await expect(scan.getByText("Buffered · 512 / 1,024")).toHaveCount(3);
   await expect(scan.getByTestId("scan-rows")).toHaveText("3,072");
   await expect(scan.getByTestId("filter-totals")).toContainText(
     "0 rows returned",
@@ -220,6 +228,39 @@ test("FilterExec buffers even rides separately and rewinds with the scan", async
   await expect(scan).not.toContainText("FilterExec");
 });
 
+test("filter buffers track only unreturned contributions across a flush and rewind", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "In-memory scans" }).click();
+  await page.getByLabel("Filter after scan").check();
+  const clock = page.getByRole("slider");
+  const buffer = page.getByRole("button", { name: "Inspect P0 filter buffer" });
+  const totals = page.getByTestId("filter-totals");
+  await clock.fill("4.7");
+  await expect(buffer).toContainText("Buffered · 921 / 1,024");
+  await buffer.press("Space");
+  await expect(page.getByRole("dialog")).toContainText("From B1, B2, B3.");
+  await page.keyboard.press("Escape");
+  await expect(totals).toContainText("0 rows returned");
+
+  await clock.fill("5.7");
+  await expect(totals).toContainText(
+    "4 batches returned · 4,096 rows returned",
+  );
+  await expect(buffer).toContainText("From B4");
+  await clock.fill("4.7");
+  await expect(buffer).toContainText("From B1–B3");
+  await expect(totals).toContainText("0 rows returned");
+
+  await page.getByLabel("Rows kept (%)").fill("75");
+  await clock.fill("2.7");
+  await expect(buffer).toHaveCount(0);
+  await expect(totals).toContainText(
+    "4 batches returned · 3,072 rows returned",
+  );
+});
+
 test("Rows kept adjusts the memory predicate and the filter output, never the scan", async ({
   page,
 }) => {
@@ -237,8 +278,19 @@ test("Rows kept adjusts the memory predicate and the filter output, never the sc
     "FilterExec: CAST(ride_id@0 AS Int64) % 1024 < 307",
   );
   await clock.fill("5.7");
-  await expect(scan.getByText("204 rows held")).toHaveCount(4);
+  await expect(scan.getByText("Buffered · 204 / 1,024")).toHaveCount(4);
+  const buffer = scan.getByRole("button", { name: "Inspect P0 filter buffer" });
+  await expect(buffer).toContainText("From B4");
+  await expect(buffer.locator("rect")).toHaveAttribute(
+    "stroke-dasharray",
+    "4 3",
+  );
+  await buffer.click();
+  await expect(page.getByRole("dialog")).toContainText("204 rows");
+  await page.keyboard.press("Escape");
   await clock.press("End");
+  await expect(buffer).toHaveCount(0);
+  await expect(scan.getByText("Drained")).toHaveCount(4);
   await expect(totals).toContainText(
     "8 batches returned · 4,912 rows returned",
   );
@@ -261,7 +313,7 @@ test("Rows kept adjusts the memory predicate and the filter output, never the sc
     await expect(totals).toContainText(
       `${batches} batches returned · ${rows} rows returned`,
     );
-    await expect(scan.getByText("0 rows held")).toHaveCount(4);
+    await expect(scan.getByText("Buffered · 0 / 1,024")).toHaveCount(4);
   }
   await expect(frames).toHaveCount(0);
   await keep.fill("101");

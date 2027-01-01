@@ -1,8 +1,16 @@
 import type { ReactNode } from "react";
 import { COLORS } from "../../presentation/colors.ts";
 
-export const bufferCaption = (held: number, target: number) =>
-  `Buffered · ${held} / ${target.toLocaleString("en-US")}`;
+type BufferUnit = "rows" | "percent";
+
+export const bufferCaption = (
+  held: number,
+  target: number,
+  unit: BufferUnit = "rows",
+) =>
+  unit === "percent"
+    ? `Buffered · ${held}% of a batch`
+    : `Buffered · ${held.toLocaleString("en-US")} / ${target.toLocaleString("en-US")}`;
 
 /** An internal assembly area, never a returned RecordBatch. x is the center. */
 export const OutputBuffer = ({
@@ -12,6 +20,7 @@ export const OutputBuffer = ({
   height = 40,
   held,
   target,
+  unit,
   children,
 }: {
   x: number;
@@ -20,9 +29,15 @@ export const OutputBuffer = ({
   height?: number;
   held: number;
   target: number;
+  /** Plan-only examples can model fill without knowing the row count. */
+  unit?: BufferUnit;
   children: ReactNode;
 }) => (
-  <g textAnchor="middle" data-output-buffer={held}>
+  <g
+    textAnchor="middle"
+    data-output-buffer={held}
+    data-buffer-unit={unit ?? "rows"}
+  >
     <rect
       x={x - width / 2}
       y={y}
@@ -40,7 +55,7 @@ export const OutputBuffer = ({
       fill={COLORS.muted}
       fontSize={width >= 300 ? 12 : 10}
     >
-      {bufferCaption(held, target)}
+      {bufferCaption(held, target, unit)}
     </text>
     {children}
   </g>
