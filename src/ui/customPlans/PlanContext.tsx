@@ -161,7 +161,10 @@ export const Submission = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  const analyze = completed.request.action === "analyze";
+  const { action } = completed.request;
+  const analyze = action === "analyze";
+  const label =
+    action === "run" ? "Run" : analyze ? "Explain Analyze" : "Explain";
   const output = analyze ? completed.measuredPlan : completed.physicalPlan;
   return (
     <div className="cp-submission">
@@ -172,7 +175,7 @@ export const Submission = ({
           aria-controls={id}
           onClick={() => setExpanded(!expanded)}
         >
-          SQL &amp; settings · {analyze ? "Explain Analyze" : "Explain"}
+          SQL &amp; settings · {label}
         </button>
         {onNewPlan && (
           <button type="button" onClick={onNewPlan}>

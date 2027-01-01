@@ -70,9 +70,7 @@ test("scan and filter pacing reflects rows examined and retained; project after 
     partitions: 3,
     op: {
       operator: "FilterExec",
-      slot: 1,
-      comparison: "=",
-      threshold: 1,
+      predicates: [{ slot: 1, comparison: "=", threshold: 1 }],
       projection: [0],
     },
   };
@@ -268,7 +266,10 @@ test("gather forwards whole ready batches, and only committed filter outputs rea
     schema,
     children: [gather],
     partitions: 1,
-    op: { operator: "FilterExec", slot: 0, comparison: ">", threshold: 6 },
+    op: {
+      operator: "FilterExec",
+      predicates: [{ slot: 0, comparison: ">", threshold: 6 }],
+    },
   };
   const root: PhysicalNode = {
     id: "0",
@@ -306,7 +307,7 @@ function fixture() {
     dataset,
     action: "explain",
   };
-  const batches = [
+  const batches: (number | bigint | null)[][][] = [
     [
       [first, 1],
       [first + 1n, 2],
@@ -369,6 +370,133 @@ function fixture() {
   }
   return { input, run };
 }
+
+test("Run accepts only the original completed V2 submission, never a substitute plan", async () => {
+  const { input, run } = fixture();
+  input.request.action = "run";
+  const completed = run();
+  const parse = parser(scan);
+  const result = await importPhysicalPlan(completed, input, parse);
+  assert.equal(result.status, "ready");
+  for (const changed of [
+    { status: "cancelled" },
+    { status: "error" },
+    { physicalPlan: undefined },
+    { physicalPlan: text + ", fetch=1" },
+    { request: { ...completed.request, action: "explain" } },
+    { request: { ...completed.request, sql: "SELECT 1" } },
+  ]) {
+    const rejected = await importPhysicalPlan(
+      { ...completed, ...changed },
+      input,
+      parse,
+    );
+    assert.equal(rejected.status, "unsupported");
+    assert.equal(rejected.diagnostics[0].code, "BINDING_MISMATCH");
+  }
+});
+
+test("physical width, not target, governs playback and the partition-limit diagnostic", async () => {
+  for (const count of [6, 8, 9]) {
+    const { input, run } = fixture();
+    const sizes = `[1, 1${", 0".repeat(count - 2)}]`;
+    input.nodes[0].partitioning.count = count;
+    for (let index = 2; index < count; index++)
+      input.scans[0].partitions.push({ index, batches: [] });
+    input.physicalPlan = `DataSourceExec: partitions=${count}, partition_sizes=${sizes}`;
+    input.planFingerprint = createHash("sha256")
+      .update(input.physicalPlan)
+      .digest("hex");
+    const result = await importPhysicalPlan(
+      run(),
+      input,
+      parser(
+        node("DataSourceExec", [
+          ["partitions", String(count)],
+          ["partition_sizes", sizes],
+        ]),
+      ),
+    );
+    if (count > 8) {
+      assert.equal(result.status, "unsupported");
+      assert.equal(result.diagnostics[0].code, "PARTITION_LIMIT");
+      assert.match(result.diagnostics[0].message, /9.*8/);
+      assert.equal(result.tree.length, 1);
+    } else {
+      assert.equal(result.status, "ready");
+      const sim = preparePhysicalPlan(result.plan);
+      assert.equal(sim.root.batches.length, count);
+      assert.ok(physicalFrame(sim, sim.duration).ended.every(Boolean));
+    }
+  }
+});
+
+test("inclusive AND uses SQL three-valued logic before projection and flushes surviving rows", async () => {
+  const { input, run } = fixture();
+  const expr = "hour@0 >= 6 AND hour@0 <= 8 AND duration@1 >= 80";
+  const fields = [field("hour"), field("duration")].map((f) => ({
+    ...f,
+    nullable: true,
+  }));
+  input.tables[0].fields = fields;
+  input.tables[0].partitions[0].batches = [
+    [
+      [6, 80],
+      [8, 81],
+      [9, 80],
+    ],
+    [
+      [7, 79],
+      [5, 90],
+      [7, null],
+      [null, 1],
+      [null, null],
+    ],
+  ];
+  const binding = input.scans[0];
+  binding.outputSchema = fields.map((f, sourceIndex) => ({
+    ...f,
+    sourceIndex,
+  }));
+  binding.path = [0];
+  binding.partitions[1].batches[0].rowCount = 5;
+  input.nodes[0].path = [0];
+  input.nodes[0].outputSchema = fields;
+  input.nodes.unshift({
+    ...input.nodes[0],
+    operator: "FilterExec",
+    path: [],
+    outputSchema: [fields[1]],
+  });
+  input.physicalPlan = `FilterExec: ${expr}, projection=[duration@1]\n  ${text}`;
+  input.planFingerprint = createHash("sha256")
+    .update(input.physicalPlan)
+    .digest("hex");
+  const result = await importPhysicalPlan(
+    run(),
+    input,
+    parser(
+      node(
+        "FilterExec",
+        [
+          [null, expr],
+          ["projection", "[duration@1]"],
+        ],
+        scan,
+      ),
+    ),
+  );
+  assert.equal(result.status, "ready");
+  const { root } = preparePhysicalPlan(result.plan);
+  const mask = (p: number) =>
+    root.updates.filter((u) => u.partition === p).flatMap((u) => u.mask ?? []);
+  assert.deepEqual(mask(0), ["TRUE", "TRUE", "FALSE"]);
+  assert.deepEqual(mask(1), ["FALSE", "FALSE", "UNKNOWN", "FALSE", "UNKNOWN"]);
+  assert.deepEqual(
+    root.batches.flat().flatMap((b) => b.rows.map((r) => r.cells)),
+    [[80], [81]],
+  );
+});
 
 test("memory fetch requires matching text and binding and leaves original batches intact", async () => {
   const { input, run } = fixture();

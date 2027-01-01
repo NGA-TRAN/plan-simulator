@@ -24,7 +24,9 @@ export type Truth = "TRUE" | "FALSE" | "UNKNOWN";
 // stream can also use the same predicate without a recording.
 export function filterResult(
   value: number | null,
-  config: FilterConfig | { comparison: "IS NULL"; threshold?: never },
+  config:
+    | { comparison: FilterConfig["comparison"] | "<="; threshold: number }
+    | { comparison: "IS NULL"; threshold?: never },
 ): Truth {
   const { comparison, threshold } = config;
   if (comparison === "IS NULL") return value === null ? "TRUE" : "FALSE";
@@ -34,6 +36,7 @@ export function filterResult(
     ">": value > threshold,
     "=": value === threshold,
     "<": value < threshold,
+    "<=": value <= threshold,
   };
   return keep[comparison] ? "TRUE" : "FALSE";
 }

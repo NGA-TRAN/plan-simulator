@@ -14,12 +14,15 @@ export type Scan = {
   partitions: { sourcePartition: number; sourceBatch: number; rows: Row[] }[][];
 };
 export type Project = { operator: "ProjectionExec"; slots: number[] };
+export type Predicate = { slot: number } & (
+  | { comparison: "IS NULL"; threshold?: never }
+  | { comparison: ">=" | ">" | "=" | "<" | "<="; threshold: number }
+);
 export type Filter = {
   operator: "FilterExec";
-  slot: number;
+  /** Nonempty conjunction evaluated against the unprojected child. */
+  predicates: Predicate[];
   projection?: number[];
-  comparison: ">=" | ">" | "=" | "<" | "IS NULL";
-  threshold?: number;
 };
 export type Measure = {
   fn: "COUNT" | "SUM" | "MAX" | "AVG";

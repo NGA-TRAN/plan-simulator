@@ -211,9 +211,10 @@ function remap(
   } else if (p.kind === "range") {
     const keys = p.keys.map((k) => ({ ...k, ...map(k) }));
     if (keys.some((k) => k.outputIndex === null)) {
-      // V2 drops the range guarantee, not the partition count, when
-      // a projected filter or global aggregate removes the range key.
-      if (node.operator !== "FilterExec" && slots.length)
+      // V2 drops the range guarantee, not the width, when a projected
+      // filter, inner join (neither equivalent key visible), or global
+      // aggregate removes the key. Require that exact unknown distribution.
+      if (node.operator !== "FilterExec" && !equivalent && slots.length)
         invalid(node, "Cannot verify a projected-away range key.");
       partitioning = { kind: "unknown", count: p.count };
     } else partitioning = { ...p, keys };

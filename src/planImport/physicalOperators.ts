@@ -2,7 +2,7 @@ import type {
   Aggregate,
   Exchange,
   Field,
-  Filter,
+  Predicate,
   Join,
   Measure,
   Operation,
@@ -150,18 +150,22 @@ function projectionSlots(
   return slots;
 }
 
-function predicate(node: LocatedNode, input: Field[]): Filter {
-  const p = required(node, null);
-  const match = /^(\w+@\d+) (?:(>=|>|=|<) (-?\d+)|IS NULL)$/.exec(p.rawValue);
+function predicate(
+  node: LocatedNode,
+  input: Field[],
+  p: Property,
+  term: string,
+): Predicate {
+  const match = /^(\w+@\d+) (?:(>=|<=|>|=|<) (-?\d+)|IS NULL)$/.exec(term);
   if (!match) unsupported(node, p);
   const index = slot(node, p, input, match[1]);
   if (input[index].type !== "Int32") unsupported(node, p);
   const comparison = match[2];
-  if (!comparison)
-    return { operator: "FilterExec", slot: index, comparison: "IS NULL" };
+  if (!comparison) return { slot: index, comparison: "IS NULL" };
   const threshold = Number(match[3]);
   if (
     (comparison !== ">=" &&
+      comparison !== "<=" &&
       comparison !== ">" &&
       comparison !== "=" &&
       comparison !== "<") ||
@@ -169,7 +173,7 @@ function predicate(node: LocatedNode, input: Field[]): Filter {
     threshold > 2147483647
   )
     unsupported(node, p);
-  return { operator: "FilterExec", slot: index, comparison, threshold };
+  return { slot: index, comparison, threshold };
 }
 
 function exchange(
@@ -190,7 +194,7 @@ function exchange(
   const outputs = meta.partitioning.count;
   if (p.rawValue === `RoundRobinBatch(${outputs})`)
     return { operator: "RepartitionExec", mode: "RoundRobinBatch", keys: [] };
-  const match = /^Hash\((\[.+\]), ([1-4])\)$/.exec(p.rawValue);
+  const match = /^Hash\((\[.+\]), ([1-9]\d*)\)$/.exec(p.rawValue);
   if (!match || Number(match[2]) !== outputs) unsupported(node, p);
   const keys = list(node, p, match[1]).map((c) =>
     slot(node, p, input.schema, c),
@@ -520,9 +524,14 @@ function bind(
     }
     case "FilterExec": {
       properties(node, [null, "projection"]);
-      const filter = predicate(node, input.schema);
+      const p = required(node, null);
+      const terms = p.rawValue.split(" AND ");
+      if (terms.length > 16) unsupported(node, p);
+      const predicates = terms.map((term) =>
+        predicate(node, input.schema, p, term),
+      );
       const projection = projectionSlots(node, meta, input.schema);
-      return projection ? { ...filter, projection } : filter;
+      return { operator, predicates, ...(projection && { projection }) };
     }
     case "RepartitionExec":
       checkSchema(node, meta.outputSchema, input.schema);

@@ -64,6 +64,21 @@ test("submission details keep original output, nested settings and paused progre
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 });
 
+test("Run shows the submitted unannotated plan and simulates to completion", async ({
+  page,
+}) => {
+  await page.getByText("Run submission").click();
+  await page.getByRole("button", { name: "SQL & settings · Run" }).click();
+  const details = page.locator(".cp-settings");
+  await expect(details).toContainText("SELECT amount, COUNT(*)");
+  await expect(details).toContainText("HashJoinExec: mode=CollectLeft");
+  await expect(details).not.toContainText("metrics=");
+  await page
+    .getByLabel("Jump to milestone")
+    .selectOption({ label: "All results" });
+  await expect(page.getByText("3 rows received · Complete")).toBeVisible();
+});
+
 test("long combined milestones fit a narrow host and First result seeks to actual rows", async ({
   page,
 }) => {

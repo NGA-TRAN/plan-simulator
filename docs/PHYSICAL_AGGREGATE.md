@@ -2,7 +2,8 @@
 
 [`executeAggregate`](../src/core/physical/aggregate.ts) consumes one fully
 scheduled child. It uses the [standalone contract](operators/AGGREGATE_EXEC.md)
-for grouped mode, partition count (1–4) and clustering. The importer is responsible
+for grouped mode and clustering, with a separate physical playback budget
+of 1–8 partitions. The importer is responsible
 for establishing distribution, ordering, expression types and state provenance.
 The execution model also rejects split final groups and recurring closed runs.
 It neither sorts nor exchanges rows.
@@ -22,7 +23,7 @@ It neither sorts nor exchanges rows.
   Non-finite values and AVG counts above the safe integer range are rejected.
   The importer can accept fewer types than the executor.
 - **Global (`keys: []`)** uses one set of accumulators per lane from the
-  start. Partial returns one state row at each lane's EOF (1–4 lanes).
+  start. Partial returns one state row at each lane's EOF (1–8 lanes).
   Single and Final require one input lane and return exactly one row at
   EOF. The plan must gather parallel states before Final. Global aggregation
   requires `clustering: "None"` and rejects the pressure exercise.

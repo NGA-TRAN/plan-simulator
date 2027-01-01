@@ -5,6 +5,7 @@ import {
   type Scan,
   type Value,
 } from "../core/physical/types.ts";
+import { maxPhysicalPartitions } from "../core/planStream.ts";
 import {
   Incompatible,
   type Field,
@@ -74,7 +75,7 @@ function bindScan(
   const invalid = (message: string) =>
     new Incompatible("INVALID_SOURCE", message, node);
   const { ordering, partitioning: dist, outputSchema: schema } = meta;
-  const sizes = scanSizes(node, !!ordering, true);
+  const sizes = scanSizes(node, !!ordering, true, maxPhysicalPartitions);
   if (
     bindings.length !== 1 ||
     binding.operator !== node.operator ||
@@ -279,9 +280,8 @@ export function bindTree(
       (meta.operator !== source.operator &&
         !(topK && meta.operator === "SortExec(TopK)")) ||
       !equal(meta.path, source.path) ||
-      !Number.isInteger(partitions) ||
+      !Number.isSafeInteger(partitions) ||
       partitions < 1 ||
-      partitions > 4 ||
       // COUNT(*) can consume a FilterExec with projection=[]: rows survive
       // even though no columns do. The operator validates the exact slots.
       (!outputSchema.length && source.operator !== "FilterExec") ||
@@ -298,6 +298,12 @@ export function bindTree(
       throw new Incompatible(
         "INVALID_METADATA",
         "Check the node path, typed output schema, distribution and ordering.",
+        source,
+      );
+    if (partitions > maxPhysicalPartitions)
+      throw new Incompatible(
+        "PARTITION_LIMIT",
+        `${source.operator} has ${partitions} physical partitions. Simulation supports up to ${maxPhysicalPartitions} per operator. Try a lower partition target in Query Engine.`,
         source,
       );
     const inputs = source.children.map(visit);

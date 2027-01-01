@@ -42,7 +42,7 @@ export const FilterMask = ({
   decisions,
   column = "Amount",
 }: {
-  rows: { id: number | string; amount: number | null }[];
+  rows: { id: number | string; amount: number | string | null }[];
   decisions: Truth[];
   column?: string;
 }) => {

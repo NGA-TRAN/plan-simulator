@@ -50,12 +50,20 @@ function describe({
             ? "Read each assigned source batch in order. Split large batches at the batch target and keep each tail separate."
             : `Return at most ${op.fetch} rows per partition. Assigned batches can remain unread.`,
       };
-    case "FilterExec":
+    case "FilterExec": {
+      const condition = op.predicates
+        .map(
+          ({ slot, comparison, threshold }) =>
+            `${names([slot])} ${comparison}${threshold === undefined ? "" : ` ${threshold}`}`,
+        )
+        .join(" AND ");
       return {
         name: "Filter",
-        detail: `${names([op.slot])} ${op.comparison}${op.threshold === undefined ? "" : ` ${op.threshold}`}${op.projection ? ` → ${names(op.projection) || "no columns"}` : ""}`,
+        detail: `${condition}${op.projection ? ` → ${names(op.projection) || "no columns"}` : ""}`,
         explanation:
-          "Only TRUE rows pass. " +
+          (op.predicates.length > 1
+            ? "Every condition must be TRUE for a row to pass. "
+            : "Only TRUE rows pass. ") +
           (op.projection
             ? op.projection.length
               ? `Keep ${names(op.projection)} from matching rows. `
@@ -63,6 +71,7 @@ function describe({
             : "") +
           "Matches may wait in the output buffer until a batch is returned or the input ends.",
       };
+    }
     case "ProjectionExec":
       return {
         name: "Project",

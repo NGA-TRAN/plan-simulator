@@ -135,8 +135,10 @@ function sameSubmission(
     run.engineVersion !== input.engineVersion ||
     run.request.id !== request.id ||
     run.request.action !== request.action ||
-    (request.action === "explain" && run.physicalPlan !== input.physicalPlan) ||
-    !["explain", "analyze"].includes(request.action)
+    (request.action !== "analyze" && run.physicalPlan !== input.physicalPlan) ||
+    (request.action === "run"
+      ? input.version !== 2 || run.request.sql !== request.sql
+      : !["explain", "analyze"].includes(request.action))
   )
     return false;
   if (

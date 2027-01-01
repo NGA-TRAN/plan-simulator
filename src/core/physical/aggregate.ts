@@ -1,6 +1,10 @@
 import { AGGREGATE_FUNCTIONS } from "../aggregate.ts";
-import { prepareAggregate } from "../aggregatePlan.ts";
-import { checkOptions, checkStream } from "../planStream.ts";
+import { validateAggregatePlan } from "../aggregatePlan.ts";
+import {
+  checkOptions,
+  checkStream,
+  maxPhysicalPartitions,
+} from "../planStream.ts";
 import {
   batchId,
   maxRows,
@@ -99,7 +103,7 @@ function bind(node: PhysicalNode<Aggregate>, input: Field[]) {
       !["Partial", "Final", "Single"].includes(mode) ||
       !Number.isInteger(partitions) ||
       partitions < 1 ||
-      partitions > (partial ? 4 : 1)
+      partitions > (partial ? maxPhysicalPartitions : 1)
     )
       throw new Error("Unsupported global aggregate mode or partition count");
   }
@@ -120,15 +124,18 @@ function bind(node: PhysicalNode<Aggregate>, input: Field[]) {
       if (!AGGREGATE_FUNCTIONS.includes(fn))
         throw new Error("Unsupported aggregate function");
     } else {
-      prepareAggregate({
-        mode,
-        fn,
-        partitions,
-        keys: keyNames,
-        order: clustering === "None" ? "unordered" : "clustered",
-        groupClusteringMode:
-          clustering === "Partial([0])" ? clustering : undefined,
-      });
+      validateAggregatePlan(
+        {
+          mode,
+          fn,
+          partitions,
+          keys: keyNames,
+          order: clustering === "None" ? "unordered" : "clustered",
+          groupClusteringMode:
+            clustering === "Partial([0])" ? clustering : undefined,
+        },
+        maxPhysicalPartitions,
+      );
     }
     const width = fn === "AVG" ? 2 : 1;
     if (

@@ -21,6 +21,9 @@ export function checkTime(time: number) {
     throw new Error("Invalid playhead time");
 }
 
+/** Display and trace budget for imported physical plans, not a session setting. */
+export const maxPhysicalPartitions = 8;
+
 export function checkPartitions(count: number) {
   if (!Number.isSafeInteger(count) || count < 1)
     throw new Error("Invalid partition count");

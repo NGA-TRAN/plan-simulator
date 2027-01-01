@@ -138,15 +138,17 @@ test("slot-based unary expressions reject unsupported syntax, schema drift, wrap
     plan("FilterExec", { "": predicate }, [source], source.physical.schema);
   assert.deepEqual(filter("id@1 >= -1").bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: ">=",
-    threshold: -1,
+    predicates: [{ slot: 1, comparison: ">=", threshold: -1 }],
   });
   assert.deepEqual(filter("id@1 IS NULL").bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: "IS NULL",
+    predicates: [{ slot: 1, comparison: "IS NULL" }],
   });
+  rejects(filter("id@1 > 0 AND id@0 <= 2147483648"));
+  rejects(filter("id@1 > 0 AND id@2 = 1"), "INVALID_COLUMN");
+  rejects(filter("id@1 > 0 AND id@0 < 3 OR id@0 = 4"));
+  rejects(filter("id@0 <= 0 AND "));
+  rejects(filter(Array(17).fill("id@1 = 1").join(" AND ")));
   rejects(filter("id@1 > 2147483648"));
   rejects(filter("id@1 = 0 OR id@0 = 1"));
   rejects(
@@ -175,9 +177,7 @@ test("FilterExec binds its predicate before the exact, unaliased projection", ()
     plan("FilterExec", { "": "amount@1 > 50", projection }, [input], output);
   assert.deepEqual(filter("[id@0]").bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: ">",
-    threshold: 50,
+    predicates: [{ slot: 1, comparison: ">", threshold: 50 }],
     projection: [0],
   });
   rejects(filter("[]"), "INVALID_SCHEMA");
@@ -224,8 +224,7 @@ test("FilterExec remaps hash slots and keeps only the surviving sort prefix", ()
   };
   assert.deepEqual(reordered.bind().physical.op, {
     operator: "FilterExec",
-    slot: 1,
-    comparison: "IS NULL",
+    predicates: [{ slot: 1, comparison: "IS NULL" }],
     projection: [1, 0],
   });
   reordered.meta.partitioning = hash("amount@0");
@@ -440,6 +439,16 @@ test("Partial and FinalPartitioned agree on ordered Arrow states through an exch
       { partitioning },
     );
   rejects(exchange("1"));
+  const wide = plan(
+    "RepartitionExec",
+    { partitioning: "Hash([region@0], 6)", input_partitions: "2" },
+    [bound],
+    states,
+    { partitioning: { ...partitioning, count: 6 } },
+  );
+  assert.equal(wide.bind().physical.partitions, 6);
+  wide.meta.partitioning = partitioning;
+  rejects(wide, "UNSUPPORTED_EXPRESSION");
   const shuffled = exchange("2").bind();
   const schema = [
     region,
@@ -591,6 +600,33 @@ test("Partitioned joins require exact, co-located keys; a removed hash key is no
       { partitioning: hash("tier@0"), aggregateMode: "SinglePartitioned" },
     ),
   );
+});
+
+test("a join projecting away both range keys keeps probe width but loses its range and order", () => {
+  const id = field("id"),
+    payload = field("payload");
+  const join = plan(
+    "HashJoinExec",
+    {
+      mode: "CollectLeft",
+      join_type: "Inner",
+      on: "[(id@0, id@0)]",
+      projection: "[payload@2]",
+    },
+    [
+      scan([id], { partitioning: unknown(1) }),
+      scan([id, payload], sorted("id@0")),
+    ],
+    [payload],
+  );
+  assert.doesNotThrow(join.bind);
+  join.meta.partitioning = unknown(1);
+  rejects(join, "INVALID_DISTRIBUTION");
+  join.meta.partitioning = sorted("payload@0").partitioning!;
+  rejects(join, "INVALID_DISTRIBUTION");
+  join.meta.partitioning = unknown(2);
+  join.meta.ordering = { scope: "partition", keys: [key("payload@0")] };
+  rejects(join, "INVALID_DISTRIBUTION");
 });
 
 test("range subset grouping, inner key equivalence and clustering require proof on the input", () => {

@@ -104,6 +104,10 @@ const UnaryDetail = (props: PhysicalScene) => {
   const child = stage.children[0];
   const inputColumns = labels(child.node.schema),
     outputs = labels(schema);
+  const tested =
+    op.operator === "FilterExec"
+      ? [...new Set(op.predicates.map((term) => term.slot))]
+      : [];
   const pitch =
     op.operator === "ProjectionExec"
       ? Math.max(360, Math.max(schema.length, inputColumns.length) * 142)
@@ -252,11 +256,18 @@ const UnaryDetail = (props: PhysicalScene) => {
                   {current && (
                     <g transform="translate(0 134)">
                       <FilterMask
-                        column={short(child.node.schema[op.slot].name, 9)}
+                        column={
+                          tested.length === 1
+                            ? short(child.node.schema[tested[0]].name, 9)
+                            : "Inputs"
+                        }
                         decisions={mask.slice(0, 4)}
                         rows={current.rows.slice(0, 4).map((r) => ({
                           id: r.id,
-                          amount: r.cells[op.slot] as number | null,
+                          amount: short(
+                            tested.map((i) => r.cells[i] ?? "NULL").join(", "),
+                            9,
+                          ),
                         }))}
                       />
                       <g
@@ -289,7 +300,14 @@ const UnaryDetail = (props: PhysicalScene) => {
                           fill={COLORS.lane}
                         />
                         <text x={197} y={178}>
-                          First four rows · {current.id}
+                          {tested.length > 1
+                            ? short(
+                                tested
+                                  .map((i) => child.node.schema[i].name)
+                                  .join(", "),
+                                32,
+                              )
+                            : `First four rows · ${current.id}`}
                         </text>
                         <InspectMark x={339} y={173} />
                       </g>

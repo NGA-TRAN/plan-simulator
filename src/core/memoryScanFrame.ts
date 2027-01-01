@@ -1,4 +1,5 @@
 import { integer } from "./lessonTrace.ts";
+import { maxPhysicalPartitions } from "./planStream.ts";
 
 export type ScanBatch = {
   id: string;
@@ -23,7 +24,7 @@ export type ScanLaneSchedule = {
 
 export function prepareMemoryScan(plan: MemoryScanPlan) {
   const { partitions, partitionSizes, ordering } = plan;
-  integer(partitions, "Partitions", 1, 4);
+  integer(partitions, "Partitions", 1, maxPhysicalPartitions);
   if (
     partitionSizes.length !== partitions ||
     (plan.batches && plan.batches.length !== partitions)

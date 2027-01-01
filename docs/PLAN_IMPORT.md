@@ -8,7 +8,7 @@ combination of supported operators works without new code for that query.
 
 ## Intended user experience
 
-1. **First priority: Query Engine → Explain or Explain Analyze → Simulate.**
+1. **First priority: Query Engine → Run, Explain or Explain Analyze → Simulate.**
    Put **Simulate plan** next to **Visualize plan** on the completed result. Open
    that exact physical plan with the selected built-in dataset, layout and
    submitted settings. Never read a newer editor draft, replan, rerun SQL
@@ -60,7 +60,7 @@ Show introductory guidance when no simulation is available. Keep one current
 plan mounted in memory. Pass `onNewPlan` to show **New plan in Query Engine**;
 the callback opens the editor without submitting SQL or clearing the simulation.
 The embed renders **SQL & settings** itself. Do not duplicate it in the host.
-It shows the completed run's `request.sql` and `physicalPlan` (Explain) or
+It shows the completed run's `request.sql` and `physicalPlan` (Run or Explain) or
 `measuredPlan` (Analyze), plus source layout, planned scans and settings for
 validated plans. Neither the editor draft nor measured text is a playback
 input. Do not persist run objects in URLs or browser history.
@@ -217,13 +217,13 @@ paused at zero, even for identical SQL. Keep one current simulation mounted.
 Deactivation pauses; reactivation restores viewport, focus and playhead
 without auto-resuming. No persistence across replacement or unmount.
 
-With `simulation.6`, select the `listDatasets()` entry matching **both**
+With `simulation.6` or later, select the `listDatasets()` entry matching **both**
 `completed.request.dataset.id` and `.version` and pass its `learning` in the
-request. The host sorts entries by `learning.order`. Simulator shows `focus`
-and `description` before playback. Expand to see the plan-specific cue and
-the dataset's broader `objectives`. Omission is supported: never guess copy
-from a dataset name or use learning goals to infer behavior. View plan &
-settings separates original table partitions and batch counts from planned
+request. The host sorts entries by `learning.order`. Simulator shows the
+`description` before playback. Expand **Simulation goal** to see the plan-specific
+cue, `focus` and the dataset's broader `objectives`. Omission is supported:
+never guess copy from a dataset name or use learning goals to infer behavior.
+**SQL & settings** separates original table partitions and batch counts from planned
 scan assignments, ordering, target partitions and runtime batch size.
 
 The two intended origins have different evidence:
@@ -231,7 +231,7 @@ The two intended origins have different evidence:
 - **Completed query:** opt in to simulation inputs at submission. On
   Simulate, the host resolves the original completed run, then hands off
   the run identity and self-contained data. Use the resolved **unannotated**
-  `physicalPlan` for both Explain and Analyze. Keep `measuredPlan` for
+  `physicalPlan` for Run, Explain and Analyze. Keep `measuredPlan` for
   display; never strip it to reconstruct a plan or run a second Explain.
   Validate exact plan bytes, engine build, dataset, layout and settings.
 - **Text import:** physical text, selected producer profile, seed and explicit
@@ -302,7 +302,10 @@ inconsistent constraints. Changing assumptions resets only that simulation.
 
 ## Physical trees (V2 inputs)
 
-Request `simulationInputs: { version: 2 }` when submitting Explain or Analyze.
+Request `simulationInputs: { version: 2 }` when submitting Run, Explain or
+Explain Analyze. Run requires `simulation.7` or a compatible engine. The
+completed Run's original SQL and unannotated `physicalPlan` must match the
+resolved request and plan. Preview rows (possibly truncated) are never inputs.
 Pass the original completed run and the result of `resolveSimulationInputs`
 through the same host API. Keep the payload in memory: Int64 and UInt64 use
 `bigint`, including range cuts. The strict parser receives the unannotated
@@ -313,10 +316,15 @@ physical plan. Simulator never reads dataset IDs or SQL to choose an operator.
 Every descriptor must match the operator and child path. Bind columns by
 position; projected names can repeat. Validate source type, width, nullability,
 batch identity, lane membership and row count before using projected cells.
-One to four memory partitions; any printed scan fetch must match its binding.
+One to eight physical partitions per operator; this playback budget is not
+a DataFusion limit. A larger actual width returns `PARTITION_LIMIT` with the
+operator and counts, even if the session target differs. Any printed scan
+fetch must match its binding.
 For range scans, verify ascending
 integer keys (nulls first), the entire within-partition ordering and every
 row's cut interval. Equality belongs on the right. Do not redistribute.
+When an inner join projects away both equivalent range keys, require unknown
+distribution with the original probe width and no ordering on the missing key.
 
 The [operator binder](../src/planImport/physicalOperators.ts) and
 [distribution checks](../src/planImport/physicalDistribution.ts) require
@@ -329,6 +337,11 @@ The [tree player](../src/core/physical/playback.ts) composes:
   evaluates the predicate against its child, then keeps the embedded
   projection's columns in slot order. `projection=[]` preserves the number
   of passing rows for e.g. COUNT(*), without inventing a value column.
+  Up to 16 flat `AND` terms may compare a nullable Int32 slot with an Int32
+  literal (`<`, `<=`, `=`, `>=`, `>`) or test `IS NULL`. Following
+  [DataFusion's Kleene AND](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-expr/src/expressions/binary.rs#L1538-L1562),
+  FALSE dominates UNKNOWN and only TRUE survives. This models the decision,
+  not the engine's predicate evaluation order. Reject unbound or partial terms.
 - [Grouped and global aggregates](PHYSICAL_AGGREGATE.md) with verified state slots,
   including Partial → FinalPartitioned and clustered SinglePartitioned.
   `gby=[]` accepts unclustered Partial → gather → Final or Single. An
@@ -486,6 +499,14 @@ release candidates do not depend on this work.
   merged aggregates and limits: 48 matched (including ordered sequences),
   and 12 unordered limit cases checked cardinality, uniqueness and input
   membership instead of assuming a particular subset. No timing claims.
+- **Local `simulation.7`:** all 20 catalog presets, both Bike share layouts,
+  Run/Explain/Analyze, targets 1, sample default and 8, plus the sorted peak
+  join at 6 (`hash_join_single_partition_threshold = 0`). Batch targets
+  3/16/1024 for Tiny shop/Medium shop/Bike share. Of 228 cases, 201 matched
+  DataFusion schemas and row multisets. The 27 explicit rejections are Tiny
+  shop's computed join projection, generated series and inline values at all
+  three targets/actions. The six-partition join returned 22 rows. Mixed
+  long morning rides returned 1,382 trips totaling 118,163 minutes.
 - **Future local text import:** reuse the same path with seeded inputs,
   editable assumptions, paste/upload and clear unsupported-plan feedback.
 - **Subsequent slices:** validate bounded sender pressure before expanding

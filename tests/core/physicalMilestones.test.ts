@@ -169,7 +169,10 @@ test("simultaneous filter tail and output share a single stop", () => {
     partitions: 1,
     children: [scan("1", [[[1, 2]]])],
     schema,
-    op: { operator: "FilterExec", slot: 0, comparison: ">", threshold: 1 },
+    op: {
+      operator: "FilterExec",
+      predicates: [{ slot: 0, comparison: ">", threshold: 1 }],
+    },
   };
   const run = preparePhysicalPlan({ root, batchSize: 4 });
   const times = checkpoints(run);

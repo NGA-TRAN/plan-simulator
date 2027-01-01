@@ -196,7 +196,7 @@ function submission(id: string, unsupported: boolean) {
     },
   };
 }
-function treeSubmission(id: string) {
+function treeSubmission(id: string, action: "run" | "analyze") {
   const original = submission(id, false);
   const { resolved } = original;
   const fields = resolved.tables[0].fields;
@@ -276,6 +276,7 @@ function treeSubmission(id: string) {
   };
   const request = {
     ...resolved.request,
+    action,
     simulationInputs: { version: 2 },
     sql: "SELECT amount, COUNT(*) FROM keys JOIN orders ON item = id GROUP BY amount",
   };
@@ -287,7 +288,12 @@ function treeSubmission(id: string) {
       description: "Practice following a row through a branch.",
       objectives: ["Find the matching key.", "Compare group counts."],
     },
-    completed: { ...original.completed, request, simulationInputs: manifest },
+    completed: {
+      ...original.completed,
+      request,
+      simulationInputs: manifest,
+      physicalPlan: treeText,
+    },
     resolved: {
       ...resolved,
       ...manifest,
@@ -310,7 +316,7 @@ const Host = () => {
   const [navigation, navigate] = useState(0);
   const [id, submit] = useState(0);
   const [unsupported, change] = useState(false);
-  const [branch, setBranch] = useState(false);
+  const [branch, setBranch] = useState<"analyze" | "run">();
   return (
     <>
       <button onClick={() => setActive(!active)}>
@@ -337,17 +343,25 @@ const Host = () => {
       </button>
       <button
         onClick={() => {
-          setBranch(true);
+          setBranch("analyze");
           submit(id + 1);
         }}
       >
         Branching plan
       </button>
+      <button
+        onClick={() => {
+          setBranch("run");
+          submit(id + 1);
+        }}
+      >
+        Run submission
+      </button>
       <div hidden={!active}>
         <CustomPlanSimulation
           request={
             branch
-              ? treeSubmission(String(id))
+              ? treeSubmission(String(id), branch)
               : submission(String(id), unsupported)
           }
           parsePhysicalPlanStrict={parse}
