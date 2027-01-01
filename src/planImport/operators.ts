@@ -50,8 +50,13 @@ function checkShape(
   }
 }
 
-function scanSizes(node: LocatedNode) {
-  checkShape(node, 0, ["partitions", "partition_sizes"]);
+export function scanSizes(node: LocatedNode, ordered = false, fetched = false) {
+  checkShape(node, 0, [
+    "partitions",
+    "partition_sizes",
+    ...(ordered ? ["output_ordering"] : []),
+    ...(fetched ? ["fetch"] : []),
+  ]);
   const count = field(node, "partitions");
   const sizes = field(node, "partition_sizes");
   if (!/^[1-4]$/.test(count.rawValue))

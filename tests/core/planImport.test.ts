@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { prepareUnaryPlan, unaryFrame } from "../../src/core/unaryPlan.ts";
 import {
   importQueryPlan,
   inspectPhysicalPlan,
@@ -158,6 +159,65 @@ test("bind physical paths, scan output slots and aliases without splitting assig
   );
   payload.tables[0].partitions[0].batches[0][0][0] = 42;
   assert.equal(source.partitions[0][0].rows[0].cells.id, 1);
+});
+
+test("memory scan eligibility follows the physical contract, not a dataset name", async () => {
+  const { run, payload } = fixture();
+  for (const d of [
+    run.request.dataset,
+    run.simulationInputs.dataset,
+    payload.dataset,
+    payload.request.dataset,
+  ]) {
+    d.id = "other-catalog-entry";
+    d.version = "2";
+  }
+  assert.equal(
+    (await importQueryPlan(run, payload, parser(project()))).status,
+    "ready",
+  );
+  for (const binding of [run.simulationInputs.scans[0], payload.scans[0]]) {
+    binding.partitioning.kind = "range";
+  }
+  const result = await importQueryPlan(run, payload, parser(project()));
+  assert.equal(result.status, "unsupported");
+  assert.equal(result.diagnostics[0].code, "UNSUPPORTED_SCAN");
+});
+
+test("compose unseen physical nodes by path and projected slot, retaining original row IDs", async () => {
+  const raw =
+    "FilterExec: cost@0 < 50\n  " +
+    text.trimEnd().replaceAll("\n", "\n  ") +
+    "\n";
+  const { run, payload } = fixture(raw, [0, 0, 0]);
+  const result = await importQueryPlan(
+    run,
+    payload,
+    parser(node("FilterExec", [[null, "cost@0 < 50"]], project())),
+  );
+  assert.equal(result.status, "ready");
+  const execution = prepareUnaryPlan(result.plan);
+  assert.deepEqual(
+    execution.stages.map((s) => s.path),
+    [[0, 0, 0], [0, 0], [0], []],
+  );
+  const final = unaryFrame(execution, execution.duration);
+  assert.deepEqual(
+    final.results.map((part) => part.flatMap((b) => b.rows)),
+    [[{ id: "0:0:0", cells: { cost: 40, sale: 1 } }], []],
+  );
+});
+
+test("reject oversized playback before composing it, retaining the parsed tree", async () => {
+  const { run, payload, binding } = fixture();
+  const batch = payload.tables[0].partitions[0].batches[0];
+  batch.push(...Array(67_000).fill(batch[0]));
+  binding.partitions[0].batches[0].rowCount = batch.length;
+  run.simulationInputs.scans = structuredClone(payload.scans);
+  const result = await importQueryPlan(run, payload, parser(project()));
+  assert.equal(result.status, "unsupported");
+  assert.equal(result.diagnostics[0].code, "LIMIT_EXCEEDED");
+  assert.equal(result.tree.length, 3);
 });
 
 test("identical bare scans use the binding for that submission, including Analyze", async () => {

@@ -1,3 +1,4 @@
+import { fitsUnaryBudget } from "../core/unaryPlan.ts";
 import {
   Incompatible,
   type BoundPlan,
@@ -10,6 +11,8 @@ import {
 } from "./contract.ts";
 import { checkOperators } from "./operators.ts";
 import { bindSource } from "./source.ts";
+import { bindTree } from "./bindTree.ts";
+import type { PhysicalPlan } from "../core/physical/types.ts";
 
 type Failure = {
   status: "unsupported";
@@ -32,7 +35,7 @@ function sizeError(text: string) {
     });
 }
 
-function inspect(text: string, parse: StrictParser) {
+function inspectTree(text: string, parse: StrictParser) {
   const parsed = parse(text);
   if (parsed.originalText !== text)
     return failure({
@@ -57,7 +60,7 @@ function inspect(text: string, parse: StrictParser) {
   }
   try {
     visit(parsed.root, []);
-    return { status: "checked" as const, tree, profile: checkOperators(tree) };
+    return { status: "checked" as const, tree };
   } catch (error) {
     if (!(error instanceof Incompatible)) throw error;
     return failure(
@@ -72,8 +75,14 @@ export function inspectPhysicalPlan(
   text: string,
   parse: StrictParser,
 ): Inspection {
-  const report = sizeError(text) ?? inspect(text, parse);
+  const report = sizeError(text) ?? inspectTree(text, parse);
   if (report.status === "unsupported") return report;
+  try {
+    checkOperators(report.tree);
+  } catch (error) {
+    if (!(error instanceof Incompatible)) throw error;
+    return failure(error.diagnostic, report.tree);
+  }
   return { status: "needs-input", tree: report.tree };
 }
 
@@ -112,8 +121,8 @@ function sameSubmission(
   if (
     run.status !== "ok" ||
     expected?.status !== "available" ||
-    expected.version !== 1 ||
-    input.version !== 1 ||
+    expected.version !== input.version ||
+    !sameMetadata(expected.nodes, input.nodes) ||
     !expected.bindingId ||
     expected.bindingId !== input.bindingId ||
     expected.planFingerprint !== input.planFingerprint ||
@@ -139,7 +148,7 @@ function sameSubmission(
   return [request, run.request].every(
     (r) =>
       r.version === 1 &&
-      r.simulationInputs?.version === 1 &&
+      r.simulationInputs?.version === input.version &&
       r.settings.batchSize === settings.batchSize &&
       r.settings.targetPartitions === settings.targetPartitions &&
       (r.settings.rangeLayout ?? false) === settings.rangeLayout &&
@@ -151,11 +160,12 @@ function sameSubmission(
 
 /** Consume only a trusted host's resolved snapshot. Never execute or retain
  * SQL, call the engine or infer execution events from Analyze metrics. */
-export async function importQueryPlan(
+async function validateSubmission(
   run: CompletedQuery,
   input: ResolvedInputs,
   parse: StrictParser,
-): Promise<ImportResult> {
+  version: 1 | 2,
+) {
   if (input.status === "unavailable")
     return failure({
       code: input.reason,
@@ -166,16 +176,23 @@ export async function importQueryPlan(
   const limit = sizeError(physicalPlan);
   if (limit) return limit;
   const digest = await fingerprint(physicalPlan);
-  if (digest !== input.planFingerprint || !sameSubmission(run, input))
+  if (
+    input.version !== version ||
+    digest !== input.planFingerprint ||
+    !sameSubmission(run, input)
+  )
     return mismatch();
   const { dataset, effectiveSettings } = input;
   const { batchSize, targetPartitions } = effectiveSettings;
   if (
     input.engineVersion !== "56.0.0" ||
-    dataset.id !== "tiny-shop" ||
-    dataset.version !== "1" ||
-    dataset.layout !== "default" ||
-    effectiveSettings.rangeLayout !== false ||
+    !dataset.id.trim() ||
+    !dataset.version.trim() ||
+    !dataset.fingerprint ||
+    !(
+      version === 1 ? ["default"] : ["default", "mixed", "sorted-ranges"]
+    ).includes(dataset.layout) ||
+    effectiveSettings.rangeLayout !== (dataset.layout === "sorted-ranges") ||
     ![batchSize, targetPartitions].every(
       (n) => Number.isSafeInteger(n) && n > 0,
     )
@@ -183,14 +200,11 @@ export async function importQueryPlan(
     return failure({
       code: "UNSUPPORTED_PROFILE",
       message:
-        "Expected DataFusion 56.0.0 and the default Tiny shop v1 layout with positive session settings.",
+        "Expected DataFusion 56.0.0, a supported versioned dataset layout and positive session settings.",
     });
-  const report = inspect(physicalPlan, parse);
+  const report = inspectTree(physicalPlan, parse);
   if (report.status === "unsupported") return report;
-  const {
-    tree,
-    profile: { scan, sizes, binders },
-  } = report;
+  const { tree } = report;
   if (tree.some((n) => n.metrics !== null))
     return failure(
       {
@@ -199,15 +213,97 @@ export async function importQueryPlan(
       },
       tree,
     );
+  return { status: "checked" as const, tree, input };
+}
+
+export async function importPhysicalPlan(
+  run: CompletedQuery,
+  input: ResolvedInputs,
+  parse: StrictParser,
+): Promise<
+  Failure | { status: "ready"; tree: LocatedNode[]; plan: PhysicalPlan }
+> {
+  const report = await validateSubmission(run, input, parse, 2);
+  if (report.status === "unsupported") return report;
+  // DF56 can print COUNT(TRY_CAST(x AS INT)) as COUNT(x), with identical
+  // physical schema and state slots. Legacy V2 manifests lack bindings;
+  // only there, veto explicit casts without deriving execution from SQL.
+  const aggregate = report.tree.find((n) => n.operator === "AggregateExec");
+  if (aggregate) {
+    const sql = report.input.request.sql;
+    if (run.request.sql !== sql) return mismatch();
+    const aggregates =
+      report.input.nodes?.filter((n) => n.operator === "AggregateExec") ?? [];
+    const bound = aggregates.filter((n) => n.aggregateArguments !== undefined);
+    if (bound.length && bound.length !== aggregates.length)
+      return failure(
+        {
+          code: "INVALID_AGGREGATE_ARGUMENT",
+          message: "Expected physical arguments on every aggregate.",
+          path: aggregate.path,
+          span: aggregate.span,
+        },
+        report.tree,
+      );
+    if (
+      !bound.length &&
+      (!sql?.trim() || /\b(?:try_cast|cast|safe_cast|convert)\b|::/i.test(sql))
+    )
+      return failure(
+        {
+          code: "UNVERIFIED_AGGREGATE_ARGUMENT",
+          message:
+            "The physical plan can hide casts inside aggregates. Use a Query Engine build that supplies physical argument expressions.",
+          path: aggregate.path,
+          span: aggregate.span,
+        },
+        report.tree,
+      );
+  }
   try {
-    const source = bindSource(scan, sizes, input.scans, input.tables);
+    const plan = bindTree(report.tree, report.input, sameMetadata);
+    return { status: "ready", tree: report.tree, plan };
+  } catch (error) {
+    if (!(error instanceof Incompatible)) throw error;
+    return failure(error.diagnostic, report.tree);
+  }
+}
+
+export async function importQueryPlan(
+  run: CompletedQuery,
+  input: ResolvedInputs,
+  parse: StrictParser,
+): Promise<ImportResult> {
+  const report = await validateSubmission(run, input, parse, 1);
+  if (report.status === "unsupported") return report;
+  const {
+    tree,
+    input: {
+      scans,
+      tables,
+      effectiveSettings: { batchSize },
+    },
+  } = report;
+  try {
+    const { scan, sizes, binders } = checkOperators(tree);
+    const source = bindSource(scan, sizes, scans, tables);
     let schema = source.schema;
     const steps = binders.map((bind) => {
       const step = bind(schema, sizes.length);
       schema = step.schema;
       return step;
     });
-    return { status: "ready", tree, plan: { source, steps, batchSize } };
+    const plan = { source, steps, batchSize };
+    if (!fitsUnaryBudget(plan))
+      return failure(
+        {
+          code: "LIMIT_EXCEEDED",
+          message:
+            "Playback would exceed the batch or cell budget. Try fewer rows or a shorter plan.",
+        },
+        tree,
+      );
+    return { status: "ready", tree, plan };
   } catch (error) {
     if (!(error instanceof Incompatible)) throw error;
     return failure(error.diagnostic, tree);
