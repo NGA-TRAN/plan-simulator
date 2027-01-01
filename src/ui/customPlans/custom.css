@@ -1,0 +1,87 @@
+.cp-shell .fp-page {
+  width: min(1150px, 96%);
+  padding: 14px 0;
+}
+.cp-shell .fp-page:has(.cp-physical) {
+  width: min(1460px, 96%);
+}
+.cp-shell .fp-plan-line {
+  margin-bottom: 2px;
+  font-size: 15px;
+}
+.cp-learning {
+  margin: 0 2px 6px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cp-learning summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.cp-learning strong {
+  color: var(--ink);
+}
+.cp-learning[open] p {
+  margin: 6px 0;
+  color: var(--accent);
+}
+.cp-learning ul {
+  margin: 3px 0 8px;
+  padding-left: 20px;
+}
+.cp-source {
+  overflow-wrap: anywhere;
+  margin: 0 2px 12px;
+}
+.cp-shell .fp-query-actions,
+.cp-shell .fp-jumps,
+.cp-shell .fp-jumps select,
+.cp-shell .cp-pressure-control,
+.cp-shell .cp-pressure,
+.cp-shell .cp-pressure select {
+  max-width: 100%;
+  min-width: 0;
+}
+.cp-pressure-control small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cp-pressure-control .fp-pressure {
+  padding: 0;
+}
+.cp-shell .cp-pressure {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cp-shell .fp-summary .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cp-shell .fp-summary strong {
+  margin-left: auto;
+}
+.cp-shell .fp-viewport {
+  max-height: clamp(410px, calc(100vh - 325px), 980px);
+}
+.cp-shell .fp-direction,
+.cp-report {
+  overflow-wrap: anywhere;
+}
+.cp-report {
+  padding: 20px;
+  line-height: 1.7;
+}
+.cp-report [role="alert"] {
+  border-left: 3px solid var(--warning);
+  padding: 6px 12px;
+  margin: 12px 0;
+}
+.cp-shell .fp-dialog-body {
+  overflow-x: auto;
+}
+.cp-shell .fp-dialog-body table {
+  margin: 5px 0 12px;
+}

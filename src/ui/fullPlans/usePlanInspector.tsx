@@ -1,10 +1,19 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 export type OpenInspector = (title: string, content: ReactNode) => void;
 
 /** One dialog per layout, shared by the overview and its live operator views. */
-export function usePlanInspector(pause: () => void) {
+export function usePlanInspector(pause: () => void, active = true) {
   const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    if (!active) ref.current?.close();
+  }, [active]);
   const titleId = useId();
   const [panel, setPanel] = useState<{ title: string; content: ReactNode }>();
   const open: OpenInspector = (title, content) => {

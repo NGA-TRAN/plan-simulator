@@ -11,7 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 import { InspectIcon } from "../common/Inspection.tsx";
-import { DiagramZoom } from "./DiagramZoom.tsx";
+import { DiagramZoom, useDiagramPinch } from "./DiagramZoom.tsx";
 
 const TreeDefault = createContext(false);
 
@@ -85,6 +85,7 @@ export const PlanViewport = <Id extends string>({
   setView,
   outline,
   follow,
+  diagramLabel = "Four physical partitions",
   width,
   h,
   children,
@@ -104,6 +105,7 @@ export const PlanViewport = <Id extends string>({
     bottom?: boolean;
     horizontal?: boolean;
   };
+  diagramLabel?: string;
   width: number;
   h: number;
   children: (nodeProps: (id: Id) => SVGProps<SVGGElement>) => ReactNode;
@@ -130,6 +132,7 @@ export const PlanViewport = <Id extends string>({
   const moved = useRef(false);
   const touch = useRef(false);
   const { zoom } = view;
+  useDiagramPinch(viewport, { view, setView });
   const mode = `${comparing}-${treeOpen}`;
   const lastMode = useRef<string>();
   useLayoutEffect(() => {
@@ -327,9 +330,9 @@ export const PlanViewport = <Id extends string>({
         <span className="inspect-hint">
           <strong>
             <span className="fp-mouse-action">Double-click</span>
-            <span className="fp-touch-action">Tap</span> an operator
-          </strong>{" "}
-          or select its magnifier <InspectIcon /> to see its live details.
+            <span className="fp-touch-action">Tap</span> an operator or select
+            its magnifier <InspectIcon /> to see its live details.
+          </strong>
         </span>
       </div>
       {treeOpen && (
@@ -379,7 +382,9 @@ export const PlanViewport = <Id extends string>({
         ref={viewport}
         tabIndex={0}
         aria-label="Scrollable plan"
-        onWheel={explore}
+        onWheel={(event) => {
+          if (!event.ctrlKey) explore();
+        }}
         onTouchMove={explore}
         onKeyDown={(e) => {
           if (
@@ -442,7 +447,7 @@ export const PlanViewport = <Id extends string>({
               ? `calc(clamp(640px, 100%, ${width}px) * ${zoom})`
               : width * zoom,
           }}
-          aria-label="Four physical partitions"
+          aria-label={diagramLabel}
         >
           {children(nodeProps)}
         </svg>

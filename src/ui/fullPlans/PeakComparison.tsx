@@ -86,7 +86,7 @@ type Playback<Run> = Pick<Plan, "player" | "setView"> & {
 };
 type Milestone<Run> = { label: string; step: (run: Run) => number | undefined };
 
-function jumpTo<Run extends Comparable>(
+export function jumpTo<Run extends Pick<Comparable, "stops">>(
   plans: Playback<Run>[],
   stepFor: Milestone<Run>["step"],
 ) {
@@ -99,7 +99,7 @@ function jumpTo<Run extends Comparable>(
   }
 }
 
-export const MilestoneMenu = <Run extends Comparable>({
+export const MilestoneMenu = <Run extends Pick<Comparable, "stops">>({
   plans,
   milestones,
 }: {

@@ -40,15 +40,17 @@ const verdict = {
 export const FilterMask = ({
   rows,
   decisions,
+  column = "Amount",
 }: {
-  rows: FilterRow[];
+  rows: { id: number | string; amount: number | null }[];
   decisions: Truth[];
+  column?: string;
 }) => {
   return (
     <g textAnchor="middle">
-      {["Row", "Amount", "Predicate", "Action"].map((label, i) => (
+      {["Row", column, "Predicate", "Action"].map((label, i) => (
         <text
-          key={label}
+          key={i}
           x={[68, 145, 239, 331][i]}
           y={20}
           fill={COLORS.muted}

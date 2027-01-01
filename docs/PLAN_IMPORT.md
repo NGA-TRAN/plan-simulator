@@ -36,13 +36,32 @@ The [import boundary](../src/planImport/importPlan.ts) accepts a strict
 parser function. The host supplies it; never substitute the tolerant display
 parser. [Structural types](../src/planImport/contract.ts) describe the
 required subset of both APIs. No sibling checkout, engine package or parser
-is needed to build Simulator. The React embed is a separate follow-up.
-The text import workflow is still future work.
+is needed to build Simulator. The [React entry](../src/embed/customPlans.tsx)
+accepts inputs from a host. The text import workflow is still future work.
 
 The host request stays at version 1. Query Engine's separate
 `simulationInputs.version` selects the binding profile: use **2** for
 [physical trees](#physical-trees-v2-inputs), **1** for the original unary
 profile below. Neither path executes SQL or consumes a metrics trace.
+
+### Local Query Plans review
+
+From a clean committed checkout with the pinned Node version and `npm ci`,
+run `npm run build:custom-plans`. The [builder](../tools/build-custom-plans.mjs)
+exports one React module and its [host declaration](../tools/custom-plans.d.ts),
+not a standalone app. Each build creates a new ignored review directory.
+Give the host the printed bundle directory, commit ID and SHA-256 of
+`SHA256SUMS`. Verify the inventory digest, every listed file and `REVISION`
+before loading the candidate. A commit ID is required; do not substitute a
+mutable preview label. Use HTTPS or loopback for Web Crypto.
+
+The host owns React 18, Query Engine, the strict parser and navigation.
+Show introductory guidance when no simulation is available. Keep one current
+plan mounted in memory. A new-plan action can open the editor without clearing
+the paused simulation. If displaying the submitted SQL and physical output,
+use the original completed run's `request.sql` and `physicalPlan` (Explain)
+or `measuredPlan` (Analyze). Neither the visible editor draft nor the measured
+text is a playback input. Do not persist run objects in URLs or browser history.
 
 ### Original unary profile (V1 inputs)
 
@@ -411,9 +430,13 @@ release candidates do not depend on this work.
   42 supported cases matched published alpha.4 schemas and complete result
   multisets after disposal of the resolver. The other 30 stopped explicitly.
   The check validates results and seek consistency, not native timing.
-- **Separate embed review:** validate the same bundle inside Visualizer
-  with real Explain and Analyze responses and the strict parser before
-  any release.
+- **Local slice 3 — first user review:** `CustomPlanSimulation` renders
+  the live overview, milestones, operator focus and row inspection. The
+  [browser fixture](../tests/browser/fixtures/custom-plans.tsx) supplies
+  synthetic responses. Run `npm run test:e2e -- customPlans` to exercise
+  the host lifecycle and playback. Separately, the packed integration check
+  uses real Tiny shop Explain and Analyze responses and the strict parser.
+  Validate the same bundle inside Visualizer before any release.
 - **Local demand checks:** Query Engine `0.1.0-alpha.4.simulation.2` and
   `plan-viz` `0.1.36-parser.0`, 15 Tiny shop queries including the three
   introductory presets × settings 1/4, 2/2, 2/1, 4/1024 × Explain/Analyze.
