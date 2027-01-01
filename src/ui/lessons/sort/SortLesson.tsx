@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
+import { sortMilestones } from "../../../core/orderingMilestones.ts";
 import {
   buildSortRun,
   DEFAULT_SORT_LESSON,
@@ -31,6 +32,7 @@ export const SortLesson = ({ picker }: { picker: ReactNode }) => {
             : `Each partition keeps up to ${run.fetch} candidates. A better row could arrive in the last batch.`
       }
       run={run}
+      milestones={sortMilestones(run)}
       modelNote={`DataFusion ${run.version} · Synthetic input · Recorded batches · Illustrative timing${run.inputOrdered ? " · Order declared on the scan after planning" : " · Inferred row counts inside SortExec"}`}
       onDefault={() => setConfig({ ...DEFAULT_SORT_LESSON })}
       settings={

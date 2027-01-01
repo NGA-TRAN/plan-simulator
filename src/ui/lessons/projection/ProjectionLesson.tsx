@@ -10,6 +10,7 @@ import {
   projectionRunFromRecording,
 } from "../../../core/projectionRecording.ts";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
+import { projectionMilestones } from "../../../core/streamMilestones.ts";
 import { MOTION, presentationEnd } from "../../../presentation/motion.ts";
 import { DataTable, OperatorFrame } from "../../common/OperatorFrame.tsx";
 import { DataFusionStatus } from "../../common/DataFusionStatus.tsx";
@@ -69,6 +70,7 @@ export const ProjectionLesson = ({ picker }: { picker: ReactNode }) => {
         MOTION.projection.output,
       )}
       run={run}
+      milestones={projectionMilestones(run.events)}
       onDefault={() =>
         setConfig({ ...DEFAULT_PROJECTION, preset: example.preset })
       }

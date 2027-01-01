@@ -1,10 +1,11 @@
 # DataSourceExec: file scans and in-memory batches
 
 The Scan lesson has two illustrative file examples and **In-memory scans**.
-The file examples use the DataFusion 55.2 source audit below. The
-[fixed CSV check](#native-check-fixed-csv-groups) covers two supplied file
-orders in DataFusion 56. Memory assignments and output boundaries were
-checked separately with DataFusion 56. Neither profile predicts performance.
+The file examples use the DataFusion 55.2 source audit below. Native
+DataFusion 56 checks cover [two CSV orders](#native-check-fixed-csv-groups)
+and [uneven Arrow IPC groups and file boundaries](#native-check-uneven-groups-and-file-boundaries).
+Memory assignments and output boundaries were checked separately with
+DataFusion 56. Neither profile predicts performance.
 
 ## In-memory scan: before the first poll
 
@@ -293,12 +294,33 @@ The [test](../../tests/core/fileScanNative.test.ts) compares all keys as a
 multiset, then checks planned groups, stream count, file IDs, exact key order
 and batch boundaries within each stream against model events. It also checks
 model completion and final row counts, not the number or timing of native polls.
-[Reproduction commands](../../tools/reference/README.md#datasourceexec-fixed-csv-groups).
 
-These checks apply only to the aligned, unfiltered CSV inputs. They do not
-validate the parallel example's assignment policy, hash/range metadata,
-optimizer redistribution, work stealing, byte ranges, arbitrary packing,
-filter pushdown, Parquet, I/O scheduling, worker placement or speedups.
+### Native check: uneven groups and file boundaries
+
+The same [runner](../../tools/reference/fileScan.rs) and DataFusion 56 pin
+use `batch_size = 4` for three more local scans. The target stays 4, work
+stealing is off and the plans supply three groups. The schema is unchanged;
+`key` now counts from zero within each file. No optimizer or filter runs.
+
+- **Parallel scan comparison (`unevenIpc`):** Each of five Arrow IPC files
+  contains one eight-row batch. Groups `[[1,2],[3,4],[5]]` returned 4, 4
+  and 2 batches respectively, each with four rows. The [test](../../tests/core/fileScanNative.test.ts)
+  compares the parallel model's groups and per-stream return order, file IDs
+  and lengths using two four-row chunks per file. The model does not decode
+  IPC, predict the number of reads or produce the ordinal keys.
+- **Native only (`mixedCsv`, `mixedIpc`):** Both scans use `[[1,2,3],[4],[5]]`
+  with 9, 0, 2, 1 and 0 rows in F1–F5. F1 returned `[4,4,1]` rows per batch
+  from CSV but `[2,4,3]` from IPC. The [IPC file reader](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/datasource-arrow/src/source.rs#L105-L134)
+  reads stored batches of 2 and 7 rows; [batch splitting](https://github.com/apache/datafusion/blob/7e7ae72a820e2bf87da1205b96639fba334ed2f7/datafusion/physical-plan/src/stream.rs#L646-L695)
+  preserves the first and splits the second. In both formats, P0 continued
+  past empty F2 to F3, P1 returned one row and P2 returned no batches. Empty
+  files have a CSV header or IPC schema and no data, not zero bytes. The
+  model assumes equal full input chunks and cannot represent these files.
+
+[Reproduce all five scans](../../tools/reference/README.md#datasourceexec-local-csv-and-arrow-ipc).
+These cases do not validate optimizer assignment, hash/range metadata,
+work stealing, byte ranges, arbitrary packing, filter pushdown, Parquet,
+I/O scheduling, worker placement or speedups.
 
 ## First lesson and actual prototype
 
@@ -608,5 +630,6 @@ See the [pinned predicate handling evidence](https://github.com/apache/datafusio
 - [Visual regression tests](../../tests/browser/source.visual.spec.ts): reviewed
   PNG comparisons for controls, filters, dense/collapsed streams, mobile, optional
   panels and controlled animation frames. See [the regression guide](../TESTING.md).
-- [Native file validation](#native-check-fixed-csv-groups): two fixed-group
-  CSV scans. The one-unit service model remains illustrative.
+- [Native file validation](#native-check-fixed-csv-groups): two CSV orders,
+  uneven IPC groups and native-only CSV/IPC boundaries. The one-unit service
+  model remains illustrative.

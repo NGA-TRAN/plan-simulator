@@ -24,7 +24,7 @@ and both partitioned plans. `--analyze` separately checks observed counters
 against the matching plan; differences need investigation, not a playback
 schedule inferred from aggregate metrics. Neither check rewrites fixtures.
 
-## DataSourceExec: fixed CSV groups
+## DataSourceExec: local CSV and Arrow IPC
 
 From the repository root with Python 3, rustup and `npm ci`:
 
@@ -33,19 +33,23 @@ python3 tools/reference/fileScan.py | volta run npm exec --offline -- prettier -
 volta run node --test tests/core/fileScanNative.test.ts
 ```
 
-The first command runs [the native scan](fileScan.rs) and compares stdout
+The first command runs [five native scans](fileScan.rs) and compares stdout
 to the [reviewed fixture](../../fixtures/fileScan/datafusion-56.0.json);
-the second compares model events to that fixture without requiring Rust or
-WASM. Neither rewrites expectations. The [runner](fileScan.py) copies the
+the second checks the fixture without requiring Rust or WASM. Neither
+rewrites expectations. The [runner](fileScan.py) copies the
 recorder's manifest, lockfile and toolchain pin to a temporary directory
 under `tools/reference/.cache/`, runs `cargo run --locked` with a separate
-cached target, then removes the temporary crate and CSVs. Set
+cached target, then removes the temporary crate and data files. Set
 `CARGO_NET_OFFLINE=true` if the pinned dependencies are already cached.
 
 `groups[p]` is the supplied file order. `streams[p]` lists observed
 `[file_id, keys]` batches in return order, after checking the ID on every row.
-See the [fixed CSV contract](../../docs/operators/DATASOURCE_EXEC.md#native-check-fixed-csv-groups)
-for the two input orders, session settings and limits.
+The tests compare model returns for [two CSV orders](../../docs/operators/DATASOURCE_EXEC.md#native-check-fixed-csv-groups)
+(`runs`, batch size 50) and [uneven IPC groups](../../docs/operators/DATASOURCE_EXEC.md#native-check-uneven-groups-and-file-boundaries)
+(`smallScans.unevenIpc`, batch size 4). The other two `smallScans` compare
+native CSV and IPC boundaries for identical rows, including empty files;
+these are not model checks. `fileRows` lists CSV row counts and `inputBatches`
+lists stored IPC batch lengths, both in file ID order starting at F1.
 
 ## SortPreservingMergeExec
 

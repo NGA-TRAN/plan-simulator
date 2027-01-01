@@ -1,3 +1,5 @@
+import { countThrough } from "./lessonTrace.ts";
+
 /** An ideal, fixed-assignment teaching model; it does not run DataFusion. */
 export interface SourceInput {
   fileCount: number;
@@ -279,14 +281,7 @@ export interface RunSnapshot {
 
 /** Number of events at or before a virtual time; rendering never changes the trace. */
 export function eventCountAt(comparison: Comparison, time: number): number {
-  let low = 0;
-  let high = comparison.events.length;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if (comparison.events[middle].at <= time) low = middle + 1;
-    else high = middle;
-  }
-  return low;
+  return countThrough(comparison.events, time);
 }
 
 export function snapshotAt(
