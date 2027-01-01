@@ -1,8 +1,8 @@
 # Bring your own DataFusion physical plan
 
-**Experimental Custom Plans embed for local review.** The [two curated
-lessons](FULL_PLANS.md) remain usable independently. The embed is not
-part of a published release or the standalone lesson picker.
+**Experimental Query Plans embed (`CustomPlanSimulation`).** This player
+is separate from the [two curated lessons](FULL_PLANS.md) and the standalone
+lesson picker. It requires a host with Query Engine and the strict parser.
 Start with bounded, single-node DataFusion 56 plans. Success means a new
 combination of supported operators works without new code for that query.
 
@@ -44,7 +44,7 @@ The host request stays at version 1. Query Engine's separate
 [physical trees](#physical-trees-v2-inputs), **1** for the original unary
 profile below. Neither path executes SQL or consumes a metrics trace.
 
-### Local Query Plans review
+### Building and verifying the Query Plans player
 
 From a clean committed checkout with the pinned Node version and `npm ci`,
 run `npm run build:custom-plans`. The [builder](../tools/build-custom-plans.mjs)
@@ -54,6 +54,14 @@ Give the host the printed bundle directory, commit ID and SHA-256 of
 `SHA256SUMS`. Verify the inventory digest, every listed file and `REVISION`
 before loading the candidate. A commit ID is required; do not substitute a
 mutable preview label. Use HTTPS or loopback for Web Crypto.
+
+For a release, build from the merged revision. Attach `SHA256SUMS` and the
+five files it lists (`custom-plans.js`, `custom-plans.d.ts`, `LICENSE`,
+`NOTICE`, `REVISION`) as individual assets under `custom-plans-<full commit>`.
+Pin the inventory digest independently. Download into a clean directory,
+compare the digest and revision to the reviewed pins, then run
+`shasum -a 256 -c SHA256SUMS`. Keep the license and notice with the player.
+This package does not replace the separate `query-plans-*` lesson archives.
 
 The host owns React 18, Query Engine, the strict parser and navigation.
 Show introductory guidance when no simulation is available. Keep one current
@@ -205,7 +213,7 @@ Simulator. The host supplies a separate, versioned import request, not a
 `QuerySampleReference` or a new catalog lesson. No Query Engine runtime
 dependency in Simulator. Lazy-load the parser outside the simulation core.
 
-**Custom Plans v1 (experimental, not a published API).** A separate React entry
+**Custom Plans v1 (experimental).** A separate React entry
 `CustomPlanSimulation` accepts `request: { version: 1, origin: "query-engine",
 completed, resolved, learning? }`, `parsePhysicalPlanStrict`, `navigationRequestId`,
 `theme` and `active`. Pass the completed run and its resolution together,

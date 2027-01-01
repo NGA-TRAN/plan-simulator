@@ -6,7 +6,7 @@ import type { parsePhysicalPlanStrict } from "plan-viz/parser";
 export type CustomPlanRequestV1 = Readonly<{
   version: 1;
   origin: "query-engine";
-  /** Original completed Explain/Analyze, never a mutable editor draft. */
+  /** Original completed Run, Explain or Explain Analyze, never a mutable editor draft. */
   completed: QueryRun;
   /** Resolve that same run. Discard stale responses; pass unavailable results through. */
   resolved: ResolvedSimulationInputs;
