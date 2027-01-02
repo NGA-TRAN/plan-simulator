@@ -111,6 +111,7 @@ type SceneProps = {
   node: Exclude<StreamNode, { id: "join" }>;
   frame: PeakFrame;
   reduced: boolean;
+  playing: boolean;
   snapshot: ReturnType<typeof pipelineSnapshot>;
   inspect: Inspect;
   open: OpenInspector;
@@ -192,13 +193,21 @@ const BatchPreview = ({
   const p = event.partition;
   const color = PARTITION_COLORS["source" in batch ? Number(batch.source) : p];
   const rows = batch.values.slice(0, limit);
+  // Scan values summarize rides by station/hour. Only downstream values
+  // correspond one-to-one to physical rows.
+  const hidden = batch.values.length - rows.length;
+  const unit = event.node === "scan" ? "group" : "row";
+  const more = hidden
+    ? `… ${number(hidden)} more ${unit}${hidden === 1 ? "" : "s"}`
+    : "";
+  const height = batchTableHeight(rows.length);
   const label = `${batch.id} · ${rowCount(batch.rows)}`;
   return (
     <DataBatch
       x={0}
       y={y}
       width={156}
-      height={batchTableHeight(rows.length)}
+      height={height}
       color={color}
       data-stage={stage}
       data-batch-id={batch.id}
@@ -207,16 +216,19 @@ const BatchPreview = ({
       className="fp-batch"
       onInspect={() => inspect(event)}
     >
-      <text x={78} y={16} fontWeight="650" fontSize={11}>
+      <text x={78} y={more ? 12 : 16} fontWeight="650" fontSize={11}>
         {event.node === "scan" ? `${batch.id} · ` : ""}
         {rowCount(batch.rows)}
       </text>
       {rows.map((row, i) => (
-        <g key={i} transform={`translate(10 ${22 + 22 * i})`}>
-          <rect width={140} height={20} fill={color} rx={3} />
+        <g
+          key={i}
+          transform={`translate(10 ${more ? 16 + 19 * i : 22 + 22 * i})`}
+        >
+          <rect width={140} height={more ? 17 : 20} fill={color} rx={3} />
           <text
             x={70}
-            y={14}
+            y={more ? 12 : 14}
             fontSize={11}
             fontWeight="600"
             fill={COLORS.onData}
@@ -225,6 +237,11 @@ const BatchPreview = ({
           </text>
         </g>
       ))}
+      {more && (
+        <text x={78} y={height - 4} fontSize={11} fill={COLORS.muted}>
+          {more}
+        </text>
+      )}
     </DataBatch>
   );
 };
@@ -337,13 +354,11 @@ const Streams = ({
   node,
   frame,
   reduced,
+  playing,
   snapshot,
   inspect,
   open,
-}: Pick<
-  SceneProps,
-  "run" | "node" | "frame" | "reduced" | "snapshot" | "inspect" | "open"
->) => {
+}: SceneProps) => {
   const marker = useId().replace(/:/g, "");
   const pitch =
     node.op === "ProjectionExec" ? ("named" in node ? 372 : 292) : 242;
@@ -363,7 +378,9 @@ const Streams = ({
     (e) => e.node === node.id && e.step <= snapshot.step,
   );
   const updates = working.filter((e) => e.node === node.id);
-  const streamProps = { frame, run, reduced, inspect };
+  // A checkpoint can land exactly on a batch's departure, when the moving
+  // card is still clipped. Keep live previews readable while paused.
+  const streamProps = { frame, run, reduced: reduced || !playing, inspect };
   return (
     <div className="operator-flow-scroll">
       <svg
@@ -474,6 +491,7 @@ const Streams = ({
               {node.op === "AggregateExec" && (
                 <PeakAggregate
                   {...{ node, event, input, inspect, phase, open, bottom }}
+                  totals={state}
                   partition={p}
                   width={pitch - 12}
                   pendingPressure={!!work?.pressureFlush}

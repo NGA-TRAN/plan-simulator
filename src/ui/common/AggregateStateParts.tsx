@@ -28,20 +28,24 @@ export const AGGREGATE_LAYOUT = {
   finalizeOffsetFromBottom: 43,
   sourceOffsetFromBottom: 37,
   captionOffsetFromBottom: 5,
-  entrySlideDistance: 37,
-  entrySlideDurationFraction: 0.15,
   maxChipWidth: 48,
 } as const;
 
 export type KeyColor = { fill: string; text: string };
+export type Contribution = {
+  kind: "contribution";
+  key: string;
+  id: string;
+  label: string;
+  description: string;
+  inspect: () => void;
+};
 export type DisplayGroup = {
   key: string;
   label: string;
   description: string;
   inspect: () => void;
 };
-
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
 
 const pointAlong = (points: number[][], progress: number) => {
   const lengths = points
@@ -75,7 +79,7 @@ export const RoutingPaths = ({
   sourceX,
   colorForKey,
 }: {
-  inputRows: AggregateRow[];
+  inputRows: (AggregateRow | Contribution)[];
   focus: string;
   x: number;
   width: number;
@@ -130,6 +134,7 @@ export const GroupRows = ({
   empty,
   focus,
   receipt,
+  receiptKey,
   x,
   top,
   rowWidth,
@@ -140,6 +145,7 @@ export const GroupRows = ({
   empty: string;
   focus: string | undefined;
   receipt?: string;
+  receiptKey?: string;
   x: number;
   top: number;
   rowWidth: number;
@@ -200,8 +206,8 @@ export const GroupRows = ({
         {empty}
       </text>
     )}
-    {receipt && focus && (
-      <g data-aggregate-completed={focus}>
+    {receipt && receiptKey && (
+      <g data-aggregate-completed={receiptKey}>
         <rect
           x={x - rowWidth / 2}
           y={rowY(groups.length)}
@@ -210,7 +216,7 @@ export const GroupRows = ({
           rx="4"
           data-surface="activity"
           fill={COLORS.activitySurface}
-          stroke={colorForKey(focus).fill}
+          stroke={colorForKey(receiptKey).fill}
           strokeDasharray="3 2"
         />
         <text
@@ -302,11 +308,11 @@ export const CalculationBox = ({
   );
 };
 
-/** Renders the clickable incoming batch row chips sliding into the operator. */
+/** An input has already arrived at phase zero. Keep it visible even when
+ * stepping directly from lookup to commit; only the routing dot moves. */
 export const SourceRowChips = ({
   inputRows,
   focus,
-  phase,
   width,
   sourceY,
   clipId,
@@ -314,9 +320,8 @@ export const SourceRowChips = ({
   colorForKey,
   onSelect,
 }: {
-  inputRows: AggregateRow[];
+  inputRows: (AggregateRow | Contribution)[];
   focus: string | undefined;
-  phase: number;
   width: number;
   sourceY: number;
   clipId: string;
@@ -327,25 +332,22 @@ export const SourceRowChips = ({
   <g clipPath={`url(#${clipId})`}>
     {inputRows.map((row, index) => {
       const color = colorForKey(row.key);
+      const summary = row.kind === "contribution";
       const chipWidth = Math.min(
-        AGGREGATE_LAYOUT.maxChipWidth,
+        summary ? width - 32 : AGGREGATE_LAYOUT.maxChipWidth,
         (width - 10) / inputRows.length - 4,
       );
-      const y =
-        sourceY +
-        (1 - clamp(phase / AGGREGATE_LAYOUT.entrySlideDurationFraction)) *
-          AGGREGATE_LAYOUT.entrySlideDistance;
       return (
         <g
           key={row.id}
-          transform={`translate(${sourceX(index) - chipWidth / 2} ${y})`}
+          transform={`translate(${sourceX(index) - chipWidth / 2} ${sourceY})`}
           data-aggregate-source={row.id}
           data-source-key={row.key}
-          {...inspectAction(() => onSelect([row]))}
+          {...inspectAction(summary ? row.inspect : () => onSelect([row]))}
           className="aggregate-batch"
-          aria-label={`Inspect input ${row.id}`}
+          aria-label={`Inspect input ${summary ? row.description : row.id}`}
         >
-          <title>Inspect input {row.id}</title>
+          <title>Inspect input {summary ? row.description : row.id}</title>
           <rect
             width={chipWidth}
             height={row.kind === "state" && row.fn === "AVG" ? 24 : 20}
@@ -355,12 +357,12 @@ export const SourceRowChips = ({
           />
           <text
             x={chipWidth / 2}
-            y="11"
+            y={summary ? 14 : 11}
             textAnchor="middle"
             fill={color.text}
-            fontSize="8"
+            fontSize={summary ? 12 : 8}
           >
-            {aggregateKeyLabel(row.key)}{" "}
+            {summary ? row.label : `${aggregateKeyLabel(row.key)} `}
             {row.kind === "state"
               ? stateLabel(row, "")
               : row.kind === "raw" && row.clusterKey === undefined
@@ -378,7 +380,11 @@ export const SourceRowChips = ({
               n {row.count}
             </text>
           )}
-          <InspectMark x={chipWidth - 4} y={16} size={8} />
+          <InspectMark
+            x={chipWidth - (summary ? 10 : 4)}
+            y={summary ? 10 : 16}
+            size={summary ? 12 : 8}
+          />
         </g>
       );
     })}

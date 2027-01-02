@@ -472,6 +472,7 @@ const StationScan = ({
 const OperatorDetail = ({
   run,
   frame,
+  playing,
   zoomView,
   id,
   back,
@@ -481,6 +482,7 @@ const OperatorDetail = ({
 }: {
   run: JoinPreview;
   frame: Frame;
+  playing: boolean;
   zoomView: ZoomView;
   id: BranchId;
   back: () => void;
@@ -537,7 +539,7 @@ const OperatorDetail = ({
       ) : (
         <PeakOperatorScene
           {...joinRideFocus(run, frame.time)}
-          {...{ node, reduced, open }}
+          {...{ node, reduced, playing, open }}
           run={run.rides}
           inspect={(event, pending) =>
             inspectPeakBatch(run.rides.nodes, open, event, pending)
@@ -615,6 +617,7 @@ const JoinPane = ({
         {focused ? (
           <OperatorDetail
             zoomView={plan}
+            playing={player.playing}
             {...{ run, frame, back, reduced }}
             switchOperator={(id) => {
               select(id);

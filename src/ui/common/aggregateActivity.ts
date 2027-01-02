@@ -74,9 +74,24 @@ export function aggregateActivity(
     next && activity ? next.at - activity.at : MOTION.aggregate.activity,
   );
   if (!activity?.after || time >= activity.at + duration) return;
+  // A boundary can also close groups untouched by this batch. Give each
+  // such key its own receipt, without routing unrelated inputs to it.
+  const keys = [
+    ...new Set([...activity.inputs, ...activity.outputs].map((row) => row.key)),
+  ];
+  if (!keys.length) return;
+  const phase = progressWithin(time, activity.at, duration);
+  const position = phase * keys.length;
+  const index = Math.min(keys.length - 1, Math.floor(position));
+  const focus = keys[index];
+  const hasInput = activity.inputs.some((row) => row.key === focus);
   return {
     ...activity,
+    kind: hasInput ? activity.kind : ("emit" as const),
+    inputs: hasInput ? activity.inputs : [],
     after: activity.after,
-    phase: progressWithin(time, activity.at, duration),
+    focus,
+    phase,
+    routePhase: position - index,
   };
 }

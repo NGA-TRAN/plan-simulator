@@ -1,28 +1,21 @@
-import type {
-  Aggregate,
-  Row,
-  Stage,
-  Update,
-  Value,
-} from "../../core/physical/types.ts";
+import type { Aggregate, Stage } from "../../core/physical/types.ts";
 import { COLORS, DATA_COLORS, dataInk } from "../../presentation/colors.ts";
 import { progressWithin } from "../../presentation/motion.ts";
 import { AggregateStateView } from "../common/AggregateStateFlow.tsx";
 import { AggregateOperator } from "../lessons/aggregate/AggregateDiagram.tsx";
 import {
   PhysicalTransfer,
-  showRows,
+  PhysicalTable,
   type PhysicalScene,
 } from "./PhysicalBatch.tsx";
 import { PhysicalExchange } from "./PhysicalExchange.tsx";
 import { rows, short } from "./presentation.ts";
-
-const cell = (v: Value) => (v === null ? "NULL" : String(v));
-// Quoting string cells also distinguishes a literal "NULL" from a null key.
-const keyName = (values: Value[]) =>
-  values
-    .map((v) => (typeof v === "string" ? JSON.stringify(v) : cell(v)))
-    .join(", ") || "All";
+import {
+  aggregateExample,
+  contributingRows,
+  groupKey,
+  groupValues,
+} from "./aggregateExample.ts";
 
 const AggregateLane = ({
   stage,
@@ -43,89 +36,91 @@ const AggregateLane = ({
 }) => {
   const { keys, measures, clustering, mode } = op;
   const global = !keys.length;
-  const merging = mode === "Final" || mode === "FinalPartitioned";
+  const merging = mode.startsWith("Final");
   const ended = time >= stage.endAt[p];
-  const inputKey = (row: Row) => keyName(keys.map((k) => row.cells[k]));
-  const groupKey = (row: Row) => keyName(row.cells.slice(0, keys.length));
-  // Partial state slots need not be in expression order. AVG has two of
-  // them; use the actual count and sum, never a reconstructed average.
-  const values = (row: Row, before?: Row) => {
-    return measures.map(({ fn, states }, i) => {
-      const slots = mode === "Partial" ? states : [keys.length + i];
-      const name = slots.length === 2 ? `${fn}(n,Σ)` : fn;
-      const read = (r: Row) => slots.map((s) => cell(r.cells[s])).join(", ");
-      return `${name} ${before ? `${read(before)} → ` : ""}${read(row)}`;
-    });
+  const {
+    groups,
+    sample,
+    work,
+    last,
+    input,
+    pending,
+    key,
+    matching,
+    before,
+    after,
+    returned,
+    lines,
+    contribution,
+  } = aggregateExample(stage, op, p, time);
+  const schema = stage.children[0].node.schema;
+  const limit = Math.floor((width - 50) / 6.2);
+  const action = merging ? "merge" : "update";
+  const heading =
+    !global && !before && input && !merging
+      ? pending
+        ? "Creating"
+        : "Created"
+      : pending
+        ? merging
+          ? "Merging"
+          : "Updating"
+        : input
+          ? merging
+            ? "Merged"
+            : "Updated"
+          : "Returned";
+  const inspectInput = () => {
+    if (!input) return;
+    open(
+      `P${p} · ${input.id} · ${key}`,
+      <>
+        <p>
+          {heading} · {lines.join(" · ")}
+        </p>
+        {before && <p>Before: {groupValues(op, before).join(" · ")}</p>}
+        {after && <p>After: {groupValues(op, after).join(" · ")}</p>}
+        <h3>
+          {merging ? "Partial states" : "Input rows"} for this{" "}
+          {global ? "accumulator" : "key"}
+        </h3>
+        <PhysicalTable schema={schema} data={matching} />
+        {input.rows.length > matching.length && (
+          <details>
+            <summary>Entire batch · {rows(input.rows.length)}</summary>
+            <PhysicalTable schema={schema} data={input.rows} />
+          </details>
+        )}
+      </>,
+    );
   };
-
-  // Only committed snapshots belong in the table. A later input may already
-  // be looking up a key while the last update is still explained below it.
-  let last: Update | undefined;
-  let previous: Update | undefined;
-  let work: Update | undefined;
-  for (const update of stage.updates) {
-    if (update.partition !== p || update.start > time) continue;
-    if (time < update.at) work = update;
-    else if (update.groups) {
-      previous = last;
-      last = update;
-    }
-  }
-  const groups = last?.groups ?? [];
-  const input = work?.input;
-  const incoming = input?.rows.slice(0, 4) ?? [];
-  const lookup = incoming.length ? inputKey(incoming[0]) : undefined;
-  const latest = stage.batches[p].filter((b) => b.at <= time).at(-1);
-  const returned =
-    latest && last && latest.at >= last.at ? latest.rows[0] : undefined;
-  const updated = last?.input?.rows.at(-1);
-  const latestKey = updated && inputKey(updated);
-  const example =
-    returned ?? (updated && groups.find((g) => groupKey(g) === latestKey));
-  const focus = example && groupKey(example);
-  const before = previous?.groups?.find((g) => groupKey(g) === focus);
-  const sample = new Set(groups.slice(0, 4));
-  const match = lookup && groups.find((g) => groupKey(g) === lookup);
-  if (match) sample.add(match);
-  if (example && !returned) sample.add(example);
-
-  // The Basic Operator's source chips are key-only when clusterKey is set.
-  // The numeric field here is the row ordinal, never a coerced state value.
-  const chipKeys = incoming.map(inputKey);
-  const chipKey = (key: string) =>
-    key.length > 9 && chipKeys.includes(key)
-      ? `K${chipKeys.indexOf(key) + 1}`
-      : key;
-  const chips = incoming.map((row, i) => ({
-    kind: "raw" as const,
-    id: row.id,
-    lineage: [row.id],
-    key: chipKey(chipKeys[i]),
-    clusterKey: chipKeys[i],
-    value: i + 1,
-  }));
-  const description = (key: string) =>
-    chipKey(key) === key ? key : `${chipKey(key)}: ${key}`;
+  const chips =
+    input && key
+      ? [
+          {
+            kind: "contribution" as const,
+            key,
+            id: input.id,
+            label: short(`${short(key, 12)} · ${contribution}`, limit),
+            description: `${input.id} · ${key} · ${contribution}`,
+            inspect: inspectInput,
+          },
+        ]
+      : [];
   const phase =
-    work && !reduced
+    pending && work && !reduced
       ? progressWithin(time, work.start, work.at - work.start)
       : 1;
   const total = global
     ? "All rows · no grouping keys"
     : `${groups.length} open ${groups.length === 1 ? "group" : "groups"}`;
-  const action = merging ? "merge" : "update";
-  const activity = input
-    ? action
-    : returned
-      ? "emit"
-      : last?.input
-        ? action
-        : undefined;
-  const calculation = example && values(example, returned ? undefined : before);
-  const countIndex =
-    measures.length === 2 ? measures.findIndex((m) => m.fn === "COUNT") : -1;
-  const primary = countIndex === 0 ? 1 : 0;
-  const limit = Math.floor((width - 44) / 6);
+  const closed = last?.phase === "End of input";
+  const equation = (i: number) => {
+    const line = lines[i];
+    if (!line || line.length <= limit) return line;
+    const result = after && groupValues(op, after)[i];
+    return short(result && input ? `${result} · see input` : line, limit);
+  };
   return (
     <AggregateStateView
       partition={p}
@@ -143,77 +138,75 @@ const AggregateLane = ({
               ? "Active group"
               : "Hash table"
       }
-      colorForKey={() => ({ fill: DATA_COLORS[p], text: COLORS.onData })}
-      groups={[...sample].map((row) => {
-        const key = groupKey(row);
-        const measuresText = values(row).join(" · ");
-        const name = short(
-          description(key),
-          Math.max(7, limit - measuresText.length - 3),
-        );
+      colorForKey={(name) =>
+        name === key
+          ? { fill: DATA_COLORS[p], text: COLORS.onData }
+          : { fill: COLORS.surface, text: COLORS.ink }
+      }
+      groups={sample.map((row) => {
+        const key = groupKey(op, row);
+        const measuresText = groupValues(op, row).join(" · ");
+        const name = short(key, Math.max(7, limit - measuresText.length - 3));
         return {
-          key: chipKey(key),
+          key,
           label: short(`${name} · ${measuresText}`, limit),
           description: `${key} · ${measuresText}`,
           inspect: () =>
-            showRows(
-              open,
+            open(
               `P${p} · ${key} · ${total}`,
-              stage.node.schema,
-              groups,
+              <>
+                <p>{measuresText}</p>
+                <h3>
+                  {merging ? "Partial states merged" : "Input rows processed"}{" "}
+                  for this {global ? "accumulator" : "key"}
+                </h3>
+                <PhysicalTable
+                  schema={schema}
+                  data={contributingRows(stage, op, p, time, key)}
+                />
+                <details>
+                  <summary>All current groups · {groups.length}</summary>
+                  <PhysicalTable schema={stage.node.schema} data={groups} />
+                </details>
+              </>,
             ),
         };
       })}
       empty={
-        ended
+        ended || closed
           ? "Complete"
-          : last?.phase === "Pressure flush"
-            ? "States flushed"
-            : last && !global
-              ? "No open groups"
-              : "Waiting for input"
+          : global
+            ? "Initial accumulator"
+            : last?.phase === "Pressure flush"
+              ? "States flushed"
+              : pending || last
+                ? "No open groups"
+                : "Waiting for input"
       }
-      focus={focus && chipKey(focus)}
-      lookup={lookup && chipKey(lookup)}
+      scalar={global}
+      focus={key}
+      lookup={pending ? key : undefined}
+      lookupLabel={key && short(key, limit - 8)}
       receipt={
-        returned && focus
+        returned && key
           ? short(
-              `${focus} · ${mode === "Partial" ? "state" : "value"} returned`,
+              `${short(key, 12)} · ${mode === "Partial" ? "state" : "value"} returned`,
               limit,
             )
           : undefined
       }
-      activity={activity}
-      fn={measures[primary].fn}
+      activity={input ? action : returned ? "emit" : undefined}
+      fn={measures[0].fn}
       inputRows={chips}
-      onSelect={() =>
-        input &&
-        showRows(
-          open,
-          `P${p} · ${input.id}`,
-          stage.children[0].node.schema,
-          input.rows,
-        )
-      }
+      onSelect={inspectInput}
       calculation={
-        calculation
+        key && lines.length
           ? {
-              title: short(
-                `Last ${returned ? "return" : action} · ${focus}`,
-                limit,
-              ),
-              value: short(
-                countIndex >= 0
-                  ? calculation[primary]
-                  : calculation.join(" · "),
-                limit,
-              ),
-              countUpdate:
-                countIndex >= 0
-                  ? short(calculation[countIndex], limit)
-                  : undefined,
+              title: short(`${heading} · ${key}`, limit),
+              value: equation(0),
+              countUpdate: equation(1),
             }
-          : ended
+          : ended || closed
             ? "Aggregation complete"
             : merging
               ? "Merge partial states"
@@ -222,15 +215,15 @@ const AggregateLane = ({
                 : "Input key → group update"
       }
       explanation={
-        sample.size < groups.length
-          ? `${total} · showing ${sample.size}`
+        sample.length < groups.length
+          ? `${total} · showing ${sample.length}`
           : total
       }
       caption={
-        ended
+        ended || closed
           ? "Input complete"
           : input
-            ? `${merging ? "Merging" : "Reading"} ${rows(input.rows.length)}${lookup ? ` · ${short(description(lookup), 15)}` : ""}`
+            ? `${matching.length} of ${input.rows.length} ${merging ? "states" : "rows"} · ${global ? "all rows" : "one key"}`
             : (last?.phase ?? "Waiting for input")
       }
     />

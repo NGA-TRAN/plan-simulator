@@ -105,8 +105,10 @@ export const AggregatePipelineDiagram = ({
   const exchangeBottom = exchangeTop + (preserveOrder ? 300 : 270);
   const assemblyTop = exchangeTop + (preserveOrder ? 142 : 70);
   const partialTop = exchangeBottom + 95;
+  // Sorted Partial needs room for both the open group and its predecessor's
+  // completion receipt above the calculation box.
   const inputTop =
-    partialTop + (sorted ? 210 : run.config.pressure ? 280 : 400);
+    partialTop + (sorted ? 230 : run.config.pressure ? 280 : 400);
   const inputBottom = inputTop + 180;
   const mergeInputX = (output: number, input: number) =>
     laneX(output, 3) - 84 + (168 * (input + 0.5)) / run.config.partitions;

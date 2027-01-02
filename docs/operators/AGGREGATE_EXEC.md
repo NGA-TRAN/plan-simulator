@@ -345,6 +345,21 @@ pressure flush or EOF. A receipt is an explanation of completed output, not an
 extra live group. Boxes have additional space for this explanation while batch
 sizes, input/output events and counters keep their existing meaning.
 
+In Basic Operators a boundary may also finish keys absent from the new batch.
+Those keys get their own completion explanations, without a path from an
+unrelated input. Chips are visible even at the first instant of a lookup.
+
+In Query Plans the example follows the first key in the current physical input
+batch. The chip summarizes **all** rows or partial states for that key in this
+batch, not just adjacent ones. Inspect the chip for these inputs, or the
+highlighted entry for the inputs processed for that group since the last
+pressure flush. A pending lookup shows the previously committed group; only
+the committed snapshot or returned row supplies the new value. When there
+are more than five groups the sample keeps the matching entry visible.
+A global aggregate has one accumulator, not a new group named “All”.
+The curated plans use their own batch summaries, including weighted ride
+counts. These are illustrations, not per-row traces of native execution.
+
 Highlights use the playback clock, last at most 1.2 synthetic units and finish by
 the next input, output or lifecycle event in that partition. The pressure exercise
 therefore shows every batch key within its existing 0.8-unit hold. Seeking and
