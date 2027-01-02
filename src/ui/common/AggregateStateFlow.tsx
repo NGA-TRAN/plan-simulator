@@ -24,7 +24,11 @@ import {
   RoutingPaths,
   SourceRowChips,
 } from "./AggregateStateParts.tsx";
-import type { DisplayGroup, KeyColor } from "./AggregateStateParts.tsx";
+import type {
+  Contribution,
+  DisplayGroup,
+  KeyColor,
+} from "./AggregateStateParts.tsx";
 
 type Placement = {
   partition: number;
@@ -56,21 +60,7 @@ export const AggregateStateFlow = ({
   pendingPressure: boolean;
 }) => {
   const activity = aggregateActivity(run, time, partition);
-  const keys = [
-    ...new Set(
-      (activity?.inputs.length
-        ? activity.inputs
-        : (activity?.outputs ?? [])
-      ).map((row) => row.key),
-    ),
-  ];
-  const focus =
-    keys[
-      Math.min(
-        keys.length - 1,
-        Math.floor((activity?.phase ?? 0) * keys.length),
-      )
-    ];
+  const focus = activity?.focus;
   const state = activity?.after.find((group) => group.key === focus);
   const previous = activity?.before.find((group) => group.key === focus);
   const output = activity?.outputs.find((row) => row.key === focus);
@@ -174,13 +164,13 @@ export const AggregateStateFlow = ({
       }
       receipt={
         output && state && !groups.some((g) => g.key === focus)
-          ? `${aggregateKeyLabel(focus)} ${output.kind === "state" ? "state emitted" : stations ? "done" : "complete"} · ${reason}`
+          ? `${aggregateKeyLabel(output.key)} ${output.kind === "state" ? "state emitted" : stations ? "done" : "complete"} · ${reason}`
           : undefined
       }
       activity={activity?.kind}
       inputRows={activity?.inputs ?? []}
       phase={activity?.phase ?? 0}
-      routePhase={activity ? (activity.phase * keys.length) % 1 : 0}
+      routePhase={activity?.routePhase}
       calculation={calculation()}
       finalize={finalCalculation}
       explanation={
@@ -223,11 +213,14 @@ export const AggregateStateView = ({
   empty,
   focus,
   receipt,
+  receiptKey = focus,
   activity,
   inputRows,
   phase,
   routePhase = phase,
   lookup: incomingKey,
+  scalar = false,
+  lookupLabel = incomingKey,
   fn,
   calculation,
   finalize,
@@ -242,11 +235,14 @@ export const AggregateStateView = ({
   empty: string;
   focus?: string;
   receipt?: string;
+  receiptKey?: string;
   activity?: "update" | "merge" | "emit";
-  inputRows: AggregateRow[];
+  inputRows: (AggregateRow | Contribution)[];
   phase: number;
   routePhase?: number;
   lookup?: string;
+  scalar?: boolean;
+  lookupLabel?: string;
   fn: AggregateRun["config"]["fn"];
   calculation: Calculation;
   finalize?: string;
@@ -262,19 +258,24 @@ export const AggregateStateView = ({
   const focusIndex = groups.findIndex((group) => group.key === lookup);
   // A connected input can arrive while the preceding output receipt is
   // visible. Don't point a new lookup at a group that has already closed.
-  const newKey = incomingKey !== undefined && focusIndex < 0;
+  const newKey = !scalar && incomingKey !== undefined && focusIndex < 0;
   const nextSlot =
     groups.length +
     (newKey && receipt ? 1 : 0) +
     (newKey && !groups.length ? 1 : 0);
-  const targetY = rowY(focusIndex < 0 ? nextSlot : focusIndex) + 9;
+  const targetY =
+    scalar && !groups.length
+      ? top + 47
+      : rowY(focusIndex < 0 ? nextSlot : focusIndex) + 9;
   const sourceY = bottom - AGGREGATE_LAYOUT.sourceOffsetFromBottom;
   const calculationY = bottom - AGGREGATE_LAYOUT.calculationOffsetFromBottom;
   const sourceX = (index: number) =>
     x - width / 2 + 5 + ((width - 10) * (index + 0.5)) / inputRows.length;
   return (
     <g
-      data-state-kind={activeGroup ? "active-group" : "hash-table"}
+      data-state-kind={
+        scalar ? "accumulator" : activeGroup ? "active-group" : "hash-table"
+      }
       data-state-partition={partition}
       data-pressure-pending={pendingPressure}
       data-aggregate-activity={activity ?? "idle"}
@@ -345,6 +346,7 @@ export const AggregateStateView = ({
         empty={empty}
         focus={focus}
         receipt={receipt}
+        receiptKey={receiptKey}
         x={x}
         top={top}
         rowWidth={rowWidth}
@@ -359,7 +361,7 @@ export const AggregateStateView = ({
           fill={COLORS.muted}
           fontSize={11}
         >
-          New key · {lookup}
+          New key · {lookupLabel}
         </text>
       )}
       <CalculationBox
@@ -372,7 +374,11 @@ export const AggregateStateView = ({
       />
       <text
         x={x}
-        y={bottom - AGGREGATE_LAYOUT.finalizeOffsetFromBottom}
+        y={
+          inputRows[0]?.kind === "contribution"
+            ? calculationY - 12
+            : bottom - AGGREGATE_LAYOUT.finalizeOffsetFromBottom
+        }
         textAnchor="middle"
         className="aggregate-activity-small"
         data-aggregate-finalize={finalize ? "true" : undefined}
@@ -382,7 +388,6 @@ export const AggregateStateView = ({
       <SourceRowChips
         inputRows={inputRows}
         focus={lookup}
-        phase={phase}
         width={width}
         sourceY={sourceY}
         clipId={`${id}-entry`}
