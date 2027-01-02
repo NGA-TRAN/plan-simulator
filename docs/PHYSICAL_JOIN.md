@@ -27,10 +27,23 @@ DataFusion 56.0.0, revision `7e7ae72a820e2bf87da1205b96639fba334ed2f7`:
 The clock is illustrative. A batch or EOF arrives one transfer after
 departure; one work step commits collection, indexing, probing or finalization.
 An exchange can accumulate earlier, but the probe edge cannot depart before
-its index is ready. Returns are spaced by at least one stride. Pending rows
-include completed batches awaiting departure, not just the coalescer tail.
+its index is ready. Returns are spaced by at least one stride. `buffered`
+contains only rows still being assembled. `readyRows` contains rows in
+completed batches awaiting departure, using the shared model's actual
+assembly boundaries, not a division by the batch target. A batch leaves
+that queue when it is returned, before the downstream transfer completes.
 The match counter excludes unmatched build rows. These events do not claim
 native polling order, backpressure or measured timing.
+
+In the overview, solid arrows connect each probe input to its output lane;
+dotted lines point from the build to the lanes that use its index. In
+details, collecting a batch does not add its rows to the retained table
+until the update commits. `#1`, `#2`, etc. identify rows in one build
+table, not hash buckets or output columns. The preview can pin a matching
+row beyond the first five. Inspect the build for the full logical index,
+or the probe for each committed lookup, including misses and duplicates.
+References come from the shared join model before projection. A pending
+probe never borrows a previous batch's matches.
 
 [Focused tests](../tests/core/physicalJoin.test.ts) include the documented
 native Int32 CollectLeft case (`target_partitions=1`, `batch_size=4`,

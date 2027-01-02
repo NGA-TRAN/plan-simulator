@@ -215,7 +215,7 @@ export function describePhysical(run: PhysicalRun) {
       op === "RepartitionExec"
         ? 138 + routingHeight
         : op === "HashJoinExec"
-          ? 160
+          ? 160 + routingHeight
           : op === "FilterExec"
             ? 138
             : 98;

@@ -1,17 +1,22 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { JoinConfig, JoinState } from "../../../core/hashJoin.ts";
+import type { JoinState } from "../../../core/hashJoin.ts";
 import type { HashJoinRun } from "../../../core/hashJoinRecording.ts";
 import { DataTable } from "../../common/OperatorFrame.tsx";
 import { HashJoinFlow } from "./HashJoinFlow.tsx";
 import { joinOutputColumns, joinOutputRecords } from "./hashJoinDisplay.ts";
+import { joinSourceIds } from "./joinSourceIds.ts";
 
 export const JoinResultTable = ({
   state,
-  type,
+  run,
+  time,
+  showSources = false,
 }: {
   state: JoinState;
-  type: JoinConfig["type"];
+  run: HashJoinRun;
+  time: number;
+  showSources?: boolean;
 }) => (
   <>
     <h2>Joined rows</h2>
@@ -20,15 +25,19 @@ export const JoinResultTable = ({
       {state.outputs.flat().length === 1 ? "row" : "rows"} returned so far. L/R
       IDs label source rows; they are not extra output columns.
     </p>
-    {state.outputs.map((rows, p) => (
-      <section key={p}>
-        <h3>Output P{p}</h3>
-        <DataTable
-          columns={joinOutputColumns(type)}
-          rows={joinOutputRecords(rows, type)}
-        />
-      </section>
-    ))}
+    {state.outputs.map((rows, p) => {
+      const sources = joinSourceIds(rows, run, time);
+      return (
+        <section key={p}>
+          <h3 title={showSources ? undefined : sources}>Output P{p}</h3>
+          {showSources && sources && <p>{sources}</p>}
+          <DataTable
+            columns={joinOutputColumns(run.config.type)}
+            rows={joinOutputRecords(rows, run.config.type)}
+          />
+        </section>
+      );
+    })}
   </>
 );
 
@@ -56,7 +65,7 @@ export const HashJoinScene = ({
             ? "One build, shared by every probe"
             : "One table per pair of input partitions"
       }
-      results={<JoinResultTable state={state} type={config.type} />}
+      results={<JoinResultTable state={state} run={run} time={time} />}
       inspect={inspect}
       retained={state.tables.flat().length}
       probed={state.probed.flat().length}

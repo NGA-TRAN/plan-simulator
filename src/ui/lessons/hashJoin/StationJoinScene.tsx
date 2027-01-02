@@ -19,6 +19,7 @@ import { BUILD, joinLayout, PROBE } from "./hashJoinLayout.ts";
 type Props = {
   join: PreparedHashJoin & { run: NonNullable<PreparedHashJoin["run"]> };
   state: NonNullable<ReturnType<typeof hashJoinFrame>["snapshot"]>;
+  working: NonNullable<ReturnType<typeof hashJoinFrame>["working"]>;
   time: number;
   target: number;
   /** Connected plans own the transfer intervals. Never queue future inputs. */
@@ -29,9 +30,18 @@ type Props = {
 const rowsOf = (batches: readonly PlanBatch[]) =>
   batches.flatMap((b) => b.rows);
 
-function bufferPreview({ join, state, transfer }: Props, p: number) {
+// The curated join has one station per probe key. Its last input row
+// corresponds to the last buffered match once the lookup commits.
+const example = (batch: PlanBatch) => batch.rows.at(-1)!;
+
+function bufferPreview(
+  { join, state, transfer }: Props,
+  p: number,
+  current?: PlanBatch,
+) {
   const rows = state.buffered[p];
   if (transfer && rows.length) {
+    if (current) return "Earlier matches";
     const { name, trips } = rows.at(-1)!.cells;
     return `${name} · ${trips} trips`;
   }
@@ -47,10 +57,9 @@ function bufferPreview({ join, state, transfer }: Props, p: number) {
   return "Batch returned";
 }
 
-/** Adapt the batch model to the same build/probe layout as the row examples.
- * Only the latest lookup is highlighted; returns use the join's own clock. */
+/** Adapt the batch model to the same build/probe layout as the row examples. */
 export const StationJoinScene = (props: Props) => {
-  const { join, state, time, target, inspect, transfer } = props;
+  const { join, state, working, time, target, inspect, transfer } = props;
   const id = useId().replace(/:/g, "");
   const reduced = useReducedMotion();
   const { plan, run, columns } = join;
@@ -58,26 +67,41 @@ export const StationJoinScene = (props: Props) => {
   const lanes = run.parts.map((_, p) => {
     const build = rowsOf(state.build[p]);
     const probe = rowsOf(state.probe[p]);
+    const current = working.probe.find(
+      ({ partition }) => partition === p,
+    )?.batch;
     const latest = state.probe[p].at(-1);
+    const input = current ?? latest;
+    const sample = transfer && input ? example(input) : undefined;
     const matches = state.lookups[p].at(-1)?.matches ?? [];
     const buildIds = matches.flatMap((m) => m.buildIds);
     const key = plan.probe.key;
-    const match = latest
-      ? latest.rows
-          .map(
-            (row, i) =>
-              `${row.cells[key]} → ${matches[i].buildIds.join(", ") || "no match"}`,
-          )
-          .join(" · ")
-      : "No lookup yet";
-    const progress =
-      latest && !state.ended[p]
-        ? progressWithin(
-            time,
-            latest.at,
-            transfer ? 0.8 : MOTION.hashJoin.probe,
-          )
-        : 1;
+    let lookupIds = buildIds;
+    let match = "No lookup yet";
+    if (sample) {
+      lookupIds = current
+        ? []
+        : matches.find((m) => m.probeId === sample.id)!.buildIds;
+      match = current
+        ? `Looking up ${sample.cells[key]}`
+        : `${sample.cells[key]} → ${lookupIds.join(", ") || "no match"}`;
+    } else if (latest) {
+      match = latest.rows
+        .map(
+          (row, i) =>
+            `${row.cells[key]} → ${matches[i].buildIds.join(", ") || "no match"}`,
+        )
+        .join(" · ");
+    }
+    // ProbeLane draws input → lookup in the first half, then lookup → buffer.
+    let progress = 1;
+    if (current?.start !== undefined)
+      progress =
+        progressWithin(time, current.start, current.at - current.start) / 2;
+    else if (latest && !state.ended[p])
+      progress = transfer
+        ? 0.5 + progressWithin(time, latest.at, MOTION.hashJoin.output) / 2
+        : progressWithin(time, latest.at, MOTION.hashJoin.probe);
     const ready = state.buildReady[p];
     const indexing = !ready && time >= run.build.endAt[p];
     const buildStatus = ready
@@ -92,11 +116,18 @@ export const StationJoinScene = (props: Props) => {
           ids: [row.id],
         }))
       : [];
-    const status = state.ended[p]
-      ? "probe EOF"
-      : state.probeReady[p]
-        ? "streaming probe"
-        : "waiting for build";
+    let status = state.probeReady[p] ? "streaming probe" : "waiting for build";
+    if (state.ended[p])
+      status = transfer ? "probe EOF · latest batch" : "probe EOF";
+    else if (transfer && input) {
+      const count = input.rows.length;
+      status = `${current ? "Probing" : "Latest batch ·"} ${count} ${count === 1 ? "row" : "rows"}`;
+    }
+    // The compact table may only fit one key before the overflow count.
+    const matched = transfer && build.find((r) => r.id === lookupIds[0]);
+    const chipRows = matched
+      ? [matched, ...build.filter((r) => r !== matched)]
+      : build;
     const buffered = state.buffered[p];
     const batches = state.outputs[p];
     const output = rowsOf(batches);
@@ -107,9 +138,13 @@ export const StationJoinScene = (props: Props) => {
     return {
       p,
       build,
+      chipRows,
       probe,
+      current,
       latest,
+      sample,
       buildIds,
+      lookupIds,
       match,
       progress,
       ready,
@@ -199,10 +234,11 @@ export const StationJoinScene = (props: Props) => {
               ({
                 p,
                 build,
+                chipRows,
                 ready,
                 indexing,
                 buildStatus,
-                buildIds,
+                lookupIds,
                 index,
                 progress,
               }) => (
@@ -225,8 +261,8 @@ export const StationJoinScene = (props: Props) => {
                     value: String(cells.name),
                   }))}
                   index={index}
-                  active={new Set(progress < 1 ? buildIds : [])}
-                  chips={build.map((row) => ({
+                  active={new Set(progress < 1 ? lookupIds : [])}
+                  chips={chipRows.map((row) => ({
                     text: `${row.cells[plan.build.key]}:${row.id}`,
                   }))}
                   summary={buildStatus}
@@ -256,19 +292,19 @@ export const StationJoinScene = (props: Props) => {
               ({
                 p,
                 probe,
+                current,
                 latest,
+                sample,
                 status,
                 build,
                 buildIds,
+                lookupIds,
                 match,
                 progress,
                 buffered,
                 output,
               }) => {
                 const buffer = bufferCaption(buffered.length, target);
-                // Show the same example through input, lookup and buffered
-                // output. The inspector retains the complete probe batch.
-                const sample = latest?.rows.at(-1)?.cells;
                 return (
                   <ProbeLane
                     key={p}
@@ -278,32 +314,38 @@ export const StationJoinScene = (props: Props) => {
                     height={layout.cardHeight}
                     compact={compact}
                     status={status}
-                    detail={match}
-                    count={probe.length}
+                    detail={
+                      sample ? `${status} · ${sample.id} · ${match}` : match
+                    }
+                    count={
+                      probe.length +
+                      (compact && current ? current.rows.length : 0)
+                    }
                     input={
-                      transfer && sample
-                        ? `${sample[plan.probe.key]} · ${sample.trips} trips`
+                      sample
+                        ? `${sample.cells[plan.probe.key]} · ${sample.cells.trips} trips`
                         : latest
                           ? `${latest.id} · ref: ${latest.rows.map((r) => r.cells.ref).join(", ")}`
                           : "Still upstream"
                     }
                     label={`P${p} index · hash(${plan.probe.key})`}
-                    match={
-                      transfer && sample
-                        ? `${sample[plan.probe.key]} → ${buildIds.at(-1) ?? "no match"}`
-                        : match
-                    }
+                    match={match}
                     progress={reduced ? 1 : progress}
-                    showOutput={buildIds.length > 0}
+                    showOutput={lookupIds.length > 0}
                     result={{
                       held: buffered.length,
                       target,
-                      value: bufferPreview(props, p),
+                      value: bufferPreview(props, p, current),
                     }}
                     chips={
-                      latest?.rows.map((r) => ({
-                        text: `${transfer ? "id" : plan.probe.key} ${r.cells[plan.probe.key]}`,
-                      })) ?? []
+                      sample
+                        ? [
+                            { text: `id ${sample.cells[plan.probe.key]}` },
+                            { text: current ? "Probing" : "Latest" },
+                          ]
+                        : (latest?.rows.map((r) => ({
+                            text: `${plan.probe.key} ${r.cells[plan.probe.key]}`,
+                          })) ?? [])
                     }
                     summary={state.probeReady[p] ? buffer : status}
                     open={() =>
@@ -312,21 +354,38 @@ export const StationJoinScene = (props: Props) => {
                           <h2>
                             Probe P{p} · {status}
                           </h2>
+                          {current && (
+                            <StationRows
+                              title={`Current probe batch · ${current.id}`}
+                              columns={plan.probe.columns}
+                              rows={current.rows}
+                            />
+                          )}
                           <StationRows
                             title={buffer}
                             columns={columns}
                             rows={buffered}
                           />
-                          <StationRows
-                            title="Latest probe batch"
-                            columns={plan.probe.columns}
-                            rows={latest?.rows ?? []}
-                          />
-                          <StationRows
-                            title={`Matching build rows · ${match}`}
-                            columns={plan.build.columns}
-                            rows={build.filter((r) => buildIds.includes(r.id))}
-                          />
+                          {(latest || !transfer) && (
+                            <>
+                              <StationRows
+                                title={
+                                  transfer
+                                    ? `Latest completed probe batch · ${latest!.id}`
+                                    : "Latest probe batch"
+                                }
+                                columns={plan.probe.columns}
+                                rows={latest?.rows ?? []}
+                              />
+                              <StationRows
+                                title={`Matching build rows · ${transfer ? latest!.id : match}`}
+                                columns={plan.build.columns}
+                                rows={build.filter((r) =>
+                                  buildIds.includes(r.id),
+                                )}
+                              />
+                            </>
+                          )}
                           <StationRows
                             title="Returned rows"
                             columns={columns}
@@ -392,7 +451,8 @@ export const StationJoinScene = (props: Props) => {
                         </clipPath>
                         <g clipPath={`url(#${clip})`}>
                           {moving.map(({ batch: { batch }, y }) => {
-                            const first = batch.rows[0];
+                            const row =
+                              side === "probe" ? example(batch) : batch.rows[0];
                             return (
                               <DataBatch
                                 key={batch.id}
@@ -424,8 +484,8 @@ export const StationJoinScene = (props: Props) => {
                                   textAnchor="middle"
                                   fontSize="11"
                                 >
-                                  {first.id} · {first.cells[key]} ·{" "}
-                                  {first.cells[value]}
+                                  {row.id} · {row.cells[key]} ·{" "}
+                                  {row.cells[value]}
                                 </text>
                               </DataBatch>
                             );

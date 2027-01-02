@@ -16,6 +16,7 @@ import {
 } from "./hashJoinDisplay.ts";
 import { BUILD, PROBE } from "./hashJoinLayout.ts";
 import type { JoinColumn, JoinLayout } from "./hashJoinLayout.ts";
+import { joinSourceIds } from "./joinSourceIds.ts";
 
 type ActivityProps = {
   id: string;
@@ -367,19 +368,21 @@ export const LessonProbeLane = ({
   const result = probeResult(state, p, run.config);
   const buffered = state.buffered[p];
   const caption = bufferCaption(buffered.length, run.config.outputBatchSize);
-  const detail = result.remainder.length
+  const lastLookup = lookup
+    ? `Last lookup · ${lookup.row.id}: ${lookup.row.key ?? "NULL"}, ${lookup.row.value} → hash(key) → ${lookup.buildIds.join(", ") || "no match"}`
+    : "No lookup yet";
+  const remainder = result.remainder.length
     ? `After probe EOF → build rows ${result.remainder.map((row) => row.left?.id).join(", ")}`
-    : lookup
-      ? `${lookup.row.id}: ${lookup.row.key ?? "NULL"}, ${lookup.row.value} → hash(key) → ${lookup.buildIds.join(", ") || "no match"}`
-      : status;
+    : undefined;
   const open = () =>
     inspect(
       <>
         <h2>Probe P{p}</h2>
-        <p>{detail}</p>
         <p>
-          {label} index · {count} rows probed · {rows.length} rows out
+          {shared ? "Shared build" : "Build"} P{table} · {count} probed ·{" "}
+          {rows.length} returned
         </p>
+        <p>{lastLookup}</p>
         <h3>Matching build rows for the last lookup</h3>
         <DataTable
           columns={["id", "key", "value"]}
@@ -389,14 +392,17 @@ export const LessonProbeLane = ({
         />
         <h3>{caption}</h3>
         <p>
-          These rows are still inside the join. Only returned batches count as
-          output.
+          Only returned batches count as output. Source IDs follow table order:
+          L|R, with “-” for a side not returned.
         </p>
+        {!!buffered.length && <p>{joinSourceIds(buffered, run, time)}</p>}
         <DataTable
           columns={joinOutputColumns(run.config.type)}
           rows={joinOutputRecords(buffered, run.config.type)}
         />
-        <h3>Returned rows</h3>
+        <h3>Returned rows · Output P{p}</h3>
+        {remainder && <p>{remainder}</p>}
+        {!!rows.length && <p>{joinSourceIds(rows, run, time)}</p>}
         <DataTable
           columns={joinOutputColumns(run.config.type)}
           rows={joinOutputRecords(rows, run.config.type)}
@@ -420,7 +426,13 @@ export const LessonProbeLane = ({
       height={layout.cardHeight}
       compact={compact}
       open={open}
-      detail={detail}
+      detail={
+        remainder
+          ? `${lastLookup} · ${remainder}`
+          : lookup
+            ? lastLookup
+            : status
+      }
       status={status}
       count={count}
       result={{

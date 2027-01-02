@@ -367,7 +367,8 @@ export function joinRideFocus(run: JoinPreview, time: number) {
 }
 
 export function joinPreviewFrame(run: JoinPreview, time: number) {
-  const join = hashJoinFrame(run.operator, time).snapshot!;
+  const frame = hashJoinFrame(run.operator, time);
+  const join = frame.snapshot!;
   const flights = run.transfers.filter((b) => b.at <= time && time < b.until);
   const parts = run.ready.map((ready, p) => {
     const rows = {
@@ -411,6 +412,7 @@ export function joinPreviewFrame(run: JoinPreview, time: number) {
       e.node === "result" && e.at <= time ? (e.output?.values ?? []) : [],
     ),
     join,
+    working: frame.working!,
     flights,
     parts,
     matched: total("matched"),

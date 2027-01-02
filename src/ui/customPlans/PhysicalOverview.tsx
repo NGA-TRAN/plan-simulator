@@ -11,7 +11,7 @@ import {
 } from "../../presentation/colors.ts";
 import { InspectMark } from "../common/Inspection.tsx";
 import { OutputBuffer } from "../common/OutputBuffer.tsx";
-import { HashRoutes } from "../fullPlans/PeakDiagram.tsx";
+import { HashRoutes, routingHeight } from "../fullPlans/PeakDiagram.tsx";
 import { PlanViewport, type PlanControls } from "../fullPlans/PlanViewport.tsx";
 import type { OpenInspector } from "../fullPlans/usePlanInspector.tsx";
 import { PhysicalTransfer } from "./PhysicalBatch.tsx";
@@ -35,7 +35,9 @@ function lane(stage: Stage, p: number, time: number) {
   const sent = stage.batches[p].filter((b) => b.at <= time);
   const returned = sent.reduce((n, b) => n + b.rows.length, 0);
   const ended = stage.endAt[p] <= time;
-  const held = latest?.buffered?.length ?? 0;
+  const buffered = latest?.buffered?.length ?? 0;
+  const ready = latest?.readyRows?.length ?? 0;
+  const held = buffered + ready;
   function status() {
     switch (op.operator) {
       case "DataSourceExec":
@@ -87,6 +89,8 @@ function lane(stage: Stage, p: number, time: number) {
     ended,
     work,
     returned,
+    buffered,
+    ready,
     action: status(),
     held:
       op.operator === "HashJoinExec" ||
@@ -96,6 +100,72 @@ function lane(stage: Stage, p: number, time: number) {
         : undefined,
   };
 }
+
+// Each child spans its own subtree, but the join's output spans both.
+// Dotted links identify the index; only solid paths carry probe input.
+const JoinRoutes = ({
+  stage,
+  boxes,
+  center,
+}: {
+  stage: Stage;
+  boxes: PhysicalDescription["boxes"];
+  center: (s: Stage, p: number) => number;
+}) => {
+  const { op } = stage.node;
+  if (op.operator !== "HashJoinExec") return null;
+  const { x, height } = boxes.get(stage)!;
+  return (
+    <g transform={`translate(0 ${height - 28})`} textAnchor="middle">
+      {stage.children.map((child, i) => {
+        const build = i === 0;
+        const shared = build && op.mode === "CollectLeft";
+        const inputX = (p: number) =>
+          boxes.get(child)!.x - x + center(child, p);
+        return (
+          <g key={i}>
+            {child.batches.map((_, p) => (
+              <text
+                key={p}
+                x={inputX(p)}
+                y={18}
+                fontWeight={600}
+                fill={build ? COLORS.ink : dataInk(PARTITION_COLORS[p])}
+              >
+                {build ? "Build" : "Probe"} P{p}
+                {shared ? " · shared index" : ""}
+              </text>
+            ))}
+            {stage.batches.map((_, p) => {
+              const from = inputX(shared ? 0 : p);
+              const to = center(stage, p) - (build ? 24 : 0);
+              const mid = -routingHeight / 2;
+              const color = build ? COLORS.edge : dataInk(PARTITION_COLORS[p]);
+              return (
+                <g key={p}>
+                  <path
+                    data-probe-route={build ? undefined : p}
+                    d={`M${from} 0 C${from} ${mid} ${to} ${mid} ${to} ${-routingHeight}`}
+                    fill="none"
+                    stroke={color}
+                    strokeDasharray={build ? "4 4" : undefined}
+                    strokeWidth={build ? 1.5 : 2}
+                  />
+                  {!build && (
+                    <path
+                      d={`M${to} ${-routingHeight - 3}l-5 8h10z`}
+                      fill={color}
+                    />
+                  )}
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
+    </g>
+  );
+};
 
 type Props = PlanControls<string> & {
   description: PhysicalDescription;
@@ -245,7 +315,9 @@ export const PhysicalOverview = ({
                         P{p} · {l.action}
                       </text>
                       <text y={40} fontSize={12}>
-                        {rows(l.returned)} returned{l.ended ? " · Done" : ""}
+                        {rows(l.returned)} returned
+                        {l.ready > 0 && ` · ${l.ready} ready`}
+                        {l.ended ? " · Done" : ""}
                       </text>
                       {l.held !== undefined && (
                         <OutputBuffer
@@ -253,7 +325,7 @@ export const PhysicalOverview = ({
                           y={52}
                           height={30}
                           width={pitch - 32}
-                          held={l.held}
+                          held={l.buffered}
                           target={batchSize}
                         >
                           <title>Rows held in the output buffer</title>
@@ -261,23 +333,9 @@ export const PhysicalOverview = ({
                       )}
                     </g>
                   ))}
-                  {op === "HashJoinExec" &&
-                    stage.children.map((child, i) => (
-                      <text
-                        key={i}
-                        x={
-                          boxes.get(child)!.x - x + boxes.get(child)!.width / 2
-                        }
-                        y={h - 10}
-                        fontWeight={600}
-                        textAnchor="middle"
-                      >
-                        {i === 0 ? "Build" : "Probe"} · {child.node.partitions}{" "}
-                        {child.node.partitions === 1
-                          ? "partition"
-                          : "partitions"}
-                      </text>
-                    ))}
+                  {op === "HashJoinExec" && (
+                    <JoinRoutes {...{ stage, boxes, center }} />
+                  )}
                   {op === "RepartitionExec" && (
                     <g transform={`translate(0 ${h - 5})`}>
                       <HashRoutes

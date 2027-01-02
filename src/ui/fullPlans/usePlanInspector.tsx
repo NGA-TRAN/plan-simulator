@@ -26,7 +26,11 @@ export function usePlanInspector(pause: () => void, active = true) {
       ref={ref}
       aria-labelledby={titleId}
       onKeyDown={(e) => e.stopPropagation()}
-      onClose={() => setPanel(undefined)}
+      onClose={(event) => {
+        // Switching from a probe to its build can reopen the dialog before
+        // the browser delivers the previous panel's queued close event.
+        if (!event.currentTarget.open) setPanel(undefined);
+      }}
     >
       <div className="fp-heading">
         <h2 id={titleId}>{panel?.title}</h2>

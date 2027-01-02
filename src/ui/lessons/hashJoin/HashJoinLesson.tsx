@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useRef, useState } from "react";
 import { LessonHost } from "../../common/lessonHost.ts";
 import type { ReactNode } from "react";
 import { DEFAULT_JOIN } from "../../../core/hashJoin.ts";
-import type { JoinConfig } from "../../../core/hashJoin.ts";
+import type { JoinConfig, JoinRow } from "../../../core/hashJoin.ts";
 import { hashJoinMilestones } from "../../../core/hashJoinMilestones.ts";
 import { hashJoinRunFromDataFusion } from "../../../core/hashJoinRecording.ts";
 import { lessonSnapshot } from "../../../core/lessonTrace.ts";
@@ -17,6 +17,7 @@ import { HashJoinGuide } from "./HashJoinGuide.tsx";
 import { HashJoinScene, JoinResultTable } from "./HashJoinScene.tsx";
 import { HashJoinSettings } from "./HashJoinSettings.tsx";
 import { joinOutputColumns, joinOutputRecords } from "./hashJoinDisplay.ts";
+import { joinSourceIds } from "./joinSourceIds.ts";
 import { StationJoin } from "./StationJoin.tsx";
 
 const examples = [
@@ -32,6 +33,20 @@ const scenario = (example: Example, config: JoinConfig): JoinConfig => ({
   dynamicFilter: example === "dynamic" ? "in-list" : undefined,
   filterConsumer: true,
 });
+
+const JoinInputTable = ({ parts }: { parts: JoinRow[][] }) => (
+  <>
+    <p>
+      {parts
+        .map(
+          (rows, p) =>
+            `P${p}: ${rows.map((row) => row.id).join(", ") || "empty"}`,
+        )
+        .join(" · ")}
+    </p>
+    <DataTable columns={["id", "key", "value"]} rows={parts.flat()} />
+  </>
+);
 
 export const HashJoinLesson = ({
   picker,
@@ -142,28 +157,23 @@ export const HashJoinLesson = ({
           <>
             <h2>Two independent inputs</h2>
             <h3>Left upstream · build</h3>
-            <DataTable
-              columns={["id", "key", "value"]}
-              rows={run.left.flat()}
-            />
+            <JoinInputTable parts={run.left} />
             <h3>Right upstream · probe</h3>
-            <DataTable
-              columns={["id", "key", "value"]}
-              rows={run.right.flat()}
-            />
+            <JoinInputTable parts={run.right} />
             <h2>Buffered inside the join</h2>
             {state.buffered.map((rows, p) => (
               <section key={p}>
                 <h3>
                   P{p} · {rows.length} / {config.outputBatchSize}
                 </h3>
+                {!!rows.length && <p>{joinSourceIds(rows, run, time)}</p>}
                 <DataTable
                   columns={joinOutputColumns(config.type)}
                   rows={joinOutputRecords(rows, config.type)}
                 />
               </section>
             ))}
-            <JoinResultTable state={state} type={config.type} />
+            <JoinResultTable state={state} run={run} time={time} showSources />
           </>
         );
       }}
