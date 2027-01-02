@@ -657,6 +657,7 @@ const PlanPane = ({
           <PeakFocus
             key={layout}
             zoomView={plan}
+            playing={player.playing}
             {...{ run, node, frame, snapshot, inspect, open, back, reduced }}
             switchOperator={(id) => {
               selectNode(id);

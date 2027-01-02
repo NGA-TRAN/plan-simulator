@@ -60,6 +60,7 @@ export const PeakAggregate = ({
   partition,
   width,
   bottom,
+  totals,
   event,
   previous,
   input,
@@ -72,6 +73,7 @@ export const PeakAggregate = ({
   partition: number;
   width: number;
   bottom: number;
+  totals: { inputRows: number; outputRows: number };
   event?: PeakEvent;
   previous?: PeakEvent;
   input?: PeakEvent;
@@ -106,6 +108,17 @@ export const PeakAggregate = ({
       ? calculation(fn, lastKey, event.input, prior(lastKey), lastResult)
       : undefined;
   const activeGroup = node.clustering !== "None";
+  const stateCount = (n: number) =>
+    `${number(n)} ${fn === "COUNT" ? "partial count" : "MAX state"}${n === 1 ? "" : "s"}`;
+  function emptyLabel() {
+    if (event?.ended) {
+      if (!merging) return "Complete";
+      return `${stateCount(totals.inputRows)} → ${number(totals.outputRows)} ${totals.outputRows === 1 ? "group" : "groups"}`;
+    }
+    if (event?.pressureFlush) return "Table cleared · 0 groups";
+    if (!arriving) return "Waiting for input";
+    return merging ? `Merging ${stateCount(arriving.rows)}` : "No open groups";
+  }
   const reason = event?.pressureFlush
     ? "pressure"
     : event?.ended
@@ -224,7 +237,11 @@ export const PeakAggregate = ({
         }
       : event?.ended
         ? "Aggregation complete"
-        : "Input key → group update";
+        : merging
+          ? fn === "COUNT"
+            ? "Add partial counts for each group"
+            : "Take the maximum for each group"
+          : "Input key → group update";
   return (
     <AggregateStateView
       {...{
@@ -237,6 +254,7 @@ export const PeakAggregate = ({
         focus,
         lookup,
       }}
+      lookupLabel={merging && first ? groupName(first) : lookup}
       receiptKey={returned && lastKey}
       phase={arriving ? phase : 1}
       x={0}
@@ -263,18 +281,12 @@ export const PeakAggregate = ({
           inspect: () => inspectGroup(row),
         };
       })}
-      empty={
-        event?.ended
-          ? "Complete"
-          : event?.pressureFlush
-            ? "Table cleared · 0 groups"
-            : arriving
-              ? "No open groups"
-              : "Waiting for input"
-      }
+      empty={emptyLabel()}
       receipt={
         returned
-          ? `${keyOf(returned)} → ${number(returned.trips)} · ${reason}`
+          ? merging
+            ? `${groupName(returned)} → ${number(returned.trips)}`
+            : `${keyOf(returned)} → ${number(returned.trips)} · ${reason}`
           : undefined
       }
       activity={

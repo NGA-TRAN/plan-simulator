@@ -66,6 +66,39 @@ test("mixed COUNT follows the incoming group outside the sample through the next
   await expect(group).toContainText("count 17");
 });
 
+test("mixed join Final COUNT previews partial rows on input and distinct groups on output", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`${peak}-join`);
+  await page.getByRole("radio", { name: /mixed/ }).check();
+  await page.locator('[data-plan-node="count"]').press("Enter");
+  const slider = page.getByRole("slider");
+  const p0 = page.locator('.fp-streams [data-partition="0"]');
+  const dialog = page.getByRole("dialog");
+  for (const [step, stage, rows, first] of [
+    [48, "transfer", 480, 25],
+    [49, "output", 120, 98],
+  ] as const) {
+    await slider.fill(String(step));
+    const batch = p0.locator(`[data-stage="${stage}"]`);
+    await expect(batch).toContainText(`Station 12 · 00:00 · ${first}`);
+    await expect(batch).toContainText(`… ${rows - 2} more rows`);
+    await expect(
+      page.locator(`.fp-streams [data-stage="${stage}"]`),
+    ).toHaveCount(4);
+    await batch.getByText(`… ${rows - 2} more rows`).click();
+    await expect(dialog.locator("tbody tr")).toHaveCount(rows);
+    await page.keyboard.press("Escape");
+  }
+  await expect(p0).toContainText("480 partial counts → 120 groups");
+  await expect(page.locator('.fp-streams [data-partition="1"]')).toContainText(
+    "488 partial counts → 122 groups",
+  );
+  await slider.fill("48");
+  await expect(p0).not.toContainText("120 groups");
+});
+
 test("mixed FinalPartitioned merges all four matching states, not the four leading rows", async ({
   page,
 }) => {
@@ -75,6 +108,7 @@ test("mixed FinalPartitioned merges all four matching states, not the four leadi
   const slider = page.getByRole("slider", { name: "Checkpoint" });
   const p = page.locator(lane);
   await slider.fill("47");
+  await expect(p).toContainText("Merging 480 partial counts");
   await expect(p).toContainText("4 of 480 states");
   await expect(p).toContainText("25 + 24 + 25 + 24");
   await expect(p.locator("[data-aggregate-completed]")).toHaveCount(0);
@@ -102,6 +136,9 @@ test("a sorted COUNT receipt is separate from the next live lookup; MAX includes
   await expect(p).not.toContainText("1,366");
   await slider.fill("6");
   await expectLookup(p, "1@01");
+  await expect(page.locator('[data-batch-id="count:P0:2"]')).not.toContainText(
+    "more rows",
+  );
   await expect(p.locator('[data-aggregate-completed="1@00"]')).toContainText(
     "1@00",
   );
@@ -152,7 +189,10 @@ test("pressure clears the old lifetime and a later merge retains every repeated 
     "count 21",
   );
   await slider.fill("74");
-  await expect(p.locator("[data-aggregate-completed]")).toContainText("21@11");
+  await expect(p.locator('[data-aggregate-completed="21@11"]')).toHaveText(
+    "Station 21 · 11:00 → 97",
+  );
+  await expect(p).toContainText("9,600 partial counts → 120 groups");
 });
 
 test("join MAX keeps both key columns and all candidate values through station changes and EOF", async ({
