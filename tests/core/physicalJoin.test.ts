@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { executeJoin, joinReady } from "../../src/core/physical/join.ts";
 import {
+  buildActivity,
+  buildReferences,
+  probeActivity,
+} from "../../src/ui/customPlans/joinActivity.ts";
+import {
   batchId,
   maxRows,
   stride,
@@ -187,6 +192,48 @@ test("Partitioned probes wait only for their own build and track cumulative pair
   assert.deepEqual(result.batches[1][0].rows[0].cells, ["b", null]);
 });
 
+test("physical lookup references survive projection, misses, duplicate keys and a short preview", () => {
+  const build = stage(
+    "l",
+    [field()],
+    [[[[null], [null], [null], [null], [null], [7], [7]]]],
+    [3],
+  );
+  const probe = stage("r", [field()], [[[[7], [8], [null]]]], [8]);
+  const result = executeJoin(
+    join(build, probe, { projection: [] }),
+    build,
+    probe,
+    8,
+  );
+  const lookup = result.updates.find((u) => u.phase === "Probe")!;
+  assert.deepEqual(lookup.lookups, [
+    { probeId: "r:0:0:0", buildIds: ["l:0:0:5", "l:0:0:6"] },
+    { probeId: "r:0:0:1", buildIds: [] },
+    { probeId: "r:0:0:2", buildIds: [] },
+  ]);
+  assert.deepEqual(
+    lookup.buffered?.map((row) => row.cells),
+    [[], []],
+  );
+  assert.deepEqual(lookup.readyRows, []);
+  assert.ok(result.updates.every((u) => u === lookup || !u.lookups));
+  const scene = {
+    ...result,
+    node: join(build, probe, { projection: [] }),
+    children: [build, probe],
+  };
+  const refs = buildReferences(build.batches[0], 0);
+  const lane = probeActivity(scene, refs, 0, lookup.at, 0);
+  assert.match(lane.match, /7 → #6 \+1/);
+  const visible = buildActivity(scene, refs, 0, lookup.at, 0, lane.active);
+  assert.deepEqual(visible.index, [{ key: "7", ids: ["#6", "#7"] }]);
+  assert.deepEqual(
+    visible.rows.slice(-2).map((r) => r.id),
+    ["#6", "#7"],
+  );
+});
+
 test("a duplicate chain drains one batch per stride without revealing later rows", () => {
   const build = stage("l", [field()], [[[[1], [1], [1], [1], [1], [2]]]], [3]);
   const probe = stage("r", [field()], [[[[1]], [[2]]]], [8]);
@@ -202,17 +249,31 @@ test("a duplicate chain drains one batch per stride without revealing later rows
     inputs.map((u) => u.matched),
     [5, 6],
   );
-  assert.deepEqual(
-    inputs[0].buffered,
-    output.flatMap((b) => b.rows).slice(2, 5),
-  );
+  assert.deepEqual(inputs[0].readyRows, output[1].rows);
+  assert.deepEqual(inputs[0].buffered, output[2].rows.slice(0, 1));
+  const scene = {
+    ...result,
+    node: join(build, probe),
+    children: [build, probe],
+  };
+  const refs = buildReferences(build.batches[0], 0);
+  const lane = probeActivity(scene, refs, 0, inputs[1].start, 0);
+  assert.equal(lane.probing, true);
+  assert.equal(lane.input, probe.batches[0][1]);
+  assert.equal(lane.lookups, undefined);
+  assert.equal(lane.active.size, 0);
+  assert.equal(lane.buffered.length, 1);
+  assert.equal(lane.readyRows.length, 2);
+  assert.equal(lane.returned, 2);
   // The small second lookup now commits before the previous output drains.
   assert.ok(inputs[1].at < output[1].at);
-  assert.deepEqual(inputs[1].buffered, [...output[1].rows, ...output[2].rows]);
+  assert.deepEqual(inputs[1].buffered, []);
+  assert.deepEqual(inputs[1].readyRows, [...output[1].rows, ...output[2].rows]);
   assert.deepEqual(
-    result.updates.find((u) => u.at === output[1].at)?.buffered,
+    result.updates.find((u) => u.at === output[1].at)?.readyRows,
     output[2].rows,
   );
+  assert.deepEqual(result.updates.at(-1)?.readyRows, []);
 });
 
 test("Left commits unmatched rows on the last shared EOF then drains without recounting matches", () => {
@@ -224,11 +285,11 @@ test("Left commits unmatched rows on the last shared EOF then drains without rec
     (u) => u.side === "probe" && u.partition === 1,
   );
   assert.deepEqual(
-    last.map((u) => [u.at, u.matched, u.buffered?.length]),
+    last.map((u) => [u.at, u.matched, u.buffered?.length, u.readyRows?.length]),
     [
-      [8.5, 0, 2],
-      [10, 0, 1],
-      [11.5, 0, 0],
+      [8.5, 0, 0, 2],
+      [10, 0, 0, 1],
+      [11.5, 0, 0, 0],
     ],
   );
   assert.deepEqual(result.endAt, [8.5, 13]);

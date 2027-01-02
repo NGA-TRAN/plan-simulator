@@ -92,6 +92,10 @@ export type Update = {
   assignment?: number;
   mask?: import("../filter.ts").Truth[];
   side?: "build" | "probe";
+  /** Ordered probe matches from the shared join, visible at commit only. */
+  lookups?: { probeId: string; buildIds: string[] }[];
+  /** Assembled join output awaiting departure, separate from the tail. */
+  readyRows?: Row[];
   groups?: Row[];
   buffered?: Row[];
   mergePositions?: number[];

@@ -8,7 +8,6 @@ import {
   transfer,
   work,
   workFor,
-  type Batch,
   type Join,
   type PhysicalNode,
   type Row,
@@ -176,24 +175,24 @@ export function executeJoin(
     // after transfer + work, serializing multiple returns on the same edge.
     const commits = new Map<number, number>();
     const probes = probe.batches[partition].map((input, i) => {
-      const pairs = part.lookups[i].matches.reduce(
-        (n, m) => n + m.buildIds.length,
-        0,
-      );
+      const lookups = part.lookups[i].matches;
+      const pairs = lookups.reduce((n, m) => n + m.buildIds.length, 0);
       const at =
         input.at +
         transfer +
         workFor(Math.max(input.rows.length, pairs), batchSize);
       commits.set(input.at, at);
-      return { input, at, pairs };
+      return { input, at, pairs, lookups };
     });
     const eof = part.endAt + stride;
     commits.set(part.endAt, eof);
     let next = 0;
+    const assembledAt: number[] = [];
     const output = part.outputs.map((batch, i) => {
       const commit = commits.get(batch.at);
       if (commit === undefined)
         throw new Error("Join output without a probe or EOF");
+      assembledAt.push(commit);
       const at = Math.max(commit, next);
       next = at + stride;
       return {
@@ -208,31 +207,47 @@ export function executeJoin(
     let matched = 0;
     let returned = 0;
     let cursor = 0;
-    function record(at: number, phase: string, input?: Batch) {
+    let assembled = 0;
+    let completed = 0;
+    function record(
+      at: number,
+      phase: string,
+      probe?: (typeof probes)[number],
+    ) {
+      const input = probe?.input;
+      // A single probe can produce several complete batches. Their assembly
+      // time comes from the shared model, not the serialized departure clock.
+      while (assembledAt[completed] <= at)
+        assembled += output[completed++].rows.length;
       if (output[cursor]?.at === at) returned += output[cursor++].rows.length;
       // Store immutable bounds, not a quadratic sequence of buffer copies.
       const first = returned;
+      const split = assembled;
       const last = at < eof ? matched : rows.length;
       updates.push({
         partition,
         side: "probe",
         phase,
         input,
+        lookups: probe?.lookups,
         start: input ? input.at + transfer : at - work,
         at,
         matched,
+        get readyRows() {
+          return rows.slice(first, split);
+        },
         get buffered() {
-          return rows.slice(first, last);
+          return rows.slice(split, last);
         },
       });
     }
     function drainBefore(at: number) {
       while (output[cursor]?.at < at) record(output[cursor].at, "Return batch");
     }
-    probes.forEach(({ input, at, pairs }) => {
-      drainBefore(at);
-      matched += pairs;
-      record(at, "Probe", input);
+    probes.forEach((probe) => {
+      drainBefore(probe.at);
+      matched += probe.pairs;
+      record(probe.at, "Probe", probe);
     });
     drainBefore(eof);
     record(eof, "Finish probe");

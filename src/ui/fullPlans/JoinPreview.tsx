@@ -97,7 +97,7 @@ const explainFor = (
       : "A new station or hour closes the previous count. The last count closes when this partition runs out of rides.",
   trips:
     "Keep station_id and the count, called trips. Dropping the hour does not move rows to a different partition.",
-  join: "Each probe shows one lookup from its latest batch. Each partition returns its buffered rows when its input ends.",
+  join: "Each probe shows one row from its current batch or its latest completed batch. Matches enter the buffer after lookup. Each partition returns its buffer at end of input.",
   max:
     layout === "ranges"
       ? "Group by id and name. Only id is ordered, so a change of id closes the previous station’s MAX."
@@ -303,6 +303,11 @@ const Streams = ({
   );
 };
 
+function probeSummary(frame: Frame) {
+  const received = frame.probeBatches + frame.working.probe.length;
+  return `${received} ${received === 1 ? "batch" : "batches"} in · ${frame.joinBatches} out`;
+}
+
 const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
   <>
     {/* Static index dependencies, distinct from the moving batch streams. */}
@@ -349,9 +354,7 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
             textAnchor="end"
             fontSize="12"
           >
-            {build
-              ? "One index per partition"
-              : `${frame.probeBatches} ${frame.probeBatches === 1 ? "batch" : "batches"} in · ${frame.joinBatches} out`}
+            {build ? "One index per partition" : probeSummary(frame)}
           </text>
           {frame.parts.map((part, p) => {
             const color = PARTITION_COLORS[p];
@@ -362,7 +365,7 @@ const JoinSides = ({ frame, target }: { frame: Frame; target: number }) => (
                 : "Waiting";
             const probeStatus = frame.join.ended[p]
               ? "Done"
-              : frame.join.probe[p].length
+              : frame.working.probe.some(({ partition }) => partition === p)
                 ? "Probing"
                 : "Waiting";
             const meter = cell - 24;
@@ -489,7 +492,8 @@ const OperatorDetail = ({
   reduced: boolean;
 }) => {
   const detail = useRef<HTMLDivElement>(null);
-  const probing = frame.time >= run.firstMatch;
+  const probing =
+    frame.working.probe.length > 0 || frame.time >= run.firstMatch;
   useLayoutEffect(() => {
     const scroll = detail.current?.querySelector(".hashjoin-flow-scroll");
     if (!scroll || !probing || scroll.scrollLeft > 0) return;
@@ -516,6 +520,7 @@ const OperatorDetail = ({
           <StationJoinScene
             join={run.operator}
             state={frame.join}
+            working={frame.working}
             time={frame.time}
             transfer={run.transfer}
             target={run.batchSize}

@@ -21,9 +21,12 @@ export type PhysicalScene = {
 export const PhysicalTable = ({
   schema,
   data,
+  annotation,
 }: {
   schema: Field[];
   data: readonly Row[];
+  /** Inspector-only row reference, never a physical output slot. */
+  annotation?: { title: string; value: (row: Row, index: number) => string };
 }) => {
   const [page, setPage] = useState(0);
   const start = page * 100;
@@ -61,6 +64,7 @@ export const PhysicalTable = ({
       <table>
         <thead>
           <tr>
+            {annotation && <th>{annotation.title}</th>}
             {schema.map((f, i) => (
               <th key={i}>
                 {f.name}@{i} <small>{f.type}</small>
@@ -71,6 +75,7 @@ export const PhysicalTable = ({
         <tbody>
           {data.slice(start, start + 100).map((r, index) => (
             <tr key={index}>
+              {annotation && <td>{annotation.value(r, start + index)}</td>}
               {r.cells.map((v, i) => (
                 <td key={i}>{v === null ? <em>NULL</em> : String(v)}</td>
               ))}

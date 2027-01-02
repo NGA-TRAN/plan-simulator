@@ -1,11 +1,5 @@
-import { useId } from "react";
-import {
-  transfer,
-  type Batch,
-  type Field,
-  type Update,
-  type Value,
-} from "../../core/physical/types.ts";
+import { useId, useMemo } from "react";
+import { transfer, type Batch, type Field } from "../../core/physical/types.ts";
 import { bufferCaption } from "../common/OutputBuffer.tsx";
 import {
   BuildTable,
@@ -21,12 +15,15 @@ import {
   showRows,
   type PhysicalScene,
 } from "./PhysicalBatch.tsx";
-import { short } from "./presentation.ts";
+import {
+  buildActivity,
+  buildReferences,
+  display,
+  previewSize,
+  probeActivity,
+} from "./joinActivity.ts";
+import { rows as rowCount, short } from "./presentation.ts";
 
-const display = (v: Value) =>
-  v === null ? "NULL" : typeof v === "string" ? JSON.stringify(v) : String(v);
-const count = (batches: Batch[]) =>
-  batches.reduce((n, b) => n + b.rows.length, 0);
 const rowsOf = (batches: Batch[]) => batches.flatMap((b) => b.rows);
 // Flatten potentially large outputs only while the inspector is open.
 const JoinedRows = ({
@@ -36,7 +33,6 @@ const JoinedRows = ({
   schema: Field[];
   batches: Batch[];
 }) => <PhysicalTable schema={schema} data={rowsOf(batches)} />;
-const previewSize = 5;
 const edge = 90;
 
 // Keep room for the same transfer glyph as the adjacent operators, even
@@ -63,36 +59,6 @@ function layoutFor(builds: number, probes: number, compact: boolean) {
   return layout;
 }
 
-// Ordinals refer to the displayed rows, not physical hash buckets or source IDs.
-function buildPreview(batches: Batch[], slot: number, ready: boolean) {
-  const rows = [];
-  const keys = new Map<Value, string[]>();
-  for (const batch of batches) {
-    for (const row of batch.rows) {
-      const key = row.cells[slot];
-      const id: string = `#${rows.length + 1}`;
-      const value = row.cells[slot === 0 ? 1 : 0];
-      rows.push({
-        id,
-        key: short(display(key), 5),
-        value: value === undefined ? "" : short(display(value), 10),
-      });
-      if (ready && key !== null) {
-        const ids = keys.get(key) ?? [];
-        ids.push(id);
-        keys.set(key, ids);
-      }
-      if (rows.length === previewSize) break;
-    }
-    if (rows.length === previewSize) break;
-  }
-  const index = Array.from(keys, ([key, ids]) => ({
-    key: short(display(key), 9),
-    ids: ids.length > 2 ? [...ids.slice(0, 2), `+${ids.length - 2}`] : ids,
-  }));
-  return { rows, index };
-}
-
 /** Adapt the plan's committed updates and actual returns, never run a second join. */
 export const PhysicalJoin = ({
   stage,
@@ -103,87 +69,33 @@ export const PhysicalJoin = ({
 }: PhysicalScene) => {
   const id = useId().replace(/:/g, "");
   const { op, schema } = stage.node;
-  if (op.operator !== "HashJoinExec") return null;
   const [build, probe] = stage.children;
+  const tables = useMemo(
+    () =>
+      op.operator === "HashJoinExec"
+        ? build.batches.map((batches) => buildReferences(batches, op.buildKey))
+        : [],
+    [build, op],
+  );
+  if (op.operator !== "HashJoinExec") return null;
   const shared = op.mode === "CollectLeft";
   const buildKey = `${short(build.node.schema[op.buildKey].name, 13)}@${op.buildKey}`;
   const probeKey = `${short(probe.node.schema[op.probeKey].name, 13)}@${op.probeKey}`;
-  const builds = build.batches.map((batches, p) => {
-    const received = batches.filter((b) => b.at + transfer <= time);
-    const retained = count(received);
-    const collected = stage.updates.reduce(
-      (n, u) =>
-        u.side === "build" && u.partition === p && u.at <= time
-          ? n + (u.input?.rows.length ?? 0)
-          : n,
-      0,
-    );
-    const ready = time >= stage.readyAt![p];
-    const indexing = !ready && time >= build.endAt[p] + transfer;
-    const status = ready
-      ? "Index ready"
-      : indexing
-        ? "Indexing"
-        : received.length
-          ? `${collected} collected`
-          : "Waiting";
-    const preview = buildPreview(received, op.buildKey, ready);
-    return {
+  const lanes = stage.batches.map((_, p) =>
+    probeActivity(stage, tables[shared ? 0 : p], p, time, op.probeKey),
+  );
+  const builds = tables.map((table, p) =>
+    buildActivity(
+      stage,
+      table,
       p,
-      ready,
-      indexing,
-      status,
-      received,
-      retained,
-      ...preview,
-    };
-  });
-  const lanes = stage.batches.map((batches, p) => {
-    let latest: Update | undefined;
-    let current: Update | undefined;
-    let lastInput: Batch | undefined;
-    let probed = 0;
-    let lastMatches = 0;
-    for (const u of stage.updates) {
-      if (u.side !== "probe" || u.partition !== p || u.start > time) continue;
-      if (u.at > time) {
-        current = u;
-        continue;
-      }
-      if (u.input) {
-        lastInput = u.input;
-        probed += u.input.rows.length;
-        lastMatches = u.matched! - (latest?.matched ?? 0);
-      }
-      latest = u;
-    }
-    const input = current?.input ?? lastInput;
-    const matched = latest?.matched ?? 0;
-    const ended = time >= stage.endAt[p];
-    const ready = time >= stage.readyAt![p];
-    const receipt = latest?.input
-      ? `Last batch · ${lastMatches} ${lastMatches === 1 ? "match" : "matches"}`
-      : latest?.phase;
-    const status = ended
-      ? "Done"
-      : !ready
-        ? "Waiting for build"
-        : (current?.phase ?? receipt ?? "Index ready");
-    const buffered = latest?.buffered ?? [];
-    const output = batches.filter((b) => b.at <= time);
-    return {
-      p,
-      probed,
-      matched,
-      input,
-      probing: !!current?.input,
-      status,
-      ended,
-      buffered,
-      output,
-      returned: count(output),
-    };
-  });
+      time,
+      op.buildKey,
+      shared
+        ? new Set(lanes.flatMap((lane) => [...lane.active]))
+        : lanes[p].active,
+    ),
+  );
   const returned = lanes.reduce((n, l) => n + l.returned, 0);
   const matched = lanes.reduce((n, l) => n + l.matched, 0);
   const connection = { time, reduced, open, height: edge };
@@ -244,7 +156,9 @@ export const PhysicalJoin = ({
                 ready,
                 indexing,
                 status,
-                received,
+                incoming,
+                table,
+                active,
                 retained,
                 rows,
                 index,
@@ -258,7 +172,7 @@ export const PhysicalJoin = ({
                   indexing={indexing}
                   title={
                     retained > previewSize && !compact
-                      ? `${shared ? "Shared build" : `Build P${p}`} · first ${previewSize}`
+                      ? `${shared ? "Shared build" : `Build P${p}`} · sample`
                       : undefined
                   }
                   status={status}
@@ -266,19 +180,61 @@ export const PhysicalJoin = ({
                   count={retained}
                   rows={rows}
                   index={index}
-                  active={new Set()}
+                  active={active}
                   chips={rows.map(({ key }) => ({ text: key }))}
                   summary={
-                    retained > previewSize
-                      ? `${status} · first ${previewSize}`
-                      : status
+                    retained > previewSize ? `${status} · sample` : status
                   }
                   open={() =>
-                    showRows(
-                      open,
+                    open(
                       `${shared ? "Shared build" : `Build P${p}`} · ${status}`,
-                      build.node.schema,
-                      rowsOf(received),
+                      <>
+                        {incoming && (
+                          <>
+                            <h3>Collecting · not retained yet</h3>
+                            <PhysicalTable
+                              schema={build.node.schema}
+                              data={incoming.rows}
+                            />
+                          </>
+                        )}
+                        <h3>Retained build rows</h3>
+                        <PhysicalTable
+                          schema={build.node.schema}
+                          data={table.rows.slice(0, retained)}
+                          annotation={{
+                            title: "Build row",
+                            value: (_, i) => `#${i + 1}`,
+                          }}
+                        />
+                        {ready && (
+                          <>
+                            <h3>Logical hash index · {buildKey}</h3>
+                            <p>
+                              References point to retained rows in this table.
+                              NULL keys are not indexed.
+                            </p>
+                            <PhysicalTable
+                              schema={[
+                                {
+                                  name: "Key",
+                                  type: build.node.schema[op.buildKey].type,
+                                  nullable: false,
+                                },
+                              ]}
+                              data={Array.from(
+                                table.index.keys(),
+                                (key, i) => ({ id: String(i), cells: [key] }),
+                              )}
+                              annotation={{
+                                title: "Build rows",
+                                value: (row) =>
+                                  table.index.get(row.cells[0])!.join(", "),
+                              }}
+                            />
+                          </>
+                        )}
+                      </>,
                     )
                   }
                 />
@@ -294,25 +250,30 @@ export const PhysicalJoin = ({
                 status,
                 ended,
                 buffered,
+                readyRows,
+                keys,
+                match,
+                lookups,
+                refs,
                 returned,
                 output,
               }) => {
-                const keys =
-                  input?.rows
-                    .slice(0, 3)
-                    .map((row) => display(row.cells[op.probeKey])) ?? [];
                 const last = buffered.at(-1);
                 const caption = bufferCaption(buffered.length, batchSize);
                 const preview =
                   keys.join(", ") +
                   ((input?.rows.length ?? 0) > keys.length ? " …" : "");
                 return (
-                  <g key={p} data-matched={matched}>
+                  <g
+                    key={p}
+                    data-matched={matched}
+                    data-ready-rows={readyRows.length}
+                  >
                     <ProbeLane
                       {...common}
                       column={layout.probes[p]}
                       status={status}
-                      detail={`${status} · ${matched} matched · ${returned} returned`}
+                      detail={`${match} · ${matched} matched · ${returned} returned`}
                       count={probed}
                       input={
                         input
@@ -320,7 +281,7 @@ export const PhysicalJoin = ({
                           : status
                       }
                       label={`${shared ? "Shared" : `P${p}`} index · ${short(probeKey, 12)}`}
-                      match={`${matched} matched`}
+                      match={match}
                       progress={1}
                       showOutput={
                         matched > 0 || buffered.length > 0 || returned > 0
@@ -328,21 +289,25 @@ export const PhysicalJoin = ({
                       result={{
                         held: buffered.length,
                         target: batchSize,
-                        value: last
-                          ? short(last.cells.map(display).join(" · "), 19) ||
-                            "No columns"
-                          : ended
-                            ? "Drained"
-                            : "Empty",
+                        value: readyRows.length
+                          ? `${rowCount(readyRows.length)} ready`
+                          : last
+                            ? short(last.cells.map(display).join(" · "), 19) ||
+                              "No columns"
+                            : ended
+                              ? "Drained"
+                              : "Empty",
                       }}
                       chips={keys.map((key) => ({ text: short(key, 5) }))}
-                      summary={caption}
+                      summary={
+                        readyRows.length
+                          ? `${buffered.length} buffered · ${readyRows.length} ready`
+                          : match
+                      }
                       open={() =>
                         open(
                           `Probe P${p} · ${matched} matched · ${returned} returned`,
                           <>
-                            <h3>{caption}</h3>
-                            <PhysicalTable schema={schema} data={buffered} />
                             {input && (
                               <>
                                 <h3>
@@ -352,6 +317,32 @@ export const PhysicalJoin = ({
                                 <PhysicalTable
                                   schema={probe.node.schema}
                                   data={input.rows}
+                                  annotation={
+                                    lookups
+                                      ? {
+                                          title: shared
+                                            ? "Shared build rows"
+                                            : `Build P${p} rows`,
+                                          value: (_, i) =>
+                                            lookups[i].buildIds
+                                              .map(
+                                                (id) => `#${refs.get(id)! + 1}`,
+                                              )
+                                              .join(", ") || "miss",
+                                        }
+                                      : undefined
+                                  }
+                                />
+                              </>
+                            )}
+                            <h3>{caption}</h3>
+                            <PhysicalTable schema={schema} data={buffered} />
+                            {readyRows.length > 0 && (
+                              <>
+                                <h3>Ready to return</h3>
+                                <PhysicalTable
+                                  schema={schema}
+                                  data={readyRows}
                                 />
                               </>
                             )}

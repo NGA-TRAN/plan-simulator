@@ -62,7 +62,6 @@ export const StationJoin = ({
   const [settings, set] = useState(defaults);
   const { join, timeline } = useMemo(() => prepare(settings), [settings]);
   const { plan, columns, run } = join;
-  const snapshot = (time: number) => hashJoinFrame(join, time).snapshot!;
   return (
     <OperatorFrame
       picker={picker}
@@ -138,7 +137,7 @@ export const StationJoin = ({
         </>
       }
       inspector={(time) => {
-        const state = snapshot(time);
+        const state = hashJoinFrame(join, time).snapshot!;
         return (
           <>
             {run.parts.map((_, p) => (
@@ -178,7 +177,7 @@ export const StationJoin = ({
       }}
     >
       {(time, inspect) => {
-        const state = snapshot(time);
+        const { snapshot, working } = hashJoinFrame(join, time);
         return (
           <section
             role="tabpanel"
@@ -188,7 +187,8 @@ export const StationJoin = ({
           >
             <StationJoinScene
               join={join}
-              state={state}
+              state={snapshot!}
+              working={working!}
               target={settings.target}
               time={time}
               inspect={inspect}

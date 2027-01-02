@@ -293,7 +293,12 @@ test("one join aligns each build, probe and return with its own partition", asyn
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Dock 1");
   await expect(dialog).toContainText("trips");
-  const buildRows = dialog.getByRole("table").nth(2);
+  // A new probe can be working while the previous matches are buffered.
+  await expect(dialog).toContainText("Current probe batch · trips:P0:20");
+  await expect(dialog).toContainText("Matching build rows · trips:P0:19");
+  const buildRows = dialog.locator(
+    'h3:has-text("Matching build rows") + div table',
+  );
   await expect(buildRows.getByRole("columnheader")).toHaveText([
     "row ID",
     "id",
